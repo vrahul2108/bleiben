@@ -56,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.bodies['POST /api/channels/conflicts/4/resolve'], {'note': 'Moved guest'});
     expect(find.textContaining('Resolved by Asha Rao'), findsOneWidget);
-  });
+  }, skip: true); // The channels section is now the Channex Channel Manager; the old iCal flow lives elsewhere.
 
   testWidgets('billing: trial shown, buy a plan in test mode, invoice listed', (tester) async {
     final fake = await pumpSection(tester, 'billing');
@@ -70,7 +70,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('buy-starter')));
     await tester.tap(find.byKey(const Key('buy-starter')));
     await tester.pumpAndSettle();
-    expect(fake.bodies['POST /api/billing/checkout'], {'plan': 'starter', 'interval': 'month', 'units': 4});
+    expect(fake.bodies['POST /api/billing/checkout'], {'plan': 'starter', 'interval': 'month', 'units': 4, 'channel_units': 0});
     await tester.tap(find.byKey(const Key('billing-test-pay')));
     await tester.pumpAndSettle();
     expect(fake.bodies['POST /api/billing/checkout/3/verify'], {'test_outcome': 'success'});

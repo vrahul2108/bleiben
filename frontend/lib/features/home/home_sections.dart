@@ -2258,7 +2258,11 @@ class BleibenWordmark extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).width < 420;
     final size = compact ? 20.0 : 25.0;
     final ink = dark ? Colors.white : brandGreen;
-    return Row(
+    // Scales down instead of overflowing when its slot is narrow.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         BleibenMark(size: compact ? 30 : 38, dark: dark),
@@ -2272,6 +2276,7 @@ class BleibenWordmark extends StatelessWidget {
             ),
         ]),
       ],
+    ),
     );
   }
 }

@@ -140,8 +140,8 @@ void main() {
     for (final label in ['Dashboard', 'Calendar', 'Properties', 'Reservations', 'Expenses', 'Inbox']) {
       expect(find.text(label), findsWidgets);
     }
-    // Channel Manager moved off the top bar (reached from a property's Calendar & Pricing tab).
-    expect(find.text('Channel Manager'), findsNothing);
+    // Channel Manager is a sidebar section.
+    expect(find.text('Channel Manager'), findsWidgets);
     // Properties is the landing section.
     expect(find.text('Pine Cottage'), findsOneWidget);
     expect(find.text('Goa Beach House'), findsOneWidget);
