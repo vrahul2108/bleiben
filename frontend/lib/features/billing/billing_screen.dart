@@ -199,7 +199,10 @@ class _BillingScreenState extends State<BillingScreen> {
         Row(children: [
           Expanded(child: Text(s['plan'] == null ? 'Choose a plan' : 'Renew or change plan', style: AppFonts.sans(fontSize: 18, fontWeight: FontWeight.w700))),
           SegmentedButton<String>(
-            segments: const [ButtonSegment(value: 'month', label: Text('Monthly')), ButtonSegment(value: 'year', label: Text('Yearly · 2 months free'))],
+            segments: [
+              const ButtonSegment(value: 'month', label: Text('Monthly')),
+              ButtonSegment(value: 'year', label: Text(((p['yearly_discount_percent'] as num?) ?? 0) > 0 ? 'Yearly · save ${p['yearly_discount_percent']}%' : 'Yearly')),
+            ],
             selected: {_interval},
             onSelectionChanged: (v) => setState(() => _interval = v.first),
           ),
@@ -253,6 +256,7 @@ class _BillingScreenState extends State<BillingScreen> {
 
   Widget _planCard(Map plan, Map<String, dynamic> labels, Map<String, dynamic> s, num gst, num channelPrice) {
     final price = ((plan['unit_price'] as Map)[_interval] as num);
+    final monthly = ((plan['unit_price'] as Map)['month'] as num);
     final maxUnits = plan['max_units'] as num?;
     final fits = maxUnits == null || _units <= maxUnits;
     final current = s['plan'] == plan['id'] && ['active', 'cancelling'].contains(s['status']);
@@ -270,6 +274,13 @@ class _BillingScreenState extends State<BillingScreen> {
         Text('${plan['tagline']}', style: AppFonts.sans(color: AppTheme.muted, fontSize: 13)),
         const SizedBox(height: 10),
         Text('${money(price)} / unit / ${_interval == 'year' ? 'year' : 'month'}', style: AppFonts.sans(fontSize: 16, fontWeight: FontWeight.w600)),
+        if (_interval == 'year' && monthly * 12 > price)
+          Text.rich(TextSpan(children: [
+            TextSpan(text: money(monthly * 12), style: AppFonts.sans(fontSize: 13, color: AppTheme.muted, decoration: TextDecoration.lineThrough)),
+            TextSpan(
+                text: ' ${(100 - price * 100 / (monthly * 12)).round()}% off · ${money(price / 12)} / unit / month',
+                style: AppFonts.sans(fontSize: 13, color: AppTheme.forest)),
+          ])),
         Text('$_units unit(s)${_channelUnits > 0 ? ' + $_channelUnits on channels' : ''}: ${money(subtotal)} + GST = ${money(subtotal * (1 + gst))}', style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
         Text('${plan['max_properties'] == null ? 'Unlimited properties' : 'Up to ${plan['max_properties']} properties'} · ${maxUnits == null ? 'any number of units' : 'up to $maxUnits units'}',
             style: AppFonts.sans(fontSize: 13)),

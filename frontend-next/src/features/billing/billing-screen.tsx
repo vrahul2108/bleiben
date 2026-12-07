@@ -170,6 +170,12 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
         <div style={{ fontSize: 18, fontWeight: 700 }}>{`${plan.name}`}</div>
         <div style={{ color: "var(--muted)", fontSize: 13 }}>{`${plan.tagline}`}</div>
         <div style={{ fontSize: 16, fontWeight: 600, marginTop: 10 }}>{`${money(price)} / unit / ${interval === "year" ? "year" : "month"}`}</div>
+        {interval === "year" && Number(p.yearly_discount_percent) > 0 ? (
+          <div id="billing-yearly-saving" style={{ fontSize: 13, color: "var(--forest)" }}>
+            <s className="muted">{money(Number(plan.unit_price.month) * 12)}</s>
+            {` ${p.yearly_discount_percent}% off · ${money(price / 12)} / unit / month`}
+          </div>
+        ) : null}
         <div style={{ fontSize: 13, color: "var(--muted)" }}>
           {`${units} unit(s)${channelUnits ? ` + ${channelUnits} on channels` : ""}: ${money(subtotal)} + GST = ${money(subtotal * (1 + Number(p.gst_rate)))}`}
         </div>
@@ -226,7 +232,7 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
           value={interval}
           options={[
             ["month", "Monthly"],
-            ["year", "Yearly · 2 months free"],
+            ["year", Number(p.yearly_discount_percent) > 0 ? `Yearly · save ${p.yearly_discount_percent}%` : "Yearly"],
           ]}
           onChange={setIntervalV}
         />

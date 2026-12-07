@@ -20,6 +20,9 @@ export function requireUser(db) {
       if (!user) {
         return res.status(401).json({ detail: "User not found" });
       }
+      if (user.disabled_at) {
+        return res.status(401).json({ detail: "This account is disabled. Contact Bleiben support." });
+      }
       if (sid) {
         const session = await db.findDoc("sessions", { sid });
         if (!session || session.user_id !== userId || session.revoked_at) {

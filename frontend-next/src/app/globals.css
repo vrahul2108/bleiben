@@ -2320,3 +2320,41 @@ button.channel-chip:hover {
 .cm-check.idle { border-left-color: var(--hint, #9aa39a); }
 
 .cm-task { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--muted); user-select: all; white-space: nowrap; }
+
+/* Channel Manager dashboard: booking sources + live feed */
+.cm-dash {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 980px) {
+  .cm-dash {
+    grid-template-columns: 1fr;
+  }
+}
+.cm-feed #cm-live-feed {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.cm-date {
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13.5px;
+  background: var(--surface, #fff);
+  color: var(--ink);
+}
+
+/* Inventory restrictions filter */
+.cm-filter { position: relative; }
+.cm-filter > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 13.5px; font-weight: 600; background: #fff; }
+.cm-filter > summary::-webkit-details-marker { display: none; }
+.cm-filter-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 260px; background: #fff; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.08); padding: 6px; display: flex; flex-direction: column; }
+.cm-filter-menu button { text-align: left; background: none; border: 0; padding: 7px 10px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13.5px; }
+.cm-filter-menu button.on, .cm-filter-menu button:hover { background: #f3f4ee; font-weight: 600; }
+.cm-filter-menu label { display: flex; gap: 8px; align-items: center; padding: 5px 10px; font-size: 13px; cursor: pointer; }
+.cm-filter-sep { height: 1px; background: var(--border); margin: 6px 0; }
+.cm-inv .cm-inv-label { white-space: nowrap; }

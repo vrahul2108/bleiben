@@ -6,18 +6,38 @@ import type { useApp } from "./app-provider";
 
 type App = ReturnType<typeof useApp>;
 
-/** Logo mark + wordmark. */
-export function BleibenWordmark({ dark = false }: { dark?: boolean }) {
+export const BRAND_GREEN = "#0D4F45";
+export const BRAND_CREAM = "#FBF8F3";
+export const BRAND_ORANGE = "#EDA33A";
+
+/** The "b" app mark: cream b on a green rounded square with an orange dot. */
+export function BleibenMark({ size = 36, dark = false }: { size?: number; dark?: boolean }) {
+  const bg = dark ? BRAND_CREAM : BRAND_GREEN;
+  const fg = dark ? BRAND_GREEN : BRAND_CREAM;
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" style={{ flex: "none" }}>
+      <rect width="100" height="100" rx="26" fill={bg} />
+      <path d="M27 24.5c0-1.2 1-2 2.3-2.5L40 18c1.5-.5 3 .3 3 2v52l-6 5c-2 .8-4.5 1.5-5.5 1.5-1 0-1.5-.8-1.5-2V28c0-1.3-.8-2-2-2h-1c-1.3 0-1.8-.7-1.8-1.5Z" fill={fg} />
+      <circle cx="55" cy="57" r="16.5" fill="none" stroke={fg} strokeWidth="10" />
+      <circle cx="76" cy="29" r="7.5" fill={BRAND_ORANGE} />
+    </svg>
+  );
+}
+
+/** Logo mark + wordmark with the "Stay beyond ordinary" tagline. */
+export function BleibenWordmark({ dark = false, tagline = true }: { dark?: boolean; tagline?: boolean }) {
   // Smaller on phones so the nav buttons keep their room.
   const compact = useWidth() < 420;
   const size = compact ? 20 : 25;
+  const ink = dark ? "#fff" : BRAND_GREEN;
   return (
-    <span className="row" style={{ gap: compact ? 8 : 10 }} aria-label="Bleiben">
-      <span className="center" style={{ width: compact ? 30 : 36, height: compact ? 30 : 36, background: dark ? "#fff" : "var(--forest)", borderRadius: 9 }}>
-        <Icon name="home" size={compact ? 18 : 21} color={dark ? "var(--forest)" : "#FFFEF7"} />
-      </span>
-      <span className="display" style={{ fontSize: size, fontWeight: 700, letterSpacing: -size * 0.056, color: dark ? "#fff" : "var(--ink)" }}>
-        bleiben<span style={{ color: "var(--terra)", letterSpacing: 0 }}>.</span>
+    <span className="row" style={{ gap: compact ? 8 : 10 }} aria-label="Bleiben — Stay beyond ordinary">
+      <BleibenMark size={compact ? 30 : 38} dark={dark} />
+      <span style={{ display: "inline-flex", flexDirection: "column", lineHeight: 1 }}>
+        <span style={{ fontFamily: "var(--font-sans)", fontSize: size, fontWeight: 800, letterSpacing: -size * 0.03, color: ink }}>bleiben</span>
+        {tagline && !compact ? (
+          <span style={{ fontSize: 7.5, fontWeight: 600, letterSpacing: "0.32em", marginTop: 3, color: ink, whiteSpace: "nowrap" }}>STAY BEYOND ORDINARY</span>
+        ) : null}
       </span>
     </span>
   );

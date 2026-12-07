@@ -56,12 +56,12 @@ async function signUp(base, mail) {
 }
 
 test("channel units are priced as an add-on and can't exceed units", () => {
-  const p = priceFor("starter", "month", 4, 3);
+  const p = priceFor("standard", "month", 4, 3);
   assert.equal(p.channel_units, 3);
   assert.equal(p.channel_subtotal, 3 * CHANNEL_UNIT_PRICE.month);
   assert.equal(p.subtotal, 4 * p.unit_price + 3 * CHANNEL_UNIT_PRICE.month);
-  assert.equal(priceFor("starter", "month", 4).channel_units, 0);
-  assert.throws(() => priceFor("starter", "month", 2, 3), /more than your units/);
+  assert.equal(priceFor("standard", "month", 4).channel_units, 0);
+  assert.throws(() => priceFor("standard", "month", 2, 3), /more than your units/);
 });
 
 test("connecting channels and adding units on connected properties respect channel units", async (t) => {
@@ -117,10 +117,10 @@ test("connecting channels and adding units on connected properties respect chann
     assert.equal((await entitlement(db, orgId)).usage.channel_units, 5);
 
     // Checkout must cover the channel units in use.
-    const low = await call("POST", "/api/billing/checkout", { plan: "growth", interval: "month", units: 14, channel_units: 2 });
+    const low = await call("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 14, channel_units: 2 });
     assert.equal(low.status, 400);
     assert.match(low.body.detail, /5 units on channels/);
-    const order = await call("POST", "/api/billing/checkout", { plan: "growth", interval: "month", units: 14, channel_units: 9 });
+    const order = await call("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 14, channel_units: 9 });
     assert.equal(order.status, 201, JSON.stringify(order.body));
     assert.equal((await call("POST", `/api/billing/checkout/${order.body.id}/verify`, { test_outcome: "success" })).status, 200);
     const ent = await entitlement(db, orgId);

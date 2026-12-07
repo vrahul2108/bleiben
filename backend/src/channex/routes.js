@@ -18,6 +18,7 @@ export function channexRouter(db, services = {}) {
 
   // Channel Manager tabs
   router.get("/overview", ctrl.overview);
+  router.get("/dashboard", ctrl.dashboard);
   router.get("/properties", ctrl.listProperties);
   router.get("/channels", ctrl.listChannels);
   router.post("/channels/:channelId/activate", ctrl.setChannelActive(true));

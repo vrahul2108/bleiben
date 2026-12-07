@@ -6,10 +6,31 @@ import { addDays, nowIso, todayStr } from "../bookings/core.js";
  * PLACEHOLDER PRICES — set the real numbers here before launch.
  * Prices are per unit (room unit) and exclude GST; GST is added on invoices.
  */
+const ALL_FEATURES = ["dashboard", "calendar", "properties", "reservations", "booking_page", "channel_manager", "notifications", "expenses", "inbox", "team"];
+
+/**
+ * One plan, billed per unit. The monthly price is the base; yearly is
+ * 12 × monthly minus a discount the platform admin sets (Admin → Pricing).
+ * Starter/Growth are legacy: existing subscriptions keep them until they
+ * renew, but they can't be bought any more.
+ */
+export const PRICING_DEFAULTS = { unit_price_month: 349, channel_unit_price_month: 99, yearly_discount_percent: 17 };
+const PRICING = { ...PRICING_DEFAULTS };
+
 export const PLANS = {
+  standard: {
+    id: "standard",
+    name: "Bleiben",
+    tagline: "Everything Bleiben does, billed per unit",
+    unit_price: { month: 349, year: 3476 },
+    max_properties: null,
+    max_units: null,
+    features: ALL_FEATURES,
+  },
   starter: {
     id: "starter",
     name: "Starter",
+    legacy: true,
     tagline: "For a single homestay getting online",
     unit_price: { month: 249, year: 2490 },
     max_properties: 2,
@@ -19,13 +40,57 @@ export const PLANS = {
   growth: {
     id: "growth",
     name: "Growth",
+    legacy: true,
     tagline: "For hosts running several properties with a team",
     unit_price: { month: 349, year: 3490 },
     max_properties: null,
     max_units: null,
-    features: ["dashboard", "calendar", "properties", "reservations", "booking_page", "channel_manager", "notifications", "expenses", "inbox", "team"],
+    features: ALL_FEATURES,
   },
 };
+
+/** Yearly price for a monthly price after the yearly discount (whole rupees). */
+export function yearlyPrice(month, discountPercent = PRICING.yearly_discount_percent) {
+  return Math.round(month * 12 * (1 - discountPercent / 100));
+}
+
+function applyPricing(p) {
+  Object.assign(PRICING, p);
+  PLANS.standard.unit_price = { month: PRICING.unit_price_month, year: yearlyPrice(PRICING.unit_price_month) };
+  CHANNEL_UNIT_PRICE.month = PRICING.channel_unit_price_month;
+  CHANNEL_UNIT_PRICE.year = yearlyPrice(PRICING.channel_unit_price_month);
+}
+
+export function currentPricing() {
+  return { ...PRICING, unit_price: { ...PLANS.standard.unit_price }, channel_unit_price: { ...CHANNEL_UNIT_PRICE } };
+}
+
+/** Reads the admin-set pricing (platform_settings "pricing") into the plan. */
+export async function loadPricing(db) {
+  const doc = await db.findDoc("platform_settings", { key: "pricing" });
+  applyPricing({ ...PRICING_DEFAULTS, ...(doc?.value ?? {}) });
+  return currentPricing();
+}
+
+/** Validates and saves new pricing (admin only). Applies to new purchases and renewals. */
+export async function savePricing(db, body, by) {
+  const num = (v, label, min, max) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < min || n > max) throw Object.assign(new Error(`${label} must be between ${min} and ${max}`), { status: 400 });
+    return Math.round(n * 100) / 100;
+  };
+  const cur = await loadPricing(db);
+  const value = {
+    unit_price_month: num(body.unit_price_month ?? cur.unit_price_month, "Monthly price per unit", 1, 100000),
+    channel_unit_price_month: num(body.channel_unit_price_month ?? cur.channel_unit_price_month, "Monthly price per channel unit", 0, 100000),
+    yearly_discount_percent: num(body.yearly_discount_percent ?? cur.yearly_discount_percent, "Yearly discount", 0, 90),
+  };
+  const doc = await db.findDoc("platform_settings", { key: "pricing" });
+  if (doc) await db.updateDoc("platform_settings", { id: doc.id }, { value, updated_at: nowIso(), updated_by: by ?? null });
+  else await db.insertDoc("platform_settings", { key: "pricing", value, updated_at: nowIso(), updated_by: by ?? null });
+  applyPricing(value);
+  return currentPricing();
+}
 
 export const FEATURE_LABELS = {
   dashboard: "Dashboard",
@@ -45,7 +110,7 @@ export const FEATURE_LABELS = {
  * Booking.com, ...). The channel provider bills Bleiben per connected unit,
  * so they're an add-on bought with the plan. PLACEHOLDER PRICES.
  */
-export const CHANNEL_UNIT_PRICE = { month: 99, year: 990 };
+export const CHANNEL_UNIT_PRICE = { month: 99, year: yearlyPrice(99) };
 export const TRIAL_CHANNEL_UNITS = 5;
 
 export const TRIAL_DAYS = 14;
@@ -233,6 +298,7 @@ export async function assertWithinLimits(db, orgId, { addUnits = 0, addPropertie
 export function priceFor(planId, interval, units, channelUnits = 0) {
   const plan = PLANS[planId];
   if (!plan) throw new Error("Unknown plan");
+  if (plan.legacy) throw new Error(`The ${plan.name} plan is no longer offered — choose the Bleiben plan`);
   if (!["month", "year"].includes(interval)) throw new Error("Choose monthly or yearly billing");
   const n = Math.floor(Number(units));
   if (!Number.isInteger(n) || n < 1 || n > 1000) throw new Error("Choose between 1 and 1000 units");
@@ -252,6 +318,7 @@ export function priceFor(planId, interval, units, channelUnits = 0) {
     channel_units: c,
     channel_unit_price: CHANNEL_UNIT_PRICE[interval],
     channel_subtotal: channelSubtotal,
+    yearly_discount_percent: interval === "year" ? PRICING.yearly_discount_percent : 0,
     subtotal,
     gst,
     total: Math.round((subtotal + gst) * 100) / 100,
