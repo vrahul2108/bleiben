@@ -366,15 +366,18 @@ test("subscription: trial, plans, checkout + invoice, limits, cancel, read-only 
     const plans = await h.as("GET", "/api/billing/plans");
     assert.equal(plans.body.trial_days, 14);
 
-    // Quote: 2 units × ₹249 + 18% GST.
-    const q = await h.as("POST", "/api/billing/quote", { plan: "starter", interval: "month", units: 2 });
-    assert.equal(q.body.total, 587.64);
-    assert.equal((await h.as("POST", "/api/billing/checkout", { plan: "starter", interval: "month", units: 1 })).status, 400, "fewer units than in use");
+    // One plan: 2 units × ₹349 + 18% GST; yearly = 12 × monthly − 17%.
+    assert.deepEqual(plans.body.plans.map((p) => p.id), ["standard"]);
+    assert.equal(plans.body.plans[0].unit_price.year, Math.round(349 * 12 * 0.83));
+    const q = await h.as("POST", "/api/billing/quote", { plan: "standard", interval: "month", units: 2 });
+    assert.equal(q.body.total, 823.64);
+    assert.equal((await h.as("POST", "/api/billing/quote", { plan: "starter", interval: "month", units: 2 })).status, 400, "legacy plans can't be bought");
+    assert.equal((await h.as("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 1 })).status, 400, "fewer units than in use");
 
-    const co = await h.as("POST", "/api/billing/checkout", { plan: "starter", interval: "month", units: 3 });
+    const co = await h.as("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 3 });
     assert.equal(co.status, 201, JSON.stringify(co.body));
     assert.equal((await h.as("POST", `/api/billing/checkout/${co.body.id}/verify`, { test_outcome: "failure" })).status, 402);
-    const co2 = await h.as("POST", "/api/billing/checkout", { plan: "starter", interval: "month", units: 3 });
+    const co2 = await h.as("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 3 });
     const paid = await h.as("POST", `/api/billing/checkout/${co2.body.id}/verify`, { test_outcome: "success" });
     assert.equal(paid.status, 200, JSON.stringify(paid.body));
     assert.equal(paid.body.entitlement.status, "active");
@@ -385,8 +388,8 @@ test("subscription: trial, plans, checkout + invoice, limits, cancel, read-only 
     const html = await h.as("GET", `/api/billing/invoices/${inv.body[0].id}?format=html`);
     assert.match(html.body, /Tax invoice/);
 
-    // Starter plan: expenses/inbox are Growth features; unit limit enforced.
-    assert.equal((await h.as("GET", "/api/expenses")).status, 402);
+    // The plan has every feature; the unit limit is enforced.
+    assert.equal((await h.as("GET", "/api/expenses")).status, 200);
     const big = await h.as("POST", `/api/properties/${h.prop.id}/rooms`, { name: "Suite", max_adults: 2, unit_count: 2 });
     assert.equal(big.status, 402);
     assert.equal((await h.as("POST", `/api/properties/${h.prop.id}/rooms`, { name: "Suite", max_adults: 2, unit_count: 1 })).status, 201);
@@ -417,7 +420,7 @@ test("subscription: trial, plans, checkout + invoice, limits, cancel, read-only 
     assert.equal((await call("POST", `/api/public/stays/${h.slug}/book`, { body: { room_id: h.room.id, check_in: D(3), check_out: D(4), guest: { name: "X Y", phone: "+91 98111 11111" } } })).status, 403);
 
     // Renewing reactivates.
-    const co3 = await h.as("POST", "/api/billing/checkout", { plan: "growth", interval: "year", units: 3 });
+    const co3 = await h.as("POST", "/api/billing/checkout", { plan: "standard", interval: "year", units: 3 });
     const re = await h.as("POST", `/api/billing/checkout/${co3.body.id}/verify`, { test_outcome: "success" });
     assert.equal(re.body.entitlement.status, "active");
     assert.equal((await h.as("GET", "/api/expenses")).status, 200);

@@ -5,6 +5,7 @@ import { config, corsOriginList } from "./config.js";
 import { EmailDeliveryError, createMailer, createSmsSender } from "./messaging.js";
 import { requireUser, orgScope } from "./middleware/auth.js";
 import { accountRouter } from "./routes/account.js";
+import { adminRouter, isPlatformAdmin } from "./routes/admin.js";
 import { authRouter } from "./routes/auth.js";
 import { invitesRouter, orgsRouter } from "./routes/orgs.js";
 import { bookingsRouter } from "./routes/bookings.js";
@@ -71,7 +72,7 @@ export function createApp(db, services = {}) {
   app.use("/api/auth", authRouter(db, { mailer, sms }));
   app.get("/api/auth/me", requireUser(db), async (req, res, next) => {
     try {
-      return res.json({ ...publicUser(req.user), memberships: await membershipsFor(db, req.user.id) });
+      return res.json({ ...publicUser(req.user), is_platform_admin: isPlatformAdmin(req.user), memberships: await membershipsFor(db, req.user.id) });
     } catch (err) {
       return next(err);
     }
@@ -79,6 +80,8 @@ export function createApp(db, services = {}) {
   app.use("/api/account", requireUser(db), accountRouter(db, { mailer, sms }));
   app.use("/api/orgs", requireUser(db), orgsRouter(db, { mailer }));
   app.use("/api/invites", requireUser(db), invitesRouter(db));
+  // Platform admin (Bleiben staff): hosts, users, subscriptions, pricing.
+  app.use("/api/admin", requireUser(db), adminRouter(db));
 
   // Public: guest booking page + checkout, Channex webhook, and iCal export links.
   app.use("/api/public/webhooks/channex", channexWebhookRouter(db, svc));

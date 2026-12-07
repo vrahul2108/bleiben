@@ -2196,56 +2196,81 @@ class FinalCtaSection extends StatelessWidget {
   }
 }
 
-/// Logo mark + wordmark.
+const brandGreen = Color(0xFF0D4F45);
+const brandCream = Color(0xFFFBF8F3);
+const brandOrange = Color(0xFFEDA33A);
+
+/// The "b" app mark: cream b on a green rounded square with an orange dot.
+class BleibenMark extends StatelessWidget {
+  const BleibenMark({super.key, this.size = 36, this.dark = false});
+  final double size;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(width: size, height: size, child: CustomPaint(painter: _MarkPainter(dark)));
+}
+
+class _MarkPainter extends CustomPainter {
+  _MarkPainter(this.dark);
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 100;
+    canvas.scale(k);
+    final fg = dark ? brandGreen : brandCream;
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(0, 0, 100, 100), const Radius.circular(26)), Paint()..color = dark ? brandCream : brandGreen);
+    final stem = Path()
+      ..moveTo(27, 24.5)
+      ..cubicTo(27, 23.3, 28, 22.5, 29.3, 22)
+      ..lineTo(40, 18)
+      ..cubicTo(41.5, 17.5, 43, 18.3, 43, 20)
+      ..lineTo(43, 72)
+      ..lineTo(37, 77)
+      ..cubicTo(35, 77.8, 32.5, 78.5, 31.5, 78.5)
+      ..cubicTo(30.5, 78.5, 30, 77.7, 30, 76.5)
+      ..lineTo(30, 28)
+      ..cubicTo(30, 26.7, 29.2, 26, 28, 26)
+      ..lineTo(27, 26)
+      ..close();
+    canvas.drawPath(stem, Paint()..color = fg);
+    canvas.drawCircle(const Offset(55, 57), 16.5, Paint()
+      ..color = fg
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 10);
+    canvas.drawCircle(const Offset(76, 29), 7.5, Paint()..color = brandOrange);
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter old) => old.dark != dark;
+}
+
+/// Logo mark + wordmark with the "Stay beyond ordinary" tagline.
 class BleibenWordmark extends StatelessWidget {
-  const BleibenWordmark({super.key, this.dark = false});
+  const BleibenWordmark({super.key, this.dark = false, this.tagline = true});
 
   final bool dark;
+  final bool tagline;
 
   @override
   Widget build(BuildContext context) {
     // Smaller on phones so the nav buttons keep their room.
     final compact = MediaQuery.sizeOf(context).width < 420;
     final size = compact ? 20.0 : 25.0;
+    final ink = dark ? Colors.white : brandGreen;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: compact ? 30 : 36,
-          height: compact ? 30 : 36,
-          decoration: BoxDecoration(
-            color: dark ? Colors.white : AppTheme.forest,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Icon(
-            Icons.home_outlined,
-            size: compact ? 18 : 21,
-            color: dark ? AppTheme.forest : const Color(0xFFFFFEF7),
-          ),
-        ),
+        BleibenMark(size: compact ? 30 : 38, dark: dark),
         SizedBox(width: compact ? 8 : 10),
-        Text.rich(
-          TextSpan(children: [
-            TextSpan(
-              text: 'bleiben',
-              style: AppFonts.display(
-                fontSize: size,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -size * 0.056,
-                color: dark ? Colors.white : AppTheme.ink,
-              ),
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('bleiben', style: AppFonts.sans(fontSize: size, height: 1, fontWeight: FontWeight.w800, letterSpacing: -size * 0.03, color: ink)),
+          if (tagline && !compact)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text('STAY BEYOND ORDINARY', style: AppFonts.sans(fontSize: 7.5, fontWeight: FontWeight.w600, letterSpacing: 2.4, color: ink)),
             ),
-            TextSpan(
-              text: '.',
-              style: AppFonts.display(
-                fontSize: size,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.terra,
-              ),
-            ),
-          ]),
-          semanticsLabel: 'Bleiben',
-        ),
+        ]),
       ],
     );
   }

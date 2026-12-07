@@ -241,6 +241,7 @@ export function authRouter(db, { mailer, sms }) {
 
       let user = isPhone ? await db.findDoc("users", { phone: target }) : await db.findUserByEmail(target);
       if (!user) throw new HttpError(404, "No account found. Please sign up.", { action: "signup" });
+      if (user.disabled_at) throw new HttpError(403, "This account is disabled. Contact Bleiben support.");
       const verifiedField = isPhone ? "phone_verified" : "email_verified";
       if (!user[verifiedField]) {
         user = await db.updateDoc("users", { id: user.id }, { [verifiedField]: true });

@@ -5,7 +5,7 @@ import { config } from "../config.js";
 import { notify } from "../notify.js";
 import { createOrder, verifyPayment } from "../payments/gateway.js";
 import { can } from "../roles.js";
-import { CHANNEL_UNIT_PRICE, FEATURE_LABELS, GRACE_DAYS, GST_RATE, PLANS, TRIAL_CHANNEL_UNITS, TRIAL_DAYS, computeStatus, entitlement, priceFor, subscriptionDoc } from "../billing/subscription.js";
+import { CHANNEL_UNIT_PRICE, FEATURE_LABELS, GRACE_DAYS, GST_RATE, PLANS, TRIAL_CHANNEL_UNITS, TRIAL_DAYS, computeStatus, entitlement, loadPricing, priceFor, subscriptionDoc } from "../billing/subscription.js";
 
 /**
  * /api/billing — the owner's Bleiben subscription (plans, trial, checkout,
@@ -73,8 +73,14 @@ export function billingRouter(db, services = {}) {
     if (!can(req.membership?.role, "billing.manage")) throw new InputError("Only the owner can manage billing", 403);
   };
 
+  // Pricing is admin-editable; refresh it before anything that shows or charges a price.
+  router.use((_req, _res, next) => {
+    loadPricing(db).then(() => next(), next);
+  });
+
   router.get("/plans", handle(async (_req, res) => res.json({
-    plans: Object.values(PLANS),
+    plans: Object.values(PLANS).filter((p) => !p.legacy),
+    yearly_discount_percent: (await loadPricing(db)).yearly_discount_percent,
     feature_labels: FEATURE_LABELS,
     trial_days: TRIAL_DAYS,
     grace_days: GRACE_DAYS,

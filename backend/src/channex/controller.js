@@ -526,20 +526,39 @@ export function createChannexController(db, services = {}) {
       const days = Math.min(31, Math.max(1, Number(req.query.days) || 14));
       const to = addDays(from, days);
       const rooms = (await db.findDocs("rooms", { property_id: property.id })).filter((r) => r.status !== "archived").sort((a, b) => a.id - b.id);
+      // Channel-side availability rules (MAL = max availability, AVO = units held back) active per night.
+      const WD = ["su", "mo", "tu", "we", "th", "fr", "sa"];
+      const availRules = (await db.findDocs("channel_rules", { property_id: property.id })).filter(
+        (r) => r.status !== "deleted" && (r.kind === "max_availability" || r.kind === "availability_offset"),
+      );
+      const ruleOn = (r, roomId, date) =>
+        (!r.room_ids?.length || r.room_ids.includes(roomId)) &&
+        date >= r.start_date &&
+        (!r.end_date || date <= r.end_date) &&
+        (!r.days?.length || r.days.includes(WD[new Date(`${date}T00:00:00Z`).getUTCDay()]));
       const out = [];
       for (const room of rooms) {
-        const cells = (await roomNights(db, room, property, from, to)).map((n) => ({
-          date: n.date,
-          available: n.available,
-          units: n.units,
-          price: n.price,
-          blocked: n.blocked,
-          min_stay: n.min_stay,
-          max_stay: n.max_stay,
-          stop_sell: n.stop_sell,
-          closed_to_arrival: n.closed_to_arrival,
-          closed_to_departure: n.closed_to_departure,
-        }));
+        const cells = (await roomNights(db, room, property, from, to)).map((n) => {
+          const on = availRules.filter((r) => ruleOn(r, room.id, n.date));
+          const mal = on.filter((r) => r.kind === "max_availability").map((r) => r.value);
+          const avo = on.filter((r) => r.kind === "availability_offset").reduce((t, r) => t + (Number(r.value) || 0), 0);
+          return {
+            date: n.date,
+            available: n.available,
+            units: n.units,
+            price: n.price,
+            blocked: n.blocked,
+            min_stay: n.min_stay,
+            min_stay_arrival: n.min_stay,
+            min_stay_through: n.min_stay_through ?? n.min_stay,
+            max_stay: n.max_stay,
+            stop_sell: n.stop_sell,
+            closed_to_arrival: n.closed_to_arrival,
+            closed_to_departure: n.closed_to_departure,
+            availability_offset: avo,
+            max_availability: mal.length ? Math.min(...mal) : null,
+          };
+        });
         out.push({ id: room.id, name: room.name, synced: Boolean(room.channex_room_type_id && room.channex_rate_plan_id), cells });
       }
       return res.json({
@@ -552,6 +571,77 @@ export function createChannexController(db, services = {}) {
     }),
 
     // ── Bookings: channel bookings with their change history ────────────────
+    // Dashboard (was Overview): booking sources for a period + live feed events.
+    dashboard: handle(async (req, res) => {
+      const orgId = req.scope.org_id;
+      const iso = /^\d{4}-\d{2}-\d{2}$/;
+      const to = iso.test(String(req.query.to ?? "")) ? String(req.query.to) : todayStr();
+      const from = iso.test(String(req.query.from ?? "")) ? String(req.query.from) : addDays(to, -30);
+      if (from > to) throw new InputError("Start date must be before end date");
+      const pid = req.query.property_id ? Number(req.query.property_id) : null;
+      const props = (await db.findDocs("properties", { org_id: orgId })).filter((p) => p.status !== "deleted" && (pid == null || p.id === pid));
+      const ids = new Set(props.map((p) => p.id));
+      const title = new Map(props.map((p) => [p.id, p.title]));
+      const all = (await db.findDocs("bookings", { org_id: orgId })).filter((b) => ids.has(b.property_id) && isOtaBooking(b));
+
+      // Booking sources: channel bookings made in [from, to], cancelled ones left out.
+      const made = all.filter((b) => b.status !== "cancelled" && (b.created_at || "").slice(0, 10) >= from && (b.created_at || "").slice(0, 10) <= to);
+      const byChannel = {};
+      for (const b of made) {
+        const key = b.channex_ota_name || b.source || "Channel";
+        byChannel[key] ??= { channel: key, bookings: 0, revenue: 0 };
+        byChannel[key].bookings += 1;
+        byChannel[key].revenue += Number(b.total) || 0;
+      }
+      const total = made.length;
+      const sources = Object.values(byChannel)
+        .map((c) => ({ ...c, revenue: Math.round(c.revenue * 100) / 100, share: total ? Math.round((c.bookings / total) * 100) / 100 : 0 }))
+        .sort((a, b) => b.bookings - a.bookings || b.revenue - a.revenue);
+
+      // Live feed: booking changes from channels (newest first) + channel events from Channex.
+      const feed = [];
+      for (const b of all) {
+        for (const e of b.events ?? []) {
+          if (!["imported", "modified", "cancelled"].includes(e.action)) continue;
+          feed.push({
+            id: `b${b.id}-${e.at}`,
+            at: e.at,
+            kind: e.action === "imported" ? "new_booking" : e.action === "modified" ? "modified_booking" : "cancelled_booking",
+            channel: b.channex_ota_name || "Channel",
+            property: title.get(b.property_id) ?? "",
+            title: `${e.action === "imported" ? "New booking" : e.action === "modified" ? "Booking changed" : "Booking cancelled"} · ${b.guest?.name ?? "Guest"}`,
+            detail: `${b.check_in} → ${b.check_out}${b.ota_reservation_code ? ` · ${b.ota_reservation_code}` : ""}`,
+            booking_id: b.id,
+          });
+        }
+      }
+      if (channex.configured) {
+        const labels = { reservation_request: "Booking request", inquiry: "Inquiry", alteration_request: "Change request", message: "New message", review: "New review" };
+        for (const p of props.filter((x) => x.channex_property_id).slice(0, 10)) {
+          try {
+            const list = await channex.listLiveFeed({ "filter[property_id]": p.channex_property_id, "pagination[limit]": 20, "order[inserted_at]": "desc" });
+            for (const ev of listOf(list)) {
+              const a = ev?.attributes ?? {};
+              if (!labels[a.event]) continue;
+              const r = publicRequest(ev);
+              feed.push({ id: `f${r.id}`, at: r.received_at, kind: a.event, channel: r.channel, property: p.title, title: `${labels[a.event]} · ${r.guest_name}`, detail: r.check_in ? `${r.check_in} → ${r.check_out}` : "" });
+            }
+          } catch {
+            // Channex unreachable: the local booking events still show.
+          }
+        }
+      }
+      feed.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      return res.json({
+        configured: channex.configured,
+        from,
+        to,
+        booking_sources: { total, revenue: Math.round(sources.reduce((n, c) => n + c.revenue, 0) * 100) / 100, channels: sources },
+        live_feed: feed.slice(0, 30),
+        properties: { total: props.length, connected: props.filter((p) => p.channex_property_id).length },
+      });
+    }),
+
     alertSettings: handle(async (req, res) => {
       return res.json(await channelAlertPrefs(db, req.scope.org_id));
     }),
