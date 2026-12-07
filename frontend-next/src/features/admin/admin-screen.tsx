@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { useApp, useAuth } from "@/components/app-provider";
-import { Button, Empty, ErrorBox, Loading, SelectField, Spinner, Switch, Tabs, TextField } from "@/components/ui";
+import { BleibenMark } from "@/components/brand";
+import { Button, Empty, ErrorBox, IconButton, Loading, SelectField, Spinner, Switch, Tabs, TextField } from "@/components/ui";
 import { type Json, ApiClient, errorText } from "@/lib/api";
+import type { CodeSent } from "@/lib/auth";
 
 /**
  * Platform admin (Bleiben staff): hosts and their subscriptions, every user's
@@ -41,29 +43,228 @@ function StatusPill({ status }: { status: string }) {
 }
 
 // ── Sign-in ─────────────────────────────────────────────────────────────────
-function AdminLogin() {
+const emailRe = /^(?!.*\.\.)[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+/** Default admin sign-in: email + password (no code). Falls back to the email-code form. */
+function AdminPasswordLogin({ onUseCode }: { onUseCode: () => void }) {
+  const auth = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    auth.clearError();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const submit = async () => {
+    if (!emailRe.test(email.trim())) {
+      setFieldError("Enter a valid email");
+      return;
+    }
+    if (!password) {
+      setFieldError("Enter your password");
+      return;
+    }
+    setFieldError(null);
+    await auth.adminPasswordLogin({ email: email.trim(), password });
+  };
+  const clear = () => {
+    if (fieldError) setFieldError(null);
+    if (auth.error) auth.clearError();
+  };
+  return (
+    <AdminAuthCard subtitle="Sign in with your admin email and password." switchLabel="Sign in with an email code instead" onSwitch={onUseCode}>
+      <TextField
+        id="admin-email"
+        label="Email"
+        type="email"
+        dense
+        value={email}
+        onChange={(v) => {
+          setEmail(v);
+          clear();
+        }}
+        onSubmit={submit}
+        autoComplete="username"
+        autoFocus
+      />
+      <TextField
+        id="admin-password"
+        label="Password"
+        type={show ? "text" : "password"}
+        dense
+        value={password}
+        onChange={(v) => {
+          setPassword(v);
+          clear();
+        }}
+        onSubmit={submit}
+        autoComplete="current-password"
+        suffix={<IconButton icon={show ? "visibility_off" : "visibility"} title={show ? "Hide password" : "Show password"} small onClick={() => setShow(!show)} />}
+      />
+      {fieldError || auth.error ? <div style={{ color: "var(--danger)", fontSize: 13, textAlign: "center" }}>{fieldError ?? auth.error}</div> : null}
+      <Button id="admin-signin" block busy={auth.busy} onClick={submit}>
+        Sign in
+      </Button>
+    </AdminAuthCard>
+  );
+}
+
+/** Shared admin sign-in card: logo, title, subtitle, form, and a link to the other sign-in method. */
+function AdminAuthCard({ subtitle, children, switchLabel, onSwitch }: { subtitle: string; children: React.ReactNode; switchLabel: string; onSwitch: () => void }) {
+  return (
+    <div className="center" style={{ minHeight: "100vh", padding: 16 }}>
+      <div className="col" style={{ width: "100%", maxWidth: 360, gap: 12, padding: "26px 22px 14px", background: "#fff", border: "1px solid var(--border)", borderRadius: 18, boxShadow: "var(--elev-1)" }}>
+        <div className="col" style={{ alignItems: "center", gap: 8, marginBottom: 4 }}>
+          <BleibenMark size={48} />
+          <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 600 }}>Bleiben admin</div>
+          <div className="muted" style={{ fontSize: 13.5, textAlign: "center" }}>{subtitle}</div>
+        </div>
+        {children}
+        <div style={{ borderTop: "1px solid var(--border)", marginTop: 4, paddingTop: 8, textAlign: "center" }}>
+          <Button kind="text" small onClick={onSwitch}>
+            {switchLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AdminLogin({ onUsePassword }: { onUsePassword: () => void }) {
   const auth = useAuth();
   const [identifier, setIdentifier] = useState("");
   const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<CodeSent | null>(null);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [resendIn, setResendIn] = useState(0);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearInterval(timer.current);
+  }, []);
+
+  useEffect(() => {
+    auth.clearError();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const startCountdown = (seconds: number) => {
+    if (timer.current) clearInterval(timer.current);
+    setResendIn(seconds);
+    timer.current = setInterval(() => {
+      setResendIn((s) => {
+        const n = Math.max(0, s - 1);
+        if (n === 0 && timer.current) clearInterval(timer.current);
+        return n;
+      });
+    }, 1000);
+  };
+
   const send = async () => {
-    if (!identifier.trim()) return;
-    if (await auth.requestLoginOtp({ identifier: identifier.trim() })) setSent(true);
+    const email = identifier.trim();
+    if (!email) {
+      setFieldError("Email is required");
+      return;
+    }
+    if (!emailRe.test(email)) {
+      setFieldError("Enter a valid email");
+      return;
+    }
+    setFieldError(null);
+    const r = await auth.requestLoginOtp({ identifier: email });
+    if (!r) return;
+    setSent(r);
+    setCode("");
+    startCountdown(r.resendIn);
   };
-  const verify = async () => {
-    if (code.trim()) await auth.verifyLoginOtp({ identifier: identifier.trim(), code: code.trim() });
+
+  const verify = async (otp = code.trim()) => {
+    if (otp.length !== 6) {
+      setFieldError("Enter the 6-digit code");
+      return;
+    }
+    setFieldError(null);
+    await auth.verifyLoginOtp({ identifier: identifier.trim(), code: otp });
   };
+
+  const changeEmail = () => {
+    if (timer.current) clearInterval(timer.current);
+    auth.clearError();
+    setSent(null);
+    setCode("");
+    setFieldError(null);
+    setResendIn(0);
+  };
+
   return (
-    <div className="col" style={{ maxWidth: 380, margin: "80px auto", gap: 14, padding: 24, background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)" }}>
-      <div style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 600 }}>Bleiben admin</div>
-      <div className="muted">Sign in with your admin email. We&apos;ll send a one-time code.</div>
-      <TextField id="admin-email" label="Email" type="email" value={identifier} onChange={setIdentifier} onSubmit={send} disabled={sent} autoFocus />
-      {sent ? <TextField id="admin-code" label="6-digit code" value={code} onChange={setCode} onSubmit={verify} inputMode="numeric" autoFocus /> : null}
-      {auth.error ? <div style={{ color: "var(--danger)", fontSize: 13.5 }}>{auth.error}</div> : null}
-      <Button id="admin-continue" block busy={auth.busy} onClick={sent ? verify : send}>
-        {sent ? "Verify and sign in" : "Send code"}
-      </Button>
-    </div>
+    <AdminAuthCard
+      subtitle={sent ? `Enter the 6-digit code sent to ${sent.sentTo}.` : "Sign in with your admin email. We'll send a one-time code."}
+      switchLabel="Sign in with email and password instead"
+      onSwitch={() => {
+        if (timer.current) clearInterval(timer.current);
+        auth.clearError();
+        onUsePassword();
+      }}
+    >
+        {sent?.devCode ? (
+          <div style={{ padding: 10, background: "rgba(188,116,87,.1)", borderRadius: 10, fontSize: 12.5, color: "var(--clay)", textAlign: "center" }}>
+            Development mode — no mail server yet. Your OTP is {sent.devCode}.
+          </div>
+        ) : null}
+        <TextField
+          id="admin-email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          dense
+          value={identifier}
+          onChange={(v) => {
+            setIdentifier(v);
+            if (fieldError) setFieldError(null);
+            if (auth.error) auth.clearError();
+          }}
+          onSubmit={send}
+          disabled={sent != null || auth.busy}
+          error={!sent ? fieldError : null}
+          autoFocus={!sent}
+        />
+        {sent ? (
+          <TextField
+            id="admin-code"
+            label="6-digit code"
+            dense
+            value={code}
+            filter={(v) => v.replace(/\D/g, "").slice(0, 6)}
+            onChange={(v) => {
+              setCode(v);
+              if (fieldError) setFieldError(null);
+              if (auth.error) auth.clearError();
+              if (v.length === 6) void verify(v);
+            }}
+            onSubmit={() => verify()}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            error={fieldError}
+            autoFocus
+          />
+        ) : null}
+        {auth.error ? <div style={{ color: "var(--danger)", fontSize: 13, textAlign: "center" }}>{auth.error}</div> : null}
+        <Button id="admin-continue" block busy={auth.busy} onClick={sent ? () => verify() : send}>
+          {sent ? "Verify and sign in" : "Send code"}
+        </Button>
+        {sent ? (
+          <div className="row" style={{ justifyContent: "space-between", marginTop: 2 }}>
+            <Button kind="text" small disabled={auth.busy} onClick={changeEmail}>
+              Change email
+            </Button>
+            <Button kind="text" small disabled={auth.busy || resendIn > 0} onClick={send}>
+              {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend code"}
+            </Button>
+          </div>
+        ) : null}
+    </AdminAuthCard>
   );
 }
 
@@ -192,12 +393,26 @@ function Hosts({ api }: { api: ApiClient }) {
   const app = useApp();
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
   const { data, error, load } = useLoad(() => api.get(`/api/admin/hosts${query ? `?q=${encodeURIComponent(query)}` : ""}`), [api, query]);
   const open = (id: number) => app.openSide(() => <SubscriptionControl api={api} orgId={id} onChanged={load} />, { width: 520 });
   return (
     <div className="col" style={{ gap: 12 }}>
-      <div style={{ maxWidth: 360 }}>
-        <TextField label="Search hosts (name, email, phone)" value={q} onChange={setQ} onSubmit={() => setQuery(q.trim())} dense />
+      <div className="row" style={{ gap: 8, alignItems: "center" }}>
+        <div style={{ width: 360, maxWidth: "100%" }}>
+          <TextField
+            label="Search hosts (name, email, phone)"
+            value={q}
+            onChange={setQ}
+            onSubmit={() => setQuery(q.trim())}
+            suffix={q ? <IconButton icon="close" small title="Clear search" onClick={() => { setQ(""); setQuery(""); }} /> : undefined}
+            dense
+          />
+        </div>
+        <IconButton icon="refresh" title="Refresh hosts" onClick={load} />
       </div>
       {error ? <ErrorBox message={error} onRetry={load} /> : !data ? <Loading /> : data.items.length === 0 ? <Empty icon="group" title="No hosts found" /> : (
         <div className="card" style={{ overflowX: "auto" }}>
@@ -266,7 +481,7 @@ function UserEditor({ api, userId, onChanged }: { api: ApiClient; userId: number
     let profile: Json;
     try {
       metadata = JSON.parse(form.metadata || "{}");
-      profile = JSON.parse(form.profile || "{}");
+      profile = JSON.parse(form.profile || "{ }");
     } catch {
       app.snack("Metadata and profile must be valid JSON");
       return;
@@ -327,12 +542,26 @@ function Users({ api }: { api: ApiClient }) {
   const app = useApp();
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
   const { data, error, load } = useLoad(() => api.get(`/api/admin/users${query ? `?q=${encodeURIComponent(query)}` : ""}`), [api, query]);
   const open = (id: number) => app.openSide(() => <UserEditor api={api} userId={id} onChanged={load} />, { width: 520 });
   return (
     <div className="col" style={{ gap: 12 }}>
-      <div style={{ maxWidth: 360 }}>
-        <TextField label="Search users (name, email, phone)" value={q} onChange={setQ} onSubmit={() => setQuery(q.trim())} dense />
+      <div className="row" style={{ gap: 8, alignItems: "center" }}>
+        <div style={{ width: 360, maxWidth: "100%" }}>
+          <TextField
+            label="Search users (name, email, phone)"
+            value={q}
+            onChange={setQ}
+            onSubmit={() => setQuery(q.trim())}
+            suffix={q ? <IconButton icon="close" small title="Clear search" onClick={() => { setQ(""); setQuery(""); }} /> : undefined}
+            dense
+          />
+        </div>
+        <IconButton icon="refresh" title="Refresh users" onClick={load} />
       </div>
       {error ? <ErrorBox message={error} onRetry={load} /> : !data ? <Loading /> : data.items.length === 0 ? <Empty icon="person" title="No users found" /> : (
         <div className="card" style={{ overflowX: "auto" }}>
@@ -413,6 +642,7 @@ export function AdminScreen() {
   const auth = useAuth();
   const { api } = useApp();
   const [tab, setTab] = useState(0);
+  const [useCode, setUseCode] = useState(false);
   const [state, setState] = useState<"checking" | "ok" | "denied">("checking");
   const [stats, setStats] = useState<Json | null>(null);
 
@@ -432,17 +662,19 @@ export function AdminScreen() {
     };
   }, [api, auth.ready, auth.isSignedIn, auth.version]);
 
-  if (!auth.ready) return <Loading />;
-  if (!auth.isSignedIn) return <AdminLogin />;
-  if (state === "checking") return <div style={{ padding: 40 }}><Spinner /></div>;
+  if (!auth.ready) return <div className="center" style={{ minHeight: "100vh" }}><Spinner /></div>;
+  if (!auth.isSignedIn) return useCode ? <AdminLogin onUsePassword={() => setUseCode(false)} /> : <AdminPasswordLogin onUseCode={() => setUseCode(true)} />;
+  if (state === "checking") return <div className="center" style={{ minHeight: "100vh" }}><Spinner /></div>;
   if (state === "denied") {
     return (
-      <Empty
-        icon="lock"
-        title="Admins only"
-        subtitle={`${auth.email ?? "This account"} isn't a Bleiben admin.`}
-        action={<Button kind="outline" onClick={() => auth.logout()}>Sign out</Button>}
-      />
+      <div className="center" style={{ minHeight: "100vh", padding: 20 }}>
+        <Empty
+          icon="lock"
+          title="Admins only"
+          subtitle={`${auth.email ?? "This account"} isn't a Bleiben admin.`}
+          action={<Button kind="outline" onClick={() => auth.logout()}>Sign out</Button>}
+        />
+      </div>
     );
   }
   const subs = (stats?.subscriptions ?? {}) as Record<string, number>;

@@ -181,6 +181,16 @@ export class AuthController {
     return ok ?? false;
   }
 
+  /** Platform admin sign-in with email + password (no OTP). */
+  async adminPasswordLogin(v: { email: string; password: string }) {
+    const ok = await this.run(async () => {
+      const data = await this.api.post("/api/auth/admin/login", { email: v.email, password: v.password }, { auth: false });
+      await this.applySession(data);
+      return true;
+    });
+    return ok ?? false;
+  }
+
   private async applySession(data: Json) {
     const user = data.user;
     this.session.save({ token: data.access_token, name: user.name, email: user.email, phone: user.phone });

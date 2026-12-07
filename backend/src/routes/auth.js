@@ -4,6 +4,7 @@ import { config } from "../config.js";
 import { otpEmail } from "../messaging.js";
 import { membershipsFor, sessionResponse } from "../session.js";
 import { acceptInvite, provisionOrganization } from "./orgs.js";
+import { adminPasswordMatches, isPlatformAdmin } from "./admin.js";
 import {
   generateOtp,
   hashSecret,
@@ -247,6 +248,33 @@ export function authRouter(db, { mailer, sms }) {
         user = await db.updateDoc("users", { id: user.id }, { [verifiedField]: true });
       }
       const joined = await ensureOrganization(db, user, req.body?.invite_token);
+      return res.json(await sessionResponse(db, user, joined, req));
+    }),
+  );
+
+  // Admin: email + password (no OTP), only for PLATFORM_ADMIN_EMAILS.
+  const adminFails = new Map();
+  router.post(
+    "/admin/login",
+    handle(async (req, res) => {
+      const email = normalizeEmail(req.body?.email);
+      const key = `${req.ip}|${email}`;
+      const now = Date.now();
+      const recent = (adminFails.get(key) ?? []).filter((t) => now - t < 15 * 60000);
+      if (recent.length >= 10) throw new HttpError(429, "Too many attempts. Try again in 15 minutes.");
+      const stored = process.env.ADMIN_PASSWORD_HASH;
+      const ok = Boolean(email && stored) && isPlatformAdmin({ email }) && adminPasswordMatches(req.body?.password, stored);
+      if (!ok) {
+        adminFails.set(key, [...recent, now]);
+        throw new HttpError(401, "Wrong email or password");
+      }
+      adminFails.delete(key);
+      let user = await db.findUserByEmail(email);
+      if (!user) {
+        user = await db.insertDoc("users", { name: "Bleiben Admin", email, email_verified: true, phone: null, phone_verified: false, created_at: nowIso() });
+      }
+      if (user.disabled_at) throw new HttpError(403, "This account is disabled.");
+      const joined = await ensureOrganization(db, user);
       return res.json(await sessionResponse(db, user, joined, req));
     }),
   );
