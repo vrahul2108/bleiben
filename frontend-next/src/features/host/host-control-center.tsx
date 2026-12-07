@@ -47,6 +47,16 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
   const auth = useAuth();
   const router = useRouter();
   const width = useWidth();
+  // The platform superadmin isn't a host: send it to the admin panel.
+  useEffect(() => {
+    if (!auth.isSignedIn) return;
+    app.api
+      .get("/api/auth/me")
+      .then((me) => {
+        if (me?.is_platform_admin) router.replace("/admin");
+      })
+      .catch(() => undefined);
+  }, [app.api, auth.isSignedIn, router]);
   const [section, setSectionState] = useState(hostSectionKey(initialSection));
   const [unread, setUnread] = useState(0);
   const [plan, setPlan] = useState<Json | null>(null);
@@ -208,7 +218,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
   const sidebar = (
     <nav className={`sidebar${mini ? " collapsed" : ""}`} aria-label="Host navigation" onClick={(e) => e.stopPropagation()}>
       <button className="side-brand" onClick={() => router.push("/")} aria-label="Bleiben home" title={mini ? "Bleiben home" : undefined}>
-        <BleibenWordmark />
+        <BleibenWordmark dark />
       </button>
       <div className="eyebrow">Workspace</div>
       {hostSections.filter((s) => s.inNav).map(navItem)}

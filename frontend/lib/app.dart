@@ -5,6 +5,7 @@ import 'core/theme/app_theme.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
 import 'features/account/account_screen.dart';
+import 'features/admin/admin_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/host/host_control_center.dart';
 import 'features/marketplace/public_routes.dart';
@@ -42,6 +43,7 @@ class BleibenApp extends StatelessWidget {
                 guest,
               ];
             }
+            if (_isAdmin(initial)) return [_adminRoute()];
             return [
               _homeRoute(signedIn),
               if (signedIn && _hostSection(initial) != null) _hostRoute(_hostSection(initial)!),
@@ -50,6 +52,7 @@ class BleibenApp extends StatelessWidget {
           onGenerateRoute: (settings) {
             final guest = publicRoute(settings.name ?? '/', api);
             if (guest != null) return guest;
+            if (_isAdmin(settings.name ?? '/')) return _adminRoute();
             final section = _hostSection(settings.name ?? '/');
             if (signedIn && section != null) return _hostRoute(section);
             return _homeRoute(signedIn);
@@ -66,6 +69,13 @@ class BleibenApp extends StatelessWidget {
     final key = m.group(1) ?? 'properties';
     return hostSections.any((s) => s.key == key) ? key : 'properties';
   }
+
+  static bool _isAdmin(String route) => RegExp(r'^/admin/?$').hasMatch(route.split('?').first);
+
+  Route<void> _adminRoute() => MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/admin'),
+        builder: (_) => AdminScreen(auth: auth, api: api),
+      );
 
   Route<void> _hostRoute(String section) => MaterialPageRoute<void>(
         settings: RouteSettings(name: '/host/$section'),

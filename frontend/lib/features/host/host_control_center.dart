@@ -156,7 +156,15 @@ class _HostControlCenterScreenState extends State<HostControlCenterScreen> {
   void initState() {
     super.initState();
     _loadCollapsed();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // The platform admin isn't a host: send them to the admin panel.
+      try {
+        final me = await widget.api.get('/api/auth/me');
+        if (me is Map && me['is_platform_admin'] == true) {
+          if (mounted) Navigator.of(context).pushReplacementNamed('/admin');
+          return;
+        }
+      } catch (_) {}
       if (auth.memberships.isEmpty) auth.ensureOrganization();
       _refreshUnread();
       _refreshPlan();

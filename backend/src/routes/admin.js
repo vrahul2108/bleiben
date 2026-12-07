@@ -124,7 +124,8 @@ export function adminRouter(db) {
     const out = [];
     for (const o of orgs) {
       const owner = await ownerOf(db, o);
-      if (q && ![o.name, owner?.name, owner?.email, owner?.phone].some((v) => String(v ?? "").toLowerCase().includes(q))) continue;
+      if (o.deleted_at || isPlatformAdmin(owner)) continue;
+      if (q &&![o.name, owner?.name, owner?.email, owner?.phone].some((v) => String(v ?? "").toLowerCase().includes(q))) continue;
       const sub = await subscriptionDoc(db, o.id);
       const s = computeStatus(sub);
       out.push({
@@ -232,31 +233,95 @@ export function adminRouter(db) {
   }));
 
   // ── Users ────────────────────────────────────────────────────────────────
+  // Kinds of users in the product: hosts (workspace owners), team members by
+  // role, guests (no workspace). Inactive is a status filter on top.
+  const KINDS = { host: "Host (owner)", manager: "Team · Manager", staff: "Team · Staff", read_only: "Team · Read-only", guest: "Guest (no workspace)" };
+  async function userKind(u) {
+    const roles = (await db.findDocs("memberships", { user_id: u.id, status: "active" })).map((m) => m.role);
+    if (roles.includes("owner")) return "host";
+    for (const r of ["manager", "staff", "read_only"]) if (roles.includes(r)) return r;
+    return "guest";
+  }
+  // The superadmin is never listed, opened or edited from the panel.
+  async function targetUser(req) {
+    const u = await db.findUserById(Number(req.params.userId));
+    if (!u || isPlatformAdmin(u)) throw new AdminError(404, "User not found");
+    return u;
+  }
+
+  router.get("/user-kinds", (_req, res) => res.json({ kinds: Object.entries(KINDS).map(([value, label]) => ({ value, label })) }));
+
   router.get("/users", handle(async (req, res) => {
     const q = String(req.query.q ?? "").trim().toLowerCase();
+    const kind = String(req.query.kind ?? "");
+    const status = String(req.query.status ?? "");
     const users = (await db.findDocs("users", {}))
+      .filter((u) => !isPlatformAdmin(u) && !u.deleted_at)
       .filter((u) => !q || [u.name, u.email, u.phone].some((v) => String(v ?? "").toLowerCase().includes(q)))
-      .sort((a, b) => b.id - a.id)
-      .slice(0, 500);
+      .filter((u) => (status === "inactive" ? Boolean(u.disabled_at) : status === "active" ? !u.disabled_at : true))
+      .sort((a, b) => b.id - a.id);
     const items = [];
     for (const u of users) {
+      const k = await userKind(u);
+      if (kind && k !== kind) continue;
       const ms = await db.findDocs("memberships", { user_id: u.id, status: "active" });
-      items.push({ ...adminUser(u), orgs: ms.length });
+      items.push({ ...adminUser(u), orgs: ms.length, kind: k, kind_label: KINDS[k] });
+      if (items.length >= 500) break;
     }
-    return res.json({ items });
+    return res.json({ items, kinds: Object.entries(KINDS).map(([value, label]) => ({ value, label })) });
+  }));
+
+  // Delete a user: removes the account, its sessions and memberships. Workspaces
+  // they alone owned are closed (properties hidden, subscription ended).
+  router.delete("/users/:userId", handle(async (req, res) => {
+    const u = await targetUser(req);
+    const owned = (await db.findDocs("memberships", { user_id: u.id, role: "owner" })).map((m) => m.org_id);
+    const closed = [];
+    for (const orgId of owned) {
+      const otherOwners = (await db.findDocs("memberships", { org_id: orgId, role: "owner", status: "active" })).filter((m) => m.user_id !== u.id);
+      if (otherOwners.length) continue;
+      await db.updateDoc("organizations", { id: orgId }, { deleted_at: nowIso() });
+      for (const p of await db.findDocs("properties", { org_id: orgId })) {
+        if (p.status !== "deleted") await db.updateDoc("properties", { id: p.id }, { status: "deleted", deleted_at: nowIso() });
+      }
+      closed.push(orgId);
+    }
+    await db.deleteDocs("sessions", { user_id: u.id });
+    await db.deleteDocs("memberships", { user_id: u.id });
+    await db.deleteDocs("users", { id: u.id });
+    await db.insertDoc("admin_audit", { at: nowIso(), admin_id: req.user.id, action: "user_deleted", user_id: u.id, email: u.email ?? null, closed_orgs: closed });
+    return res.json({ deleted: true, closed_workspaces: closed.length });
+  }));
+
+  // Remove history: the user's activity log and past sign-ins (devices signed out).
+  router.post("/users/:userId/clear-history", handle(async (req, res) => {
+    const u = await targetUser(req);
+    const activity = await db.deleteDocs("audit_logs", { user_id: u.id });
+    const past = (await db.findDocs("sessions", { user_id: u.id })).filter((s) => s.revoked_at);
+    for (const s of past) await db.deleteDocs("sessions", { id: s.id });
+    return res.json({ removed: activity + past.length });
   }));
 
   router.get("/users/:userId", handle(async (req, res) => {
-    const u = await db.findUserById(Number(req.params.userId));
-    if (!u) throw new AdminError(404, "User not found");
+    const u = await targetUser(req);
     const memberships = [];
     for (const m of await db.findDocs("memberships", { user_id: u.id })) {
       const org = await db.findDoc("organizations", { id: m.org_id });
       memberships.push({ org_id: m.org_id, org_name: org?.name ?? "", role: m.role, status: m.status });
     }
     const sessions = (await db.findDocs("sessions", { user_id: u.id })).filter((s) => !s.revoked_at);
+    const properties = [];
+    for (const m of memberships.filter((x) => x.status === "active")) {
+      for (const p of await db.findDocs("properties", { org_id: m.org_id })) {
+        if (p.status === "deleted") continue;
+        properties.push({ id: p.id, title: p.title, status: p.status, org_name: m.org_name, city: p.address?.city ?? null, on_channels: Boolean(p.channex_property_id) });
+      }
+    }
     return res.json({
       user: adminUser(u),
+      kind: await userKind(u),
+      properties,
+      history_count: (await db.findDocs("audit_logs", { user_id: u.id })).length + (await db.findDocs("sessions", { user_id: u.id })).filter((s) => s.revoked_at).length,
       memberships,
       sessions: sessions.map((s) => ({ id: s.id, created_at: s.created_at, last_seen_at: s.last_seen_at, user_agent: s.user_agent ?? null, ip: s.ip ?? null })),
     });
@@ -264,8 +329,7 @@ export function adminRouter(db) {
 
   // Edit a user's details. Login is OTP-only (no passwords); email/phone are the sign-in identifiers.
   router.patch("/users/:userId", handle(async (req, res) => {
-    const u = await db.findUserById(Number(req.params.userId));
-    if (!u) throw new AdminError(404, "User not found");
+    const u = await targetUser(req);
     const b = req.body ?? {};
     const patch = {};
     if ("name" in b) {
@@ -325,8 +389,7 @@ export function adminRouter(db) {
 
   // Sign the user out everywhere.
   router.post("/users/:userId/sign-out", handle(async (req, res) => {
-    const u = await db.findUserById(Number(req.params.userId));
-    if (!u) throw new AdminError(404, "User not found");
+    const u = await targetUser(req);
     let n = 0;
     for (const s of await db.findDocs("sessions", { user_id: u.id })) {
       if (!s.revoked_at) {

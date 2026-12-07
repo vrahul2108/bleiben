@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 
 import { useApp, useAuth } from "@/components/app-provider";
-import { BleibenMark } from "@/components/brand";
-import { Button, Empty, ErrorBox, IconButton, Loading, SelectField, Spinner, Switch, Tabs, TextField } from "@/components/ui";
+import { BleibenMark, BleibenWordmark } from "@/components/brand";
+import { Button, Empty, ErrorBox, Icon, IconButton, Loading, Spinner, Switch, SelectField, TextField } from "@/components/ui";
 import { type Json, ApiClient, errorText } from "@/lib/api";
-import type { CodeSent } from "@/lib/auth";
 
 /**
  * Platform admin (Bleiben staff): hosts and their subscriptions, every user's
@@ -46,7 +45,7 @@ function StatusPill({ status }: { status: string }) {
 const emailRe = /^(?!.*\.\.)[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
 /** Default admin sign-in: email + password (no code). Falls back to the email-code form. */
-function AdminPasswordLogin({ onUseCode }: { onUseCode: () => void }) {
+function AdminPasswordLogin() {
   const auth = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -73,7 +72,7 @@ function AdminPasswordLogin({ onUseCode }: { onUseCode: () => void }) {
     if (auth.error) auth.clearError();
   };
   return (
-    <AdminAuthCard subtitle="Sign in with your admin email and password." switchLabel="Sign in with an email code instead" onSwitch={onUseCode}>
+    <AdminAuthCard subtitle="Sign in with your admin email and password.">
       <TextField
         id="admin-email"
         label="Email"
@@ -111,7 +110,7 @@ function AdminPasswordLogin({ onUseCode }: { onUseCode: () => void }) {
 }
 
 /** Shared admin sign-in card: logo, title, subtitle, form, and a link to the other sign-in method. */
-function AdminAuthCard({ subtitle, children, switchLabel, onSwitch }: { subtitle: string; children: React.ReactNode; switchLabel: string; onSwitch: () => void }) {
+function AdminAuthCard({ subtitle, children }: { subtitle: string; children: React.ReactNode }) {
   return (
     <div className="center" style={{ minHeight: "100vh", padding: 16 }}>
       <div className="col" style={{ width: "100%", maxWidth: 360, gap: 12, padding: "26px 22px 14px", background: "#fff", border: "1px solid var(--border)", borderRadius: 18, boxShadow: "var(--elev-1)" }}>
@@ -121,150 +120,8 @@ function AdminAuthCard({ subtitle, children, switchLabel, onSwitch }: { subtitle
           <div className="muted" style={{ fontSize: 13.5, textAlign: "center" }}>{subtitle}</div>
         </div>
         {children}
-        <div style={{ borderTop: "1px solid var(--border)", marginTop: 4, paddingTop: 8, textAlign: "center" }}>
-          <Button kind="text" small onClick={onSwitch}>
-            {switchLabel}
-          </Button>
-        </div>
       </div>
     </div>
-  );
-}
-
-function AdminLogin({ onUsePassword }: { onUsePassword: () => void }) {
-  const auth = useAuth();
-  const [identifier, setIdentifier] = useState("");
-  const [code, setCode] = useState("");
-  const [sent, setSent] = useState<CodeSent | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [resendIn, setResendIn] = useState(0);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => () => {
-    if (timer.current) clearInterval(timer.current);
-  }, []);
-
-  useEffect(() => {
-    auth.clearError();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const startCountdown = (seconds: number) => {
-    if (timer.current) clearInterval(timer.current);
-    setResendIn(seconds);
-    timer.current = setInterval(() => {
-      setResendIn((s) => {
-        const n = Math.max(0, s - 1);
-        if (n === 0 && timer.current) clearInterval(timer.current);
-        return n;
-      });
-    }, 1000);
-  };
-
-  const send = async () => {
-    const email = identifier.trim();
-    if (!email) {
-      setFieldError("Email is required");
-      return;
-    }
-    if (!emailRe.test(email)) {
-      setFieldError("Enter a valid email");
-      return;
-    }
-    setFieldError(null);
-    const r = await auth.requestLoginOtp({ identifier: email });
-    if (!r) return;
-    setSent(r);
-    setCode("");
-    startCountdown(r.resendIn);
-  };
-
-  const verify = async (otp = code.trim()) => {
-    if (otp.length !== 6) {
-      setFieldError("Enter the 6-digit code");
-      return;
-    }
-    setFieldError(null);
-    await auth.verifyLoginOtp({ identifier: identifier.trim(), code: otp });
-  };
-
-  const changeEmail = () => {
-    if (timer.current) clearInterval(timer.current);
-    auth.clearError();
-    setSent(null);
-    setCode("");
-    setFieldError(null);
-    setResendIn(0);
-  };
-
-  return (
-    <AdminAuthCard
-      subtitle={sent ? `Enter the 6-digit code sent to ${sent.sentTo}.` : "Sign in with your admin email. We'll send a one-time code."}
-      switchLabel="Sign in with email and password instead"
-      onSwitch={() => {
-        if (timer.current) clearInterval(timer.current);
-        auth.clearError();
-        onUsePassword();
-      }}
-    >
-        {sent?.devCode ? (
-          <div style={{ padding: 10, background: "rgba(188,116,87,.1)", borderRadius: 10, fontSize: 12.5, color: "var(--clay)", textAlign: "center" }}>
-            Development mode — no mail server yet. Your OTP is {sent.devCode}.
-          </div>
-        ) : null}
-        <TextField
-          id="admin-email"
-          label="Email"
-          type="email"
-          autoComplete="email"
-          dense
-          value={identifier}
-          onChange={(v) => {
-            setIdentifier(v);
-            if (fieldError) setFieldError(null);
-            if (auth.error) auth.clearError();
-          }}
-          onSubmit={send}
-          disabled={sent != null || auth.busy}
-          error={!sent ? fieldError : null}
-          autoFocus={!sent}
-        />
-        {sent ? (
-          <TextField
-            id="admin-code"
-            label="6-digit code"
-            dense
-            value={code}
-            filter={(v) => v.replace(/\D/g, "").slice(0, 6)}
-            onChange={(v) => {
-              setCode(v);
-              if (fieldError) setFieldError(null);
-              if (auth.error) auth.clearError();
-              if (v.length === 6) void verify(v);
-            }}
-            onSubmit={() => verify()}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            error={fieldError}
-            autoFocus
-          />
-        ) : null}
-        {auth.error ? <div style={{ color: "var(--danger)", fontSize: 13, textAlign: "center" }}>{auth.error}</div> : null}
-        <Button id="admin-continue" block busy={auth.busy} onClick={sent ? () => verify() : send}>
-          {sent ? "Verify and sign in" : "Send code"}
-        </Button>
-        {sent ? (
-          <div className="row" style={{ justifyContent: "space-between", marginTop: 2 }}>
-            <Button kind="text" small disabled={auth.busy} onClick={changeEmail}>
-              Change email
-            </Button>
-            <Button kind="text" small disabled={auth.busy || resendIn > 0} onClick={send}>
-              {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend code"}
-            </Button>
-          </div>
-        ) : null}
-    </AdminAuthCard>
   );
 }
 
@@ -296,14 +153,6 @@ function SubscriptionControl({ api, orgId, onChanged }: { api: ApiClient; orgId:
   if (!data || !form) return <Loading />;
   const s = data.subscription;
   const set = (k: string) => (v: string) => setForm({ ...form, [k]: v });
-  const save = () => {
-    const body: Json = { units: Number(form.units), channel_units: Number(form.channel_units) };
-    if ((form.plan || null) !== s.plan) body.plan = form.plan || null;
-    if (form.plan) body.interval = form.interval;
-    if (form.plan && form.current_period_end && form.current_period_end !== s.current_period_end) body.current_period_end = form.current_period_end;
-    if (!form.plan && form.trial_ends_at && form.trial_ends_at !== s.trial_ends_at) body.trial_ends_at = form.trial_ends_at;
-    void send(body, "Subscription updated");
-  };
   return (
     <div className="col" id="admin-host-detail" style={{ gap: 14, padding: 22 }}>
       <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 600 }}>{data.org.name}</div>
@@ -316,26 +165,11 @@ function SubscriptionControl({ api, orgId, onChanged }: { api: ApiClient; orgId:
         {`${s.usage.properties} properties · ${s.usage.units} units · ${s.usage.channel_units} on channels`}
       </div>
 
-      <div className="card" style={{ padding: 16 }}>
-        <div style={{ fontWeight: 600, marginBottom: 10 }}>Subscription</div>
-        <div className="col" style={{ gap: 10 }}>
-          <SelectField label="Plan" value={form.plan} options={[{ value: "", label: "Free trial (no plan)" }, { value: "standard", label: "Bleiben (monthly / yearly)" }]} onChange={set("plan")} />
-          {form.plan ? (
-            <SelectField label="Billing" value={form.interval} options={[{ value: "month", label: "Monthly" }, { value: "year", label: "Yearly" }]} onChange={set("interval")} />
-          ) : null}
-          <div className="row" style={{ gap: 10 }}>
-            <TextField label="Units" value={form.units} onChange={set("units")} inputMode="numeric" />
-            <TextField label="Channel units" value={form.channel_units} onChange={set("channel_units")} inputMode="numeric" />
-          </div>
-          {form.plan ? (
-            <TextField label="Paid until (YYYY-MM-DD)" value={form.current_period_end} onChange={set("current_period_end")} />
-          ) : (
-            <TextField label="Trial ends (YYYY-MM-DD)" value={form.trial_ends_at} onChange={set("trial_ends_at")} />
-          )}
-          <Button id="admin-sub-save" busy={busy} onClick={save}>
-            Save subscription
-          </Button>
-        </div>
+      <div className="card col" style={{ padding: 14, gap: 4 }}>
+        <div style={{ fontWeight: 600 }}>Subscription</div>
+        <div style={{ fontSize: 13.5 }}>{s.plan ? `${s.plan_name} · billed ${s.interval === "year" ? "yearly" : "monthly"} · ${s.units} unit(s)${s.channel_units ? ` + ${s.channel_units} on channels` : ""}` : "Free trial — the host hasn't bought a plan yet."}</div>
+        <div className="muted" style={{ fontSize: 13 }}>{s.plan ? `Paid until ${day(s.current_period_end)}` : `Trial ends ${day(s.trial_ends_at)}`}</div>
+        <div className="muted" style={{ fontSize: 12.5 }}>Prices come from the plan price above. Hosts choose monthly or yearly and their units when they pay.</div>
       </div>
 
       <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -449,7 +283,7 @@ function Hosts({ api }: { api: ApiClient }) {
 }
 
 // ── Users ───────────────────────────────────────────────────────────────────
-function UserEditor({ api, userId, onChanged }: { api: ApiClient; userId: number; onChanged: () => void }) {
+function UserEditor({ api, userId, onChanged, close }: { api: ApiClient; userId: number; onChanged: () => void; close: () => void }) {
   const app = useApp();
   const { data, error, load } = useLoad(() => api.get(`/api/admin/users/${userId}`), [api, userId]);
   const [form, setForm] = useState<Json | null>(null);
@@ -457,18 +291,19 @@ function UserEditor({ api, userId, onChanged }: { api: ApiClient; userId: number
   useEffect(() => {
     if (!data) return;
     const u = data.user;
-    setForm({ name: u.name ?? "", email: u.email ?? "", phone: u.phone ?? "", metadata: JSON.stringify(u.metadata ?? {}, null, 2), profile: JSON.stringify(u.profile ?? {}, null, 2) });
+    setForm({ name: u.name ?? "", email: u.email ?? "", phone: u.phone ?? "", metadata: JSON.stringify(u.metadata ?? {}, null, 2) });
   }, [data]);
   if (error) return <ErrorBox message={error} onRetry={load} />;
   if (!data || !form) return <Loading />;
   const u = data.user;
   const set = (k: string) => (v: string) => setForm({ ...form, [k]: v });
-  const patch = async (body: Json, done: string) => {
+  const run = async (fn: () => Promise<Json>, done: string, after?: () => void) => {
     setBusy(true);
     try {
-      await api.patch(`/api/admin/users/${userId}`, body);
+      await fn();
       app.snack(done);
-      await load();
+      if (after) after();
+      else await load();
       onChanged();
     } catch (e) {
       app.snack(errorText(e));
@@ -478,52 +313,95 @@ function UserEditor({ api, userId, onChanged }: { api: ApiClient; userId: number
   };
   const save = () => {
     let metadata: Json;
-    let profile: Json;
     try {
       metadata = JSON.parse(form.metadata || "{}");
-      profile = JSON.parse(form.profile || "{ }");
     } catch {
-      app.snack("Metadata and profile must be valid JSON");
+      app.snack("Admin notes must be valid JSON");
       return;
     }
-    const body: Json = { name: form.name, metadata, profile };
+    if (!form.name.trim()) {
+      app.snack("Name is required");
+      return;
+    }
+    const body: Json = { name: form.name, metadata };
     if (form.email !== (u.email ?? "")) body.email = form.email;
     if (form.phone !== (u.phone ?? "")) body.phone = form.phone;
-    void patch(body, "User saved");
+    void run(() => api.patch(`/api/admin/users/${userId}`, body), "User saved");
   };
+  const props = (data.properties as Json[]) ?? [];
   return (
     <div className="col" id="admin-user-detail" style={{ gap: 12, padding: 22 }}>
       <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 600 }}>{u.name || "Unnamed user"}</div>
-      <div className="muted" style={{ fontSize: 13 }}>{`User #${u.id} · joined ${day(u.created_at)}${u.is_platform_admin ? " · platform admin" : ""}`}</div>
-      <div className="muted" style={{ fontSize: 13 }}>Sign-in is by one-time code to email or phone, so there&apos;s no password to view or reset. Changing the email or phone changes where codes go.</div>
-      <TextField label="Name" value={form.name} onChange={set("name")} />
-      <TextField label="Email" value={form.email} onChange={set("email")} type="email" helper={u.email ? (u.email_verified ? "Verified" : "Not verified") : undefined} />
-      <TextField label="Phone (with country code, e.g. +919876543210)" value={form.phone} onChange={set("phone")} helper={u.phone ? (u.phone_verified ? "Verified" : "Not verified") : undefined} />
-      <TextField label="Profile (JSON)" value={form.profile} onChange={set("profile")} multiline rows={4} />
-      <TextField label="Admin notes / metadata (JSON)" value={form.metadata} onChange={set("metadata")} multiline rows={4} />
-      <Button id="admin-user-save" busy={busy} onClick={save}>
-        Save user
-      </Button>
-      <div className="row" style={{ gap: 10, alignItems: "center" }}>
-        <Switch id="admin-user-disabled" checked={u.disabled} disabled={busy} onChange={(v) => patch({ disabled: v }, v ? "User disabled and signed out" : "User enabled")} />
-        <span>{u.disabled ? `Disabled ${day(u.disabled_at)}` : "Account enabled"}</span>
-        <div className="grow" />
-        <Button
-          kind="text"
-          disabled={busy}
-          onClick={async () => {
-            try {
-              const r = await api.post(`/api/admin/users/${userId}/sign-out`, {});
-              app.snack(`Signed out of ${r.signed_out} device(s)`);
-              await load();
-            } catch (e) {
-              app.snack(errorText(e));
-            }
-          }}
-        >
-          {`Sign out everywhere (${(data.sessions as Json[]).length})`}
+      <div className="muted" style={{ fontSize: 13 }}>{`User #${u.id} · ${KIND_LABEL[data.kind] ?? data.kind} · joined ${day(u.created_at)}`}</div>
+
+      <div className="card col" style={{ padding: 14, gap: 10 }}>
+        <div style={{ fontWeight: 600 }}>Details</div>
+        <TextField label="Name *" value={form.name} onChange={set("name")} dense />
+        <TextField label="Email" value={form.email} onChange={set("email")} type="email" dense helper={u.email ? (u.email_verified ? "Verified" : "Not verified") : undefined} />
+        <TextField label="Phone (e.g. +919876543210)" value={form.phone} onChange={set("phone")} dense helper={u.phone ? (u.phone_verified ? "Verified" : "Not verified") : undefined} />
+        <TextField label="Admin notes (JSON)" value={form.metadata} onChange={set("metadata")} multiline rows={3} />
+        <div className="muted" style={{ fontSize: 12.5 }}>Hosts sign in with a one-time code sent to this email or phone, so there&apos;s no password to change. Changing the email or phone changes where the code goes.</div>
+        <Button id="admin-user-save" busy={busy} onClick={save}>
+          Save details
         </Button>
       </div>
+
+      <div className="card col" style={{ padding: 14, gap: 6 }} id="admin-user-properties">
+        <div style={{ fontWeight: 600 }}>{`Properties (${props.length})`}</div>
+        {props.length === 0 ? <div className="muted" style={{ fontSize: 13.5 }}>No properties.</div> : null}
+        {props.map((p) => (
+          <div key={p.id} className="row" style={{ gap: 8, padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
+            <span className="grow" style={{ fontWeight: 600 }}>
+              {p.title}
+              <span className="muted" style={{ fontWeight: 400, fontSize: 12.5 }}>{` · ${[p.city, p.org_name].filter(Boolean).join(" · ")}`}</span>
+            </span>
+            <span className="muted" style={{ fontSize: 12.5 }}>{`${p.status === "activated" ? "Live" : "Draft"}${p.on_channels ? " · on channels" : ""}`}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="card col" style={{ padding: 14, gap: 10 }}>
+        <div style={{ fontWeight: 600 }}>Account</div>
+        <div className="row" style={{ gap: 10, alignItems: "center" }}>
+          <Switch id="admin-user-inactive" checked={!u.disabled} disabled={busy} onChange={(v) => run(() => api.patch(`/api/admin/users/${userId}`, { disabled: !v }), v ? "Account active again" : "Account made inactive and signed out")} />
+          <span className="grow">{u.disabled ? `Inactive since ${day(u.disabled_at)}` : "Active"}</span>
+        </div>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <Button kind="outline" small disabled={busy} onClick={() => run(() => api.post(`/api/admin/users/${userId}/sign-out`, {}), "Signed out everywhere")}>
+            {`Sign out everywhere (${(data.sessions as Json[]).length})`}
+          </Button>
+          <Button
+            kind="outline"
+            small
+            id="admin-user-clear-history"
+            disabled={busy}
+            onClick={async () => {
+              if (await app.confirm({ title: "Remove this user's history?", message: "Their activity log and past sign-ins are deleted. Bookings and properties stay.", confirm: "Remove history", danger: true })) {
+                void run(() => api.post(`/api/admin/users/${userId}/clear-history`, {}), "History removed");
+              }
+            }}
+          >
+            {`Remove history (${data.history_count ?? 0})`}
+          </Button>
+          <Button
+            kind="text-danger"
+            small
+            id="admin-user-delete"
+            disabled={busy}
+            onClick={async () => {
+              const msg = props.length
+                ? `Their account is deleted and their ${props.length} propert${props.length === 1 ? "y is" : "ies are"} taken offline. This can't be undone.`
+                : "Their account is deleted. This can't be undone.";
+              if (await app.confirm({ title: `Delete ${u.name || "this user"}?`, message: msg, confirm: "Delete account", danger: true })) {
+                void run(() => api.delete(`/api/admin/users/${userId}`), "Account deleted", close);
+              }
+            }}
+          >
+            Delete account
+          </Button>
+        </div>
+      </div>
+
       <div>
         <div style={{ fontWeight: 600, margin: "6px 0" }}>Workspaces</div>
         {(data.memberships as Json[]).length === 0 ? <div className="muted">None</div> : null}
@@ -538,20 +416,25 @@ function UserEditor({ api, userId, onChanged }: { api: ApiClient; userId: number
   );
 }
 
+const KIND_LABEL: Record<string, string> = { host: "Host (owner)", manager: "Team · Manager", staff: "Team · Staff", read_only: "Team · Read-only", guest: "Guest (no workspace)" };
+
 function Users({ api }: { api: ApiClient }) {
   const app = useApp();
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("");
+  const [status, setStatus] = useState("");
   useEffect(() => {
     const t = setTimeout(() => setQuery(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
-  const { data, error, load } = useLoad(() => api.get(`/api/admin/users${query ? `?q=${encodeURIComponent(query)}` : ""}`), [api, query]);
-  const open = (id: number) => app.openSide(() => <UserEditor api={api} userId={id} onChanged={load} />, { width: 520 });
+  const qs = new URLSearchParams({ ...(query ? { q: query } : {}), ...(kind ? { kind } : {}), ...(status ? { status } : {}) }).toString();
+  const { data, error, load } = useLoad(() => api.get(`/api/admin/users${qs ? `?${qs}` : ""}`), [api, qs]);
+  const open = (id: number) => app.openSide((close) => <UserEditor api={api} userId={id} onChanged={load} close={() => close()} />, { width: 540 });
   return (
     <div className="col" style={{ gap: 12 }}>
-      <div className="row" style={{ gap: 8, alignItems: "center" }}>
-        <div style={{ width: 360, maxWidth: "100%" }}>
+      <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <div style={{ width: 320, maxWidth: "100%" }}>
           <TextField
             label="Search users (name, email, phone)"
             value={q}
@@ -561,6 +444,12 @@ function Users({ api }: { api: ApiClient }) {
             dense
           />
         </div>
+        <div style={{ width: 220 }} id="admin-user-kind">
+          <SelectField label="Kind of user" dense value={kind} options={[{ value: "", label: "All users" }, ...Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))]} onChange={setKind} />
+        </div>
+        <div style={{ width: 160 }}>
+          <SelectField label="Status" dense value={status} options={[{ value: "", label: "Any status" }, { value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }]} onChange={setStatus} />
+        </div>
         <IconButton icon="refresh" title="Refresh users" onClick={load} />
       </div>
       {error ? <ErrorBox message={error} onRetry={load} /> : !data ? <Loading /> : data.items.length === 0 ? <Empty icon="person" title="No users found" /> : (
@@ -569,9 +458,9 @@ function Users({ api }: { api: ApiClient }) {
             <thead>
               <tr>
                 <th>Name</th>
+                <th>Kind</th>
                 <th>Email</th>
                 <th>Phone</th>
-                <th>Workspaces</th>
                 <th>Status</th>
                 <th>Joined</th>
               </tr>
@@ -580,10 +469,10 @@ function Users({ api }: { api: ApiClient }) {
               {(data.items as Json[]).map((u) => (
                 <tr key={u.id} style={{ cursor: "pointer" }} onClick={() => open(u.id)}>
                   <td style={{ fontWeight: 600 }}>{u.name || "—"}</td>
+                  <td>{u.kind_label ?? KIND_LABEL[u.kind] ?? "—"}</td>
                   <td>{u.email ?? "—"}</td>
                   <td>{u.phone ?? "—"}</td>
-                  <td>{u.orgs}</td>
-                  <td style={{ color: u.disabled ? "var(--danger)" : undefined }}>{u.disabled ? "Disabled" : u.is_platform_admin ? "Admin" : "Active"}</td>
+                  <td style={{ color: u.disabled ? "var(--danger)" : undefined }}>{u.disabled ? "Inactive" : "Active"}</td>
                   <td className="muted">{day(u.created_at)}</td>
                 </tr>
               ))}
@@ -595,23 +484,31 @@ function Users({ api }: { api: ApiClient }) {
   );
 }
 
-// ── Pricing ─────────────────────────────────────────────────────────────────
+// ── Subscription: one price (monthly + yearly discount) and every host's status ──
 function Pricing({ api }: { api: ApiClient }) {
   const app = useApp();
   const { data, error, load } = useLoad(() => api.get("/api/admin/pricing"), [api]);
   const [form, setForm] = useState<Json | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (data) setForm({ unit: String(data.unit_price_month), channel: String(data.channel_unit_price_month), pct: String(data.yearly_discount_percent) });
+    if (data) setForm({ unit: String(data.unit_price_month), pct: String(data.yearly_discount_percent) });
   }, [data]);
   if (error) return <ErrorBox message={error} onRetry={load} />;
   if (!data || !form) return <Loading />;
-  const set = (k: string) => (v: string) => setForm({ ...form, [k]: v });
-  const year = (m: number) => Math.round(m * 12 * (1 - Number(form.pct || 0) / 100));
+  const set = (k: string) => (v: string) => setForm({ ...form, [k]: v.replace(/[^\d.]/g, "") });
+  const monthly = Number(form.unit || 0);
+  const pct = Math.min(90, Number(form.pct || 0));
+  const full = monthly * 12;
+  const yearly = Math.round(full * (1 - pct / 100));
+  const valid = monthly > 0 && Number(form.pct || 0) >= 0 && Number(form.pct || 0) <= 90;
   const save = async () => {
+    if (!valid) {
+      app.snack("Enter a monthly price above 0 and a discount between 0 and 90%");
+      return;
+    }
     setBusy(true);
     try {
-      await api.put("/api/admin/pricing", { unit_price_month: Number(form.unit), channel_unit_price_month: Number(form.channel), yearly_discount_percent: Number(form.pct) });
+      await api.put("/api/admin/pricing", { unit_price_month: monthly, yearly_discount_percent: Number(form.pct || 0) });
       app.snack("Pricing saved — applies to new purchases and renewals");
       await load();
     } catch (e) {
@@ -621,28 +518,70 @@ function Pricing({ api }: { api: ApiClient }) {
     }
   };
   return (
-    <div className="card col" id="admin-pricing" style={{ maxWidth: 520, padding: 20, gap: 12 }}>
-      <div style={{ fontWeight: 600, fontSize: 17 }}>One plan, billed monthly or yearly</div>
-      <div className="muted" style={{ fontSize: 13.5 }}>Hosts pay per unit each month. Yearly billing is 12 months minus the discount below. Prices exclude GST.</div>
-      <TextField label="Monthly price per unit (₹)" value={form.unit} onChange={set("unit")} inputMode="decimal" />
-      <TextField label="Monthly price per channel unit (₹)" value={form.channel} onChange={set("channel")} inputMode="decimal" />
-      <TextField label="Yearly discount (%)" value={form.pct} onChange={set("pct")} inputMode="decimal" helper="0–90" />
-      <div id="admin-pricing-preview" style={{ fontSize: 14 }}>
-        {`Yearly: ${money(year(Number(form.unit)))} per unit (instead of ${money(Number(form.unit) * 12)}) · ${money(year(Number(form.channel)))} per channel unit`}
+    <div className="card col" id="admin-pricing" style={{ padding: 20, gap: 12 }}>
+      <div style={{ fontWeight: 600, fontSize: 17 }}>Plan price</div>
+      <div className="muted" style={{ fontSize: 13.5 }}>Set the monthly price per unit and the yearly discount. The yearly price is worked out from these. Prices exclude GST.</div>
+      <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+        <div style={{ width: 220 }}>
+          <TextField id="admin-price-month" label="Monthly price per unit (₹) *" value={form.unit} onChange={set("unit")} inputMode="decimal" dense />
+        </div>
+        <div style={{ width: 180 }}>
+          <TextField id="admin-price-pct" label="Yearly discount (%) *" value={form.pct} onChange={set("pct")} inputMode="decimal" dense helper="0–90" />
+        </div>
       </div>
-      <Button id="admin-pricing-save" busy={busy} onClick={save}>
-        Save pricing
-      </Button>
+      <div id="admin-pricing-preview" className="row" style={{ gap: 24, flexWrap: "wrap", padding: 14, background: "var(--mist, #f1f3ec)", borderRadius: 12 }}>
+        <div>
+          <div className="muted" style={{ fontSize: 12.5 }}>Monthly</div>
+          <div style={{ fontWeight: 700, fontSize: 18 }}>{`${money(monthly)} / unit`}</div>
+        </div>
+        <div>
+          <div className="muted" style={{ fontSize: 12.5 }}>Yearly (costs)</div>
+          <div style={{ fontWeight: 700, fontSize: 18 }}>{`${money(yearly)} / unit`}</div>
+          <div className="muted" style={{ fontSize: 12.5 }}>
+            {pct > 0 ? (
+              <>
+                <s>{money(full)}</s>
+                {` · save ${money(full - yearly)} (${pct}%)`}
+              </>
+            ) : (
+              "No yearly discount"
+            )}
+          </div>
+        </div>
+        <div>
+          <div className="muted" style={{ fontSize: 12.5 }}>Yearly works out to</div>
+          <div style={{ fontWeight: 700, fontSize: 18 }}>{`${money(Math.round((yearly / 12) * 100) / 100)} / unit / month`}</div>
+        </div>
+      </div>
+      <div>
+        <Button id="admin-pricing-save" busy={busy} disabled={!valid} onClick={save}>
+          Save pricing
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Subscriptions({ api }: { api: ApiClient }) {
+  return (
+    <div className="col" style={{ gap: 18 }}>
+      <Pricing api={api} />
+      <div style={{ fontWeight: 600, fontSize: 17 }}>Hosts</div>
+      <Hosts api={api} />
     </div>
   );
 }
 
 // ── Shell ───────────────────────────────────────────────────────────────────
+const SECTIONS = [
+  { key: "users", label: "Users", icon: "group" },
+  { key: "subscription", label: "Subscription", icon: "credit_card" },
+] as const;
+
 export function AdminScreen() {
   const auth = useAuth();
   const { api } = useApp();
-  const [tab, setTab] = useState(0);
-  const [useCode, setUseCode] = useState(false);
+  const [section, setSection] = useState<(typeof SECTIONS)[number]["key"]>("users");
   const [state, setState] = useState<"checking" | "ok" | "denied">("checking");
   const [stats, setStats] = useState<Json | null>(null);
 
@@ -663,7 +602,7 @@ export function AdminScreen() {
   }, [api, auth.ready, auth.isSignedIn, auth.version]);
 
   if (!auth.ready) return <div className="center" style={{ minHeight: "100vh" }}><Spinner /></div>;
-  if (!auth.isSignedIn) return useCode ? <AdminLogin onUsePassword={() => setUseCode(false)} /> : <AdminPasswordLogin onUseCode={() => setUseCode(true)} />;
+  if (!auth.isSignedIn) return <AdminPasswordLogin />;
   if (state === "checking") return <div className="center" style={{ minHeight: "100vh" }}><Spinner /></div>;
   if (state === "denied") {
     return (
@@ -678,23 +617,38 @@ export function AdminScreen() {
     );
   }
   const subs = (stats?.subscriptions ?? {}) as Record<string, number>;
+  const current = SECTIONS.find((s) => s.key === section)!;
   return (
-    <div style={{ padding: "24px 32px", maxWidth: 1200, margin: "0 auto" }}>
-      <div className="row" style={{ gap: 12, alignItems: "baseline" }}>
-        <div className="grow" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>Bleiben admin</div>
-        <span className="muted">{auth.email}</span>
-        <Button kind="text" onClick={() => auth.logout()}>Sign out</Button>
-      </div>
-      <div className="row muted" id="admin-stats" style={{ gap: 18, margin: "6px 0 14px", flexWrap: "wrap", fontSize: 14 }}>
-        <span>{`${stats?.hosts ?? 0} hosts`}</span>
-        <span>{`${stats?.users ?? 0} users`}</span>
-        {Object.entries(subs).map(([k, v]) => (
-          <span key={k}>{`${v} ${STATUS_LABEL[k]?.toLowerCase() ?? k}`}</span>
+    <div className="row" style={{ minHeight: "100vh", alignItems: "stretch" }}>
+      <nav className="sidebar" aria-label="Admin navigation" style={{ position: "sticky", top: 0, height: "100vh" }}>
+        <div className="side-brand" style={{ cursor: "default" }}>
+          <BleibenWordmark dark />
+        </div>
+        <div className="eyebrow" style={{ marginTop: 18 }}>Admin</div>
+        {SECTIONS.map((s) => (
+          <button key={s.key} id={`admin-nav-${s.key}`} className={`side-item${section === s.key ? " active" : ""}`} onClick={() => setSection(s.key)}>
+            <Icon name={s.icon} size={20} />
+            <span className="side-label">{s.label}</span>
+          </button>
         ))}
-      </div>
-      <Tabs tabs={["Hosts & subscriptions", "Users", "Pricing"]} index={tab} onChange={setTab} />
-      <div style={{ height: 16 }} />
-      {tab === 0 ? <Hosts api={api} /> : tab === 1 ? <Users api={api} /> : <Pricing api={api} />}
+        <div className="grow" />
+        <div style={{ color: "rgba(255,255,255,.7)", fontSize: 12.5, padding: "0 8px 6px", overflow: "hidden", textOverflow: "ellipsis" }}>{auth.email}</div>
+        <button className="side-item" onClick={() => auth.logout()}>
+          <Icon name="logout" size={20} />
+          <span className="side-label">Sign out</span>
+        </button>
+      </nav>
+      <main className="grow" style={{ padding: "24px 32px", minWidth: 0 }}>
+        <div style={{ fontFamily: "var(--font-display)", fontSize: 28, fontWeight: 600 }}>{current.label}</div>
+        <div className="row muted" id="admin-stats" style={{ gap: 18, margin: "4px 0 16px", flexWrap: "wrap", fontSize: 14 }}>
+          <span>{`${stats?.hosts ?? 0} hosts`}</span>
+          <span>{`${stats?.users ?? 0} users`}</span>
+          {Object.entries(subs).map(([k, v]) => (
+            <span key={k}>{`${v} ${STATUS_LABEL[k]?.toLowerCase() ?? k}`}</span>
+          ))}
+        </div>
+        {section === "users" ? <Users api={api} /> : <Subscriptions api={api} />}
+      </main>
     </div>
   );
 }

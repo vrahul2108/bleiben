@@ -132,16 +132,39 @@ test("platform admin: hosts, subscriptions, users, pricing", async (t) => {
     assert.equal(ed.body.user.metadata.note, "VIP");
     assert.equal((await call(admin, "PATCH", `/api/admin/users/${uid}`, { email: adminEmail })).status, 409);
     assert.equal((await call(admin, "PATCH", `/api/admin/users/${uid}`, { email: "not-an-email" })).status, 400);
-    assert.equal((await call(admin, "PATCH", `/api/admin/users/${admin.userId}`, { disabled: true })).status, 400, "can't disable yourself");
+    // The superadmin is never listed or opened, and can't use host features.
+    assert.equal((await call(admin, "PATCH", `/api/admin/users/${admin.userId}`, { disabled: true })).status, 404);
+    assert.equal((await call(admin, "GET", `/api/admin/users/${admin.userId}`)).status, 404);
+    assert.ok(!(await call(admin, "GET", "/api/admin/users")).body.items.some((u) => u.id === admin.userId));
+    assert.equal((await call(admin, "GET", "/api/properties")).status, 403, "admin can't act as a host");
+
+    // Kinds + detail with properties
+    assert.equal((await call(admin, "GET", `/api/admin/users?kind=host&q=new-${tag}`)).body.items.length, 1);
+    assert.equal((await call(admin, "GET", `/api/admin/users?kind=guest&q=new-${tag}`)).body.items.length, 0);
+    const detailU = await call(admin, "GET", `/api/admin/users/${uid}`);
+    assert.equal(detailU.body.kind, "host");
+    assert.ok(Array.isArray(detailU.body.properties));
+
     assert.equal((await call(admin, "PATCH", `/api/admin/users/${uid}`, { disabled: true })).body.user.disabled, true);
     assert.equal((await call(host, "GET", "/api/auth/me")).status, 401, "disabled user is signed out");
+    assert.equal((await call(admin, "GET", `/api/admin/users?status=inactive&q=new-${tag}`)).body.items.length, 1);
+
+    // Remove history, then delete the account (their workspace closes).
+    const cleared = await call(admin, "POST", `/api/admin/users/${uid}/clear-history`, {});
+    assert.equal(cleared.status, 200);
+    const del = await call(admin, "DELETE", `/api/admin/users/${uid}`);
+    assert.equal(del.status, 200, JSON.stringify(del.body));
+    assert.equal(del.body.closed_workspaces, 1);
+    assert.equal((await call(admin, "GET", `/api/admin/users/${uid}`)).status, 404);
+    assert.equal((await call(admin, "GET", `/api/admin/hosts?q=new-${tag}`)).body.items.length, 0);
+    const host2 = await signUp(base, mail, `host2-${tag}@example.com`);
 
     // Pricing: one monthly price + yearly discount, reflected in host plans
     const pr = await call(admin, "PUT", "/api/admin/pricing", { unit_price_month: 400, yearly_discount_percent: 25 });
     assert.equal(pr.status, 200, JSON.stringify(pr.body));
     assert.equal(pr.body.unit_price.year, 3600);
     assert.equal((await call(admin, "PUT", "/api/admin/pricing", { yearly_discount_percent: 95 })).status, 400);
-    const plans = await call({ headers: { ...admin.headers, "X-Org-Id": String(admin.orgId) } }, "GET", "/api/billing/plans");
+    const plans = await call(host2, "GET", "/api/billing/plans");
     assert.equal(plans.body.plans[0].unit_price.month, 400);
     assert.equal(plans.body.yearly_discount_percent, 25);
     // Restore defaults so other tests in this process see the stock prices.

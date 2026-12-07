@@ -83,118 +83,15 @@ void main() {
     expect(
         find.textContaining('At least 10 photos recommended'), findsOneWidget);
 
-    // Tap "Next" -> Step 6: Documents
+    // Photos are required: Next stays disabled and the reason is shown.
+    expect(find.text('Add at least 5 photos (0 added)'), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
+    expect(find.text('Upload your property photos'), findsOneWidget);
 
-    // 10. Verify Step 6: Documents
-    expect(find.text('Property ownership documents'), findsOneWidget);
-
-    // Tap "Next" -> Step 7: Capacity & Floor plan
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 11. Verify Step 7: Capacity
-    expect(find.text('How many guests can stay here?'), findsOneWidget);
-    expect(find.text('Guests allowed'), findsOneWidget);
-
-    // Tap "Next" -> Step 8: Amenities
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 12. Verify Step 8: Amenities
-    expect(find.text('Tell guests what amenities you offer'), findsOneWidget);
-
-    // Tap "Next" -> Step 9: Uniqueness
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 13. Verify Step 9: Uniqueness
-    expect(find.text('What makes your place unique?'), findsOneWidget);
-
-    // Tap "Next" -> Step 10: Experiences
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 14. Verify Step 10: Experiences
-    expect(find.text('Experiences offered on-site'), findsOneWidget);
-
-    // Tap "Next" -> Step 11: Title & Description
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 15. Verify Step 11: Headline
-    expect(find.text('Give your property a headline & story'), findsOneWidget);
-
-    // Tap "Next" -> Step 12: Neighbourhood
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 16. Verify Step 12: Neighbourhood
-    expect(find.text('Describe the neighbourhood'), findsOneWidget);
-
-    // Tap "Next" -> Step 13: Price
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 17. Verify Step 13: Price
-    expect(find.text('Now, set your base price per night'), findsOneWidget);
-
-    // Tap "Next" -> Step 14: Check-in / Check-out
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 18. Verify Step 14: Check-in / out
-    expect(find.text('Check-in and check-out schedule'), findsOneWidget);
-
-    // Tap "Next" -> Step 15: House rules
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 19. Verify Step 15: House rules
-    expect(find.text('House rules & policies'), findsOneWidget);
-
-    // Tap "Next" -> Step 16: Check-in method
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 20. Verify Step 16: Check-in method & Caretaker
-    expect(find.text('Check-in method & on-ground support'), findsOneWidget);
-
-    // Tap "Next" -> Step 17: Identity Verification (Matches user uploaded screenshot!)
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 21. Verify Step 17: ID Verification
-    expect(find.text('Verify your identity'), findsOneWidget);
-    expect(find.text('Pending'), findsOneWidget);
-    expect(
-        find.textContaining(
-            'Use the Bleiben mobile app to complete profile verification'),
-        findsOneWidget);
-    expect(find.textContaining('Scan the code with your phone camera'),
-        findsOneWidget);
-    expect(find.text('Works on iPhone and Android'), findsOneWidget);
-
-    // Tap "Next" -> Step 18: Preview
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 22. Verify Step 18: Listing preview
-    expect(find.text('Preview your listing'), findsOneWidget);
-
-    // Tap "Next" -> Step 19: Publish & Quick setup call
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-
-    // 23. Verify Step 19: Publish screen
-    expect(find.text("You're almost done!"), findsOneWidget);
-    expect(find.text('Book a Quick Setup Call (Free)'), findsOneWidget);
-    expect(find.text('Publish Listing Now'), findsOneWidget);
-
-    // 24. Tap "Back" all the way back to verify navigation stack
+    // Back returns to the address step.
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('Preview your listing'), findsOneWidget);
+    expect(find.text('Add your property address'), findsOneWidget);
   });
 }

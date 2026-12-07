@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/components/app-provider";
-import { Button, Empty, ErrorBox, Icon, IconButton, Loading, SelectField, useWidth } from "@/components/ui";
+import { Button, Chip, Empty, ErrorBox, Icon, IconButton, Loading, SelectField, TextField, useWidth } from "@/components/ui";
 import type { ApiClient, Json } from "@/lib/api";
 import type { Membership } from "@/lib/auth";
 import { addDays, ymd } from "@/lib/dates";
@@ -12,7 +12,7 @@ import { errorText } from "../bookings/dialogs";
 
 const BASE = "/api/channels/channex";
 
-type TabKey = "dashboard" | "channels" | "mapping" | "rooms" | "inventory" | "sync";
+type TabKey = "dashboard" | "channels" | "bookings" | "mapping" | "rooms" | "inventory" | "sync";
 type TabDef = { key: TabKey; label: string; icon: string; soon?: boolean };
 
 /** Every section of the channel manager, in one module (docs/channex/architecture.md §4). */
@@ -22,6 +22,7 @@ const GROUPS: { title: string; tabs: TabDef[] }[] = [
     tabs: [
       { key: "dashboard", label: "Dashboard", icon: "space_dashboard" },
       { key: "channels", label: "Channels", icon: "hub" },
+      { key: "bookings", label: "Bookings", icon: "luggage" },
       { key: "mapping", label: "Mapping", icon: "account_tree" },
     ],
   },
@@ -115,6 +116,7 @@ export function ChannelsScreen({ api, membership }: { api: ApiClient; bookings: 
   else if (current.soon) body = <ComingSoon tab={current} />;
   else if (tab === "dashboard") body = <Dashboard api={api} properties={properties} />;
   else if (tab === "channels") body = <Channels api={api} property={property!} canWrite={canWrite} onChanged={loadProperties} />;
+  else if (tab === "bookings") body = <ChannelBookings api={api} property={property!} canWrite={canWrite} />;
   else if (tab === "mapping") body = <Mapping api={api} property={property!} canWrite={canWrite} onConnect={() => setTab("channels")} />;
   else if (tab === "rooms") body = <RoomsRates api={api} property={property!} canWrite={canWrite} onConnect={() => setTab("channels")} />;
   else if (tab === "inventory") body = <Inventory api={api} property={property!} canWrite={canWrite} />;
@@ -301,6 +303,13 @@ function Dashboard({ api, properties }: { api: ApiClient; properties: Json[] }) 
               ))}
             </div>
           )}
+        </div>
+      </div>
+      <div className="card cm-card" id="cm-analytics">
+        <div className="cm-card-title">Analytics</div>
+        <div className="center col" style={{ minHeight: 180, gap: 6, border: "1.5px dashed var(--border)", borderRadius: 12, color: "var(--muted)" }}>
+          <Icon name="insights" size={28} color="var(--muted)" />
+          <div style={{ fontSize: 13.5 }}>Analytics will show here.</div>
         </div>
       </div>
     </div>
@@ -858,6 +867,250 @@ function Inventory({ api, property, canWrite }: { api: ApiClient; property: Json
         </table>
       </div>
       <div className="muted" style={{ fontSize: 13 }}>Exactly what your channels receive for each night. Change it in Calendar; updates reach every channel within a minute.</div>
+    </div>
+  );
+}
+
+// ── Bookings: requests waiting for an answer + channel bookings ─────────────
+const REQUEST_LABEL: Record<string, string> = {
+  reservation_request: "Booking request",
+  inquiry: "Inquiry",
+  alteration_request: "Change request",
+};
+const DECLINE_REASONS: { value: string; label: string }[] = [
+  { value: "dates_not_available", label: "Dates aren't available" },
+  { value: "not_a_good_fit", label: "Not a good fit for the space" },
+  { value: "waiting_for_better_reservation", label: "Waiting for a better match" },
+  { value: "not_comfortable", label: "Not comfortable with this request" },
+  { value: "other", label: "Other" },
+];
+
+function stayText(r: Json) {
+  if (!r.check_in || !r.check_out) return "";
+  const n = Math.round((Date.parse(r.check_out) - Date.parse(r.check_in)) / 86400000);
+  return `${prettyDate(r.check_in)} → ${prettyDate(r.check_out)} · ${n} night${n === 1 ? "" : "s"}`;
+}
+
+function DeclineDialog({ close }: { close: (v?: Json) => void }) {
+  const [reason, setReason] = useState(DECLINE_REASONS[0].value);
+  const [message, setMessage] = useState("");
+  return (
+    <>
+      <div className="dialog-title">Decline request</div>
+      <div className="dialog-body col" style={{ gap: 12 }}>
+        <SelectField label="Reason" value={reason} options={DECLINE_REASONS} onChange={setReason} />
+        <TextField id="decline-message" label="Message to the guest" value={message} onChange={setMessage} multiline rows={3} />
+        <div className="muted" style={{ fontSize: 12.5 }}>Declining can&apos;t be undone.</div>
+      </div>
+      <div className="dialog-actions">
+        <Button kind="text" onClick={() => close()}>
+          Back
+        </Button>
+        <Button kind="text" id="decline-send" onClick={() => (message.trim() ? close({ reason, message_to_guest: message.trim() }) : undefined)} disabled={!message.trim()}>
+          Decline
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function OfferDialog({ suggested, close }: { suggested: number | null; close: (v?: number) => void }) {
+  const [price, setPrice] = useState(suggested ? String(Math.round(suggested)) : "");
+  return (
+    <>
+      <div className="dialog-title">Send a special offer</div>
+      <div className="dialog-body col" style={{ gap: 12 }}>
+        <TextField id="offer-price" label="Total price for the stay" value={price} onChange={setPrice} inputMode="decimal" />
+        <div className="muted" style={{ fontSize: 12.5 }}>The guest can book at this price for these dates.</div>
+      </div>
+      <div className="dialog-actions">
+        <Button kind="text" onClick={() => close()}>
+          Back
+        </Button>
+        <Button kind="text" id="offer-send" onClick={() => (parseFloat(price) > 0 ? close(parseFloat(price)) : undefined)}>
+          Send offer
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function RequestCard({ r, canWrite, busy, onResolve }: { r: Json; canWrite: boolean; busy: boolean; onResolve: (r: Json, action: string) => void }) {
+  return (
+    <div className="card cm-request">
+      <div className="row" style={{ gap: 10, alignItems: "flex-start" }}>
+        <ChannelMark code="ABB" />
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <span style={{ fontWeight: 700 }}>{r.guest_name}</span>
+            <Pill tone={r.kind === "reservation_request" ? "warn" : "idle"}>{REQUEST_LABEL[r.kind] ?? r.kind}</Pill>
+          </div>
+          <div className="muted" style={{ fontSize: 13.5 }}>
+            {[stayText(r), r.guests ? `${r.guests} guest${r.guests === 1 ? "" : "s"}` : "", r.amount ? `${money(r.amount)}${r.currency && r.currency !== "INR" ? ` ${r.currency}` : ""}` : ""].filter(Boolean).join(" · ")}
+          </div>
+          {r.reply_by ? <div style={{ fontSize: 12.5, color: "var(--warning-ink)", marginTop: 2 }}>{`Reply by ${new Date(r.reply_by).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}`}</div> : null}
+        </div>
+      </div>
+      {canWrite ? (
+        <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          {r.kind === "inquiry" ? (
+            <>
+              <Button small disabled={busy} onClick={() => onResolve(r, "preapprove")}>
+                Pre-approve
+              </Button>
+              <Button small kind="outline" disabled={busy} onClick={() => onResolve(r, "special_offer")}>
+                Special offer
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button small disabled={busy} onClick={() => onResolve(r, "accept")}>
+                Accept
+              </Button>
+              <Button small kind="outline" disabled={busy} onClick={() => onResolve(r, "decline")}>
+                Decline
+              </Button>
+            </>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ChannelBookings({ api, property, canWrite }: { api: ApiClient; property: Json; canWrite: boolean }) {
+  const app = useApp();
+  const [status, setStatus] = useState("upcoming");
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const requests = useLoad(() => api.get(`${BASE}/requests?property_id=${property.id}`), [api, property.id]);
+  const list = useLoad(() => api.get(`${BASE}/bookings?property_id=${property.id}&status=${status}&q=${encodeURIComponent(q.trim())}`), [api, property.id, status, q]);
+
+  const resolve = async (r: Json, action: string) => {
+    let body: Json = { action };
+    if (action === "decline") {
+      const v = await app.openDialog<Json>((c) => <DeclineDialog close={c} />, { width: 480 });
+      if (!v) return;
+      body = { ...body, ...v };
+    } else if (action === "special_offer") {
+      const v = await app.openDialog<number>((c) => <OfferDialog suggested={r.amount} close={c} />, { width: 420 });
+      if (!v) return;
+      body.total_price = v;
+    } else if (action === "accept") {
+      const ok = await app.confirm({ title: `Accept ${r.guest_name}'s request?`, message: `${stayText(r)}. The booking is confirmed on the channel and added to Reservations.`, confirm: "Accept" });
+      if (!ok) return;
+    }
+    setBusy(true);
+    try {
+      await api.post(`${BASE}/requests/${r.id}/resolve`, body);
+      app.snack({ accept: "Request accepted", decline: "Request declined", preapprove: "Guest pre-approved", special_offer: "Offer sent" }[action] ?? "Done");
+      requests.load();
+      list.load();
+    } catch (e) {
+      app.snack(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reqData = requests.data;
+  const pending = (reqData?.requests as Json[]) ?? [];
+  const rows = (list.data?.bookings as Json[]) ?? [];
+  return (
+    <div className="col" style={{ gap: 16 }}>
+      {reqData && reqData.configured === false ? <NotConfigured /> : null}
+      {requests.error ? <ErrorBox message={requests.error} onRetry={requests.load} /> : null}
+      {pending.length ? (
+        <div className="col" style={{ gap: 10 }}>
+          <div style={{ fontWeight: 700 }}>{`Waiting for your answer (${pending.length})`}</div>
+          <div className="cm-requests">
+            {pending.map((r) => (
+              <RequestCard key={r.id} r={r} canWrite={canWrite} busy={busy} onResolve={resolve} />
+            ))}
+          </div>
+        </div>
+      ) : null}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        {[
+          ["upcoming", "Upcoming"],
+          ["past", "Past"],
+          ["cancelled", "Cancelled"],
+          ["", "All"],
+        ].map(([k, label]) => (
+          <Chip key={k} selected={status === k} onClick={() => setStatus(k)}>
+            {label}
+          </Chip>
+        ))}
+        <div className="grow" />
+        <div style={{ width: 260 }}>
+          <TextField dense label="Search guest or code" value={q} onChange={setQ} />
+        </div>
+      </div>
+      {list.error ? (
+        <ErrorBox message={list.error} onRetry={list.load} />
+      ) : !list.data ? (
+        <Loading />
+      ) : rows.length === 0 ? (
+        <Empty icon="luggage" title="No channel bookings here" subtitle="Bookings from Airbnb, Booking.com and other channels appear here, with every change they've had." />
+      ) : (
+        <div className="card" style={{ overflowX: "auto" }}>
+          <table className="cm-table">
+            <thead>
+              <tr>
+                <th>Guest</th>
+                <th>Channel</th>
+                <th>Stay</th>
+                <th>Room</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Changes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((b) => (
+                <React.Fragment key={b.id}>
+                  <tr className="cm-click" onClick={() => setOpen(open === b.id ? null : b.id)}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{b.guest_name || "Guest"}</div>
+                      <div className="muted" style={{ fontSize: 12.5 }}>{[b.ota_code, b.code].filter(Boolean).join(" · ")}</div>
+                    </td>
+                    <td>{b.channel}</td>
+                    <td>{`${prettyDate(b.check_in)} → ${prettyDate(b.check_out)}`}</td>
+                    <td>{b.room}</td>
+                    <td>{money(b.total)}</td>
+                    <td>{b.status === "cancelled" ? <Pill tone="bad">Cancelled</Pill> : b.check_out < ymd(new Date()) ? <Pill tone="idle">Stayed</Pill> : <Pill tone="ok">Confirmed</Pill>}</td>
+                    <td>
+                      <span className="row" style={{ gap: 4 }}>
+                        {b.changes}
+                        <Icon name={open === b.id ? "expand_less" : "expand_more"} size={18} color="var(--muted)" />
+                      </span>
+                    </td>
+                  </tr>
+                  {open === b.id ? (
+                    <tr>
+                      <td colSpan={7} style={{ background: "var(--canvas)" }}>
+                        <div className="cm-history">
+                          {((b.history as Json[]) ?? []).map((e, i) => (
+                            <div key={i} className="cm-history-item">
+                              <span className="cm-history-dot" />
+                              <div>
+                                <div style={{ fontWeight: 600, textTransform: "capitalize" }}>{`${e.action} · ${e.by}`}</div>
+                                <div className="muted" style={{ fontSize: 12.5 }}>{[e.detail, ago(e.at)].filter(Boolean).join(" · ")}</div>
+                              </div>
+                            </div>
+                          ))}
+                          {((b.history as Json[]) ?? []).length === 0 ? <div className="muted">No changes recorded.</div> : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ) : null}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

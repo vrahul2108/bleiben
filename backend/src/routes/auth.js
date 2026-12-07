@@ -282,8 +282,9 @@ export function authRouter(db, { mailer, sms }) {
         user = await db.insertDoc("users", { name: "Bleiben Admin", email, email_verified: true, phone: null, phone_verified: false, created_at: nowIso() });
       }
       if (user.disabled_at) throw new HttpError(403, "This account is disabled.");
-      const joined = await ensureOrganization(db, user);
-      return res.json(await sessionResponse(db, user, joined, req));
+      // The superadmin is not a host: no workspace is created for it.
+      const session = await sessionResponse(db, user, {}, req);
+      return res.json({ ...session, user: { ...session.user, is_platform_admin: true } });
     }),
   );
 
