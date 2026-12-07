@@ -6,6 +6,40 @@ import test from "node:test";
 import { createApp } from "../src/app.js";
 import { addDays, todayStr } from "../src/bookings/core.js";
 import { createDb } from "../src/db.js";
+import { hashAdminPassword } from "../src/routes/admin.js";
+
+test("admin email + password login: no OTP, admins only, wrong password refused", async (t) => {
+  const saved = { e: process.env.PLATFORM_ADMIN_EMAILS, h: process.env.ADMIN_PASSWORD_HASH };
+  process.env.PLATFORM_ADMIN_EMAILS = "boss@example.com";
+  process.env.ADMIN_PASSWORD_HASH = hashAdminPassword("pw-test-123");
+  const savedPlain = process.env.ADMIN_PASSWORD;
+  delete process.env.ADMIN_PASSWORD;
+  t.after(() => {
+    if (savedPlain !== undefined) process.env.ADMIN_PASSWORD = savedPlain;
+  });
+  t.after(() => {
+    for (const [k, v] of [["PLATFORM_ADMIN_EMAILS", saved.e], ["ADMIN_PASSWORD_HASH", saved.h]]) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  await withServer(memoryDb(t), async (base) => {
+    const login = (email, password) =>
+      fetch(`${base}/api/auth/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+    assert.equal((await login("boss@example.com", "nope")).status, 401);
+    assert.equal((await login("someone@example.com", "pw-test-123")).status, 401, "non-admin email refused");
+    const ok = await login("Boss@Example.com", "pw-test-123");
+    assert.equal(ok.status, 200);
+    const s = await ok.json();
+    const me = await fetch(`${base}/api/admin/me`, { headers: { Authorization: `Bearer ${s.access_token}` } });
+    assert.equal(me.status, 200, "session works on admin API");
+
+    // Plain ADMIN_PASSWORD takes over from the hash when set.
+    process.env.ADMIN_PASSWORD = "plain-pw-1";
+    assert.equal((await login("boss@example.com", "plain-pw-1")).status, 200);
+    assert.equal((await login("boss@example.com", "pw-test-123")).status, 401);
+  });
+});
 
 function memoryDb(t) {
   const filePath = `./data/test-admin-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.json`;

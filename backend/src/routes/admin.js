@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+
 import express from "express";
 
 import { addDays, nowIso, todayStr } from "../bookings/core.js";
@@ -19,6 +21,19 @@ export function isPlatformAdmin(user) {
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
   return Boolean(user.email) && list.includes(String(user.email).toLowerCase());
+}
+
+/** "scrypt:<salt hex>:<hash hex>" stored in ADMIN_PASSWORD_HASH. */
+export function hashAdminPassword(password, salt = crypto.randomBytes(16).toString("hex")) {
+  return `scrypt:${salt}:${crypto.scryptSync(String(password), salt, 32).toString("hex")}`;
+}
+
+export function adminPasswordMatches(password, stored) {
+  const [kind, salt, hash] = String(stored ?? "").split(":");
+  if (kind !== "scrypt" || !salt || !hash) return false;
+  const a = crypto.scryptSync(String(password ?? ""), salt, 32);
+  const b = Buffer.from(hash, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 class AdminError extends Error {
