@@ -65,7 +65,8 @@ class SurfacePanel extends StatelessWidget {
           BoxShadow(color: Color(0x0A203C31), blurRadius: 6, offset: Offset(0, 2)),
         ],
       ),
-      child: child,
+      // Own Material so list tiles inside show their ink and hover.
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }

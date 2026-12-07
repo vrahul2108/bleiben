@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:bleiben/core/theme/app_fonts.dart';
 import 'package:intl/intl.dart';
@@ -421,13 +422,20 @@ class _Rise extends StatefulWidget {
 
 class _RiseState extends State<_Rise> {
   bool _shown = false;
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    Future.delayed(Duration(milliseconds: 60 + widget.delay), () {
+    _timer = Timer(Duration(milliseconds: 60 + widget.delay), () {
       if (mounted) setState(() => _shown = true);
     });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -498,7 +506,18 @@ class _LiveDot extends StatefulWidget {
 }
 
 class _LiveDotState extends State<_LiveDot> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 2));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Respect "reduce motion" (also lets widget tests settle).
+    if (MediaQuery.of(context).disableAnimations) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -617,16 +636,14 @@ class _NumberedTileState extends State<_NumberedTile> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(4), bottom: Radius.circular(16)),
-          border: const Border(
-            top: BorderSide(color: AppTheme.forest, width: 2),
-            left: BorderSide(color: HomeColors.line),
-            right: BorderSide(color: HomeColors.line),
-            bottom: BorderSide(color: HomeColors.line),
-          ),
+          // Flutter can't round a border whose sides differ in colour, so the
+          // forest top accent is drawn as a separate foreground stripe.
+          border: Border.all(color: HomeColors.line),
           boxShadow: _hover
               ? const [BoxShadow(color: Color(0x14203C31), blurRadius: 24, offset: Offset(0, 8))]
               : const [BoxShadow(color: Color(0x0D203C31), blurRadius: 2, offset: Offset(0, 1))],
         ),
+        foregroundDecoration: const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.forest, width: 2))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
