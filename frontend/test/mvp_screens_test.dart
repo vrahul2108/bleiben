@@ -29,34 +29,43 @@ void main() {
     expect(fake.notificationsRead, isTrue);
   });
 
-  testWidgets('channel manager: connect a calendar, export link, resolve a conflict', (tester) async {
+  testWidgets('channel manager: dashboard, channels, bookings with a request to accept', (tester) async {
     final fake = await pumpSection(tester, 'channels');
-    expect(find.textContaining('No calendars connected yet'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('connect-calendar')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('channel-url')), 'https://www.airbnb.com/calendar/ical/12.ics');
-    await tester.tap(find.byKey(const Key('channel-save')));
-    await tester.pumpAndSettle();
-    expect(fake.bodies['POST /api/channels'], {'channel': 'airbnb', 'room_id': 11, 'url': 'https://www.airbnb.com/calendar/ical/12.ics'});
-    expect(find.text('Airbnb · Deluxe'), findsOneWidget);
-    expect(find.text('Sync now'), findsOneWidget);
+    // Dashboard: booking sources, live feed and the (empty) analytics section.
+    expect(find.text('Channel Manager'), findsWidgets);
+    expect(find.text('Booking sources'), findsOneWidget);
+    expect(find.text('Booking.com'), findsOneWidget);
+    expect(find.text('New booking'), findsOneWidget);
+    expect(find.text('Analytics will show here.'), findsOneWidget);
 
-    await tester.tap(find.text('Export links'));
+    // Channels: Airbnb is live and can be paused; Booking.com can be connected.
+    await tester.tap(find.text('Channels').last);
     await tester.pumpAndSettle();
-    expect(find.text('http://127.0.0.1:8000/api/ical/tok.ics'), findsOneWidget);
+    expect(find.text('Live'), findsOneWidget);
+    expect(find.text('Not connected'), findsOneWidget);
+    expect(find.text('Connect'), findsOneWidget);
+    await tester.tap(find.text('Pause'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pause Airbnb?'), findsOneWidget);
+    await tester.tap(find.text('Pause').last);
+    await tester.pumpAndSettle();
+    expect(fake.requests.any((r) => r.contains('/channels/ch1/deactivate')), isTrue);
 
-    await tester.tap(find.textContaining('Conflicts'));
+    // Bookings (right after Channels): accept a pending request, list channel bookings.
+    await tester.tap(find.text('Bookings').last);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Already booked: Ravi Kumar (BLB-ABC123)'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('resolve-4')));
+    expect(find.text('Waiting for your answer (1)'), findsOneWidget);
+    expect(find.text('Meera Shah'), findsOneWidget);
+    expect(find.text('Karan Mehta'), findsOneWidget);
+    await tester.tap(find.text('Accept'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('resolve-note')), 'Moved guest');
-    await tester.tap(find.byKey(const Key('resolve-save')));
+    expect(find.text("Accept Meera Shah's request?"), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Accept'));
     await tester.pumpAndSettle();
-    expect(fake.bodies['POST /api/channels/conflicts/4/resolve'], {'note': 'Moved guest'});
-    expect(find.textContaining('Resolved by Asha Rao'), findsOneWidget);
-  }, skip: true); // The channels section is now the Channex Channel Manager; the old iCal flow lives elsewhere.
+    expect(fake.bodies['POST /api/channels/channex/requests/21/resolve'], {'action': 'accept'});
+    expect(find.textContaining('Waiting for your answer'), findsNothing);
+  });
 
   testWidgets('billing: trial shown, buy a plan in test mode, invoice listed', (tester) async {
     final fake = await pumpSection(tester, 'billing');

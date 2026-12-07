@@ -54,6 +54,7 @@ class FakeHostApi {
   final requests = <String>[];
   bool notificationsRead = false;
   bool conflictResolved = false;
+  bool requestAccepted = false;
   List<Map<String, dynamic>> channels = [];
   Map<String, dynamic> billing = {
     'status': 'trialing',
@@ -372,6 +373,70 @@ class FakeHostApi {
       case ('POST', '/api/billing/checkout/3/verify'):
         billing = {...billing, 'status': 'active', 'plan': 'starter', 'plan_name': 'Starter', 'units': 4, 'interval': 'month', 'current_period_end': _d(30), 'status_ends': _d(30)};
         return json({'status': 'paid', 'invoice_id': 1});
+      case ('GET', '/api/channels/channex/properties'):
+        return json([
+          {'id': 1, 'title': 'Pine Cottage', 'status': 'activated'}
+        ]);
+      case ('GET', '/api/channels/channex/dashboard'):
+        return json({
+          'configured': true,
+          'booking_sources': {
+            'total': 3,
+            'channels': [
+              {'channel': 'Airbnb', 'bookings': 2, 'revenue': 16000, 'share': 0.67},
+              {'channel': 'Booking.com', 'bookings': 1, 'revenue': 7000, 'share': 0.33},
+            ],
+          },
+          'live_feed': [
+            {'kind': 'new_booking', 'title': 'New booking', 'channel': 'Airbnb', 'property': 'Pine Cottage', 'detail': 'Meera Shah', 'at': '2026-11-14T10:00:00Z'}
+          ],
+        });
+      case ('GET', '/api/channels/channex/channels'):
+        return json({
+          'configured': true,
+          'channels': [
+            {'id': 'ch1', 'code': 'ABB', 'name': 'Airbnb', 'active': true, 'updated_at': '2026-11-14T10:00:00Z'}
+          ],
+          'offered': [
+            {'code': 'ABB', 'name': 'Airbnb'},
+            {'code': 'BDC', 'name': 'Booking.com'},
+          ],
+        });
+      case ('POST', '/api/channels/channex/channels/ch1/deactivate'):
+        return json({'ok': true});
+      case ('GET', '/api/channels/channex/requests'):
+        return json({
+          'configured': true,
+          'requests': requestAccepted
+              ? []
+              : [
+                  {'id': 21, 'kind': 'reservation_request', 'guest_name': 'Meera Shah', 'check_in': _d(5), 'check_out': _d(7), 'guests': 2, 'amount': 9000, 'currency': 'INR'}
+                ],
+        });
+      case ('POST', '/api/channels/channex/requests/21/resolve'):
+        requestAccepted = true;
+        return json({'ok': true});
+      case ('GET', '/api/channels/channex/bookings'):
+        return json({
+          'bookings': [
+            {
+              'id': 31,
+              'guest_name': 'Karan Mehta',
+              'ota_code': 'HMABC123',
+              'code': 'BLB-CHX001',
+              'channel': 'Airbnb',
+              'check_in': _d(2),
+              'check_out': _d(4),
+              'room': 'Deluxe',
+              'total': 8000,
+              'status': 'confirmed',
+              'changes': 1,
+              'history': [
+                {'action': 'new', 'by': 'Airbnb', 'detail': 'Booked', 'at': '2026-11-14T10:00:00Z'}
+              ],
+            }
+          ],
+        });
       case ('GET', '/api/channels'):
         return json({
           'connections': channels,

@@ -1411,7 +1411,8 @@ class _ChannelBookingsState extends State<_ChannelBookings> with _Loader {
     return Container(
       width: width,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      decoration: _cardBox().copyWith(border: const Border(left: BorderSide(color: AppTheme.terra, width: 3))),
+      decoration: _cardBox(),
+      foregroundDecoration: const BoxDecoration(border: Border(left: BorderSide(color: AppTheme.terra, width: 3))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _channelMark('ABB'),
