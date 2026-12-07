@@ -171,6 +171,8 @@ Future<(AuthController, FakeApi)> pumpApp(WidgetTester tester,
   tester.view.physicalSize = const Size(1280, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 
   final api = fake ?? FakeApi();
   final session = SessionStore();

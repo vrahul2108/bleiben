@@ -672,7 +672,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ]),
       child: Column(children: [
         SizedBox(
-          height: chartH + 22,
+          height: chartH + 40, // bars + gap + month label, with room for larger text
           child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             for (final (i, x) in months.indexed)
               Expanded(
