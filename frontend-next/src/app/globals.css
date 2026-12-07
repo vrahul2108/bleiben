@@ -1103,14 +1103,14 @@ table.data th {
   transition: width 0.2s ease, padding 0.2s ease;
 }
 .side-brand {
-  background: #f8f7f2;
+  background: transparent;
   border: none;
-  padding: 8px 12px;
+  padding: 6px 4px;
   border-radius: 12px;
   cursor: pointer;
   align-self: flex-start;
-  overflow: hidden;
   white-space: nowrap;
+  line-height: normal;
 }
 /* Collapsed: an icon rail, so pages get the full width. */
 .sidebar.collapsed {
@@ -1121,7 +1121,7 @@ table.data th {
   padding: 6px;
   align-self: center;
 }
-.sidebar.collapsed .side-brand .display,
+.sidebar.collapsed .side-brand .brand-text,
 .sidebar.collapsed .side-label {
   display: none;
 }

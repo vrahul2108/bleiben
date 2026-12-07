@@ -11,7 +11,7 @@ import '../bookings/bookings_api.dart';
 
 const _base = '/api/channels/channex';
 
-enum CmTab { dashboard, channels, mapping, rooms, inventory, sync }
+enum CmTab { dashboard, channels, bookings, mapping, rooms, inventory, sync }
 
 class _TabDef {
   const _TabDef(this.tab, this.label, this.icon);
@@ -25,6 +25,7 @@ const _groups = <(String, List<_TabDef>)>[
   ('Channels', [
     _TabDef(CmTab.dashboard, 'Dashboard', Icons.space_dashboard_outlined),
     _TabDef(CmTab.channels, 'Channels', Icons.hub_outlined),
+    _TabDef(CmTab.bookings, 'Bookings', Icons.luggage_outlined),
     _TabDef(CmTab.mapping, 'Mapping', Icons.account_tree_outlined),
   ]),
   ('Distribution', [
@@ -166,6 +167,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       body = switch (_tab) {
         CmTab.dashboard => _Dashboard(key: key, api: widget.api, properties: props),
         CmTab.channels => _Channels(key: key, api: widget.api, property: property!, canWrite: _canWrite, onChanged: _loadProperties),
+        CmTab.bookings => _ChannelBookings(key: key, api: widget.api, property: property!, canWrite: _canWrite),
         CmTab.mapping => _Mapping(key: key, api: widget.api, property: property!, canWrite: _canWrite, onConnect: () => setState(() => _tab = CmTab.channels)),
         CmTab.rooms => _RoomsRates(key: key, api: widget.api, property: property!, canWrite: _canWrite, onConnect: () => setState(() => _tab = CmTab.channels)),
         CmTab.inventory => _Inventory(key: key, api: widget.api, property: property!, canWrite: _canWrite),
@@ -478,6 +480,25 @@ class _DashboardState extends State<_Dashboard> with _Loader {
           builder: (context, c) => c.maxWidth >= 980
               ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(flex: 16, child: sources), const SizedBox(width: 12), Expanded(flex: 10, child: live)])
               : Column(children: [sources, const SizedBox(height: 12), live]),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: _cardBox(),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Analytics', style: AppFonts.sans(fontSize: 15, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            Container(
+              height: 180,
+              alignment: Alignment.center,
+              decoration: _cardBox(dashed: true),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.insights_outlined, color: AppTheme.muted, size: 28),
+                const SizedBox(height: 6),
+                Text('Analytics will show here.', style: AppFonts.sans(fontSize: 13.5, color: AppTheme.muted)),
+              ]),
+            ),
+          ]),
         ),
       ]),
     );
@@ -1213,6 +1234,319 @@ class _ChannelCheckState extends State<_ChannelCheck> with _Loader {
     );
   }
 }
+
+// ── Bookings: requests waiting for an answer + channel bookings ─────────────
+const _requestLabel = {'reservation_request': 'Booking request', 'inquiry': 'Inquiry', 'alteration_request': 'Change request'};
+const _declineReasons = [
+  ('dates_not_available', "Dates aren't available"),
+  ('not_a_good_fit', 'Not a good fit for the space'),
+  ('waiting_for_better_reservation', 'Waiting for a better match'),
+  ('not_comfortable', 'Not comfortable with this request'),
+  ('other', 'Other'),
+];
+
+String _stayText(Map r) {
+  final a = r['check_in'] as String?;
+  final b = r['check_out'] as String?;
+  if (a == null || b == null) return '';
+  final n = parseYmd(b).difference(parseYmd(a)).inDays;
+  return '${prettyDate(a)} → ${prettyDate(b)} · $n night${n == 1 ? '' : 's'}';
+}
+
+String _when(String? iso) {
+  final t = iso == null ? null : DateTime.tryParse(iso)?.toLocal();
+  if (t == null) return '';
+  final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  return '${prettyDate(ymd(t), year: true)}, $h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'am' : 'pm'}';
+}
+
+class _ChannelBookings extends StatefulWidget {
+  const _ChannelBookings({super.key, required this.api, required this.property, required this.canWrite});
+  final ApiClient api;
+  final Map property;
+  final bool canWrite;
+
+  @override
+  State<_ChannelBookings> createState() => _ChannelBookingsState();
+}
+
+class _ChannelBookingsState extends State<_ChannelBookings> with _Loader {
+  String _status = 'upcoming';
+  final _q = TextEditingController();
+  Map<String, dynamic>? _requests;
+  String? _requestsError;
+  int? _open;
+  bool _busy = false;
+
+  @override
+  Future fetch() async {
+    _loadRequests();
+    return widget.api.get('$_base/bookings?property_id=${widget.property['id']}&status=$_status&q=${Uri.encodeQueryComponent(_q.text.trim())}');
+  }
+
+  Future<void> _loadRequests() async {
+    try {
+      final r = ((await widget.api.get('$_base/requests?property_id=${widget.property['id']}')) as Map).cast<String, dynamic>();
+      if (mounted) setState(() => (_requests = r, _requestsError = null));
+    } catch (e) {
+      if (mounted) setState(() => _requestsError = errorText(e));
+    }
+  }
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  Future<void> _resolve(Map r, String action) async {
+    final body = <String, dynamic>{'action': action};
+    if (action == 'decline') {
+      final v = await _declineDialog();
+      if (v == null) return;
+      body.addAll(v);
+    } else if (action == 'special_offer') {
+      final v = await _offerDialog(r['amount'] as num?);
+      if (v == null) return;
+      body['total_price'] = v;
+    } else if (action == 'accept') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text("Accept ${r['guest_name']}'s request?"),
+          content: Text('${_stayText(r)}. The booking is confirmed on the channel and added to Reservations.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Accept')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    setState(() => _busy = true);
+    try {
+      await widget.api.post('$_base/requests/${r['id']}/resolve', body);
+      if (mounted) {
+        showSnack(context, const {'accept': 'Request accepted', 'decline': 'Request declined', 'preapprove': 'Guest pre-approved', 'special_offer': 'Offer sent'}[action] ?? 'Done');
+      }
+      load();
+    } catch (e) {
+      if (mounted) showSnack(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<Map<String, dynamic>?> _declineDialog() {
+    var reason = _declineReasons.first.$1;
+    final msg = TextEditingController();
+    return showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: const Text('Decline request'),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              DropdownButtonFormField<String>(
+                initialValue: reason,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Reason'),
+                items: [for (final (v, l) in _declineReasons) DropdownMenuItem(value: v, child: Text(l))],
+                onChanged: (v) => set(() => reason = v ?? reason),
+              ),
+              const SizedBox(height: 12),
+              TextField(key: const Key('decline-message'), controller: msg, minLines: 3, maxLines: 5, decoration: const InputDecoration(labelText: 'Message to the guest'), onChanged: (_) => set(() {})),
+              const SizedBox(height: 8),
+              Text("Declining can't be undone.", style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Back')),
+            TextButton(
+              onPressed: msg.text.trim().isEmpty ? null : () => Navigator.pop(ctx, {'reason': reason, 'message_to_guest': msg.text.trim()}),
+              child: const Text('Decline'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<double?> _offerDialog(num? suggested) {
+    final price = TextEditingController(text: suggested == null ? '' : '${suggested.round()}');
+    return showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Send a special offer'),
+        content: SizedBox(
+          width: 380,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Total price for the stay')),
+            const SizedBox(height: 8),
+            Text('The guest can book at this price for these dates.', style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Back')),
+          TextButton(
+            onPressed: () {
+              final v = double.tryParse(price.text.trim());
+              if (v != null && v > 0) Navigator.pop(ctx, v);
+            },
+            child: const Text('Send offer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _requestCard(Map r, double width) {
+    final inquiry = r['kind'] == 'inquiry';
+    final details = [
+      _stayText(r),
+      if (r['guests'] != null) '${r['guests']} guest${r['guests'] == 1 ? '' : 's'}',
+      if (r['amount'] != null) money(r['amount'] as num),
+    ].where((x) => x.isNotEmpty).join(' · ');
+    return Container(
+      width: width,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      decoration: _cardBox().copyWith(border: const Border(left: BorderSide(color: AppTheme.terra, width: 3))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _channelMark('ABB'),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text('${r['guest_name']}', style: AppFonts.sans(fontWeight: FontWeight.w700)),
+                _pill(r['kind'] == 'reservation_request' ? _Tone.warn : _Tone.idle, _requestLabel[r['kind']] ?? '${r['kind']}'),
+              ]),
+              Text(details, style: AppFonts.sans(fontSize: 13.5, color: AppTheme.muted)),
+              if (r['reply_by'] != null) Text('Reply by ${_when(r['reply_by'] as String?)}', style: AppFonts.sans(fontSize: 12.5, color: AppTheme.warningInk)),
+            ]),
+          ),
+        ]),
+        if (widget.canWrite) ...[
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: ElevatedButton(onPressed: _busy ? null : () => _resolve(r, inquiry ? 'preapprove' : 'accept'), child: Text(inquiry ? 'Pre-approve' : 'Accept'))),
+            const SizedBox(width: 8),
+            Expanded(child: OutlinedButton(onPressed: _busy ? null : () => _resolve(r, inquiry ? 'special_offer' : 'decline'), child: Text(inquiry ? 'Special offer' : 'Decline'))),
+          ]),
+        ],
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = ((_requests?['requests'] as List?) ?? const []).cast<Map>();
+    final rows = ((data?['bookings'] as List?) ?? const []).cast<Map>();
+    final today = ymd(DateTime.now());
+    return RefreshIndicator(
+      onRefresh: load,
+      child: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+        if (_requests?['configured'] == false) ...[_notConfigured(), const SizedBox(height: 12)],
+        if (_requestsError != null) Text(_requestsError!, style: AppFonts.sans(color: AppTheme.danger)),
+        if (pending.isNotEmpty) ...[
+          Text('Waiting for your answer (${pending.length})', style: AppFonts.sans(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          LayoutBuilder(builder: (context, c) {
+            final cols = (c.maxWidth / 340).floor().clamp(1, 3);
+            final w = (c.maxWidth - (cols - 1) * 12) / cols;
+            return Wrap(spacing: 12, runSpacing: 12, children: [for (final r in pending) _requestCard(r, w)]);
+          }),
+          const SizedBox(height: 16),
+        ],
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final (k, label) in const [('upcoming', 'Upcoming'), ('past', 'Past'), ('cancelled', 'Cancelled'), ('', 'All')])
+            ChoiceChip(
+              label: Text(label),
+              selected: _status == k,
+              showCheckmark: false,
+              onSelected: (_) {
+                setState(() => _status = k);
+                load();
+              },
+            ),
+          SizedBox(
+            width: 240,
+            child: TextField(
+              controller: _q,
+              decoration: const InputDecoration(labelText: 'Search guest or code', isDense: true, prefixIcon: Icon(Icons.search, size: 20)),
+              onSubmitted: (_) => load(),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        if (error != null)
+          Text(error!, style: AppFonts.sans(color: AppTheme.danger))
+        else if (data == null)
+          const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+        else if (rows.isEmpty)
+          _empty(Icons.luggage_outlined, 'No channel bookings here', "Bookings from Airbnb, Booking.com and other channels appear here, with every change they've had.")
+        else
+          Container(
+            decoration: _cardBox(),
+            child: Column(children: [
+              for (final b in rows) ...[
+                InkWell(
+                  onTap: () => setState(() => _open = _open == b['id'] ? null : (b['id'] as num).toInt()),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    child: Row(children: [
+                      Expanded(
+                        flex: 3,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(((b['guest_name'] as String?) ?? '').isEmpty ? 'Guest' : '${b['guest_name']}', style: AppFonts.sans(fontWeight: FontWeight.w600)),
+                          Text([b['ota_code'], b['code']].whereType<String>().join(' · '), style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)),
+                        ]),
+                      ),
+                      Expanded(flex: 2, child: Text('${b['channel']}', style: AppFonts.sans(fontSize: 13.5))),
+                      Expanded(flex: 3, child: Text('${prettyDate(b['check_in'] as String)} → ${prettyDate(b['check_out'] as String)}', style: AppFonts.sans(fontSize: 13.5))),
+                      Expanded(flex: 2, child: Text(money((b['total'] as num?) ?? 0), style: AppFonts.sans(fontSize: 13.5))),
+                      b['status'] == 'cancelled'
+                          ? _pill(_Tone.bad, 'Cancelled')
+                          : (b['check_out'] as String).compareTo(today) < 0
+                              ? _pill(_Tone.idle, 'Stayed')
+                              : _pill(_Tone.ok, 'Confirmed'),
+                      const SizedBox(width: 8),
+                      Icon(_open == b['id'] ? Icons.expand_less : Icons.expand_more, color: AppTheme.muted, size: 20),
+                    ]),
+                  ),
+                ),
+                if (_open == b['id'])
+                  Container(
+                    width: double.infinity,
+                    color: AppTheme.canvas,
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      for (final e in ((b['history'] as List?) ?? const []).cast<Map>())
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Container(width: 8, height: 8, margin: const EdgeInsets.only(top: 6, right: 10), decoration: const BoxDecoration(color: AppTheme.terra, shape: BoxShape.circle)),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text('${e['action']} · ${e['by']}', style: AppFonts.sans(fontWeight: FontWeight.w600)),
+                                Text([e['detail'], _ago(e['at'] as String?)].where((x) => x != null && '$x'.isNotEmpty).join(' · '), style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)),
+                              ]),
+                            ),
+                          ]),
+                        ),
+                      if (((b['history'] as List?) ?? const []).isEmpty) Text('No changes recorded.', style: AppFonts.sans(color: AppTheme.muted)),
+                    ]),
+                  ),
+                const Divider(height: 1, color: Color(0xFFDFE3D8)),
+              ],
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
 
 // ── Sync log ────────────────────────────────────────────────────────────────
 const _kindLabel = {'availability': 'Availability', 'restrictions': 'Prices', 'both': 'Prices + availability'};

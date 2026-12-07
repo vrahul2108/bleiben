@@ -110,6 +110,20 @@ class AuthController extends ChangeNotifier {
     return ok ?? false;
   }
 
+  /// Platform admin: email + password, no OTP. Returns an error message or null.
+  Future<String?> adminPasswordLogin({required String email, required String password}) async {
+    try {
+      final data = await api.post('/api/auth/admin/login', {'email': email, 'password': password}, auth: false);
+      await _applySession((data as Map).cast<String, dynamic>());
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Could not reach the server. Try again.';
+    }
+  }
+
   Future<void> _applySession(Map<String, dynamic> data) async {
     final user = (data['user'] as Map).cast<String, dynamic>();
     await session.save(

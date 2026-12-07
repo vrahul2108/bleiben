@@ -36,6 +36,74 @@ const STEP_CODES = [
 ];
 const stepCode = (i: number) => STEP_CODES[i] ?? "property_type";
 
+const MIN_PHOTOS = 5;
+const PHONE_RE = /^(\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/;
+
+/** What's still missing on a step (null = complete). Next stays disabled until it's null. */
+function stepError(step: number, s: WizardState): string | null {
+  switch (step) {
+    case 0:
+      return s.setupMethod === "airbnb" && !s.airbnbUrl.trim() ? "Paste your Airbnb listing link" : null;
+    case 1:
+      return s.propertyType ? null : "Select a property type";
+    case 2:
+      return s.accommodationType ? null : "Select what best describes your place";
+    case 3:
+      return s.ownershipType ? null : "Tell us if you're the owner or the manager";
+    case 4:
+      return s.location.trim().length >= 5 ? null : "Enter the property address";
+    case 5:
+      return s.photos.length >= MIN_PHOTOS ? null : `Add at least ${MIN_PHOTOS} photos (${s.photos.length} added)`;
+    case 7:
+      return s.guests >= 1 && s.bedrooms >= 0 && s.beds >= 1 && s.bathrooms >= 1 ? null : "Add guests, beds and bathrooms";
+    case 8:
+      return s.amenities.length ? null : "Pick at least one amenity";
+    case 9:
+      return s.uniqueness.length ? null : "Pick at least one thing that makes your place unique";
+    case 11:
+      if (!s.title.trim()) return "Enter a property title";
+      if (s.title.trim().length > 100) return "Keep the title under 100 characters";
+      if (s.description.trim().length < 30) return "Write a description of at least 30 characters";
+      if (s.videoUrl.trim() && !/^https?:\/\/\S+$/i.test(s.videoUrl.trim())) return "Enter a valid video link (https://…)";
+      return null;
+    case 12:
+      return s.neighbourhood.trim().length >= 20 ? null : "Describe the neighbourhood (at least 20 characters)";
+    case 13: {
+      const p = Number(s.price);
+      if (!s.price || !p) return "Set your base price per night";
+      return p < 100 ? "The base price must be at least ₹100" : null;
+    }
+    case 14:
+      if (!s.checkIn || !s.checkOut) return "Choose check-in and check-out times";
+      return null;
+    case 15:
+      if (!s.cancellationPolicy) return "Choose a cancellation policy";
+      if (s.additionalRules.trim().length < 10) return "Add your house rules for guests (at least 10 characters)";
+      return s.additionalRules.length > 1000 ? "Keep house rules under 1000 characters" : null;
+    case 16:
+      if (!s.checkInMethod) return "Choose how guests check in";
+      if (s.caretakerName.trim().length < 2) return "Enter the caretaker or ground manager's name";
+      if (!PHONE_RE.test(s.caretakerPhone.trim())) return "Enter a valid 10-digit caretaker phone number";
+      return null;
+    default:
+      return null; // documents (6), experiences (10) and identity verification (17) are optional
+  }
+}
+
+/** "14:00" ↔ "2:00 PM" (stored format) for the clock pickers. */
+function to24h(v: string): string {
+  const m = v.trim().match(/^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?$/);
+  if (!m) return "";
+  let h = Number(m[1]);
+  if (m[3]) h = (h % 12) + (/p/i.test(m[3]) ? 12 : 0);
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
+function to12h(v: string): string {
+  const [h, mm] = v.split(":").map(Number);
+  if (Number.isNaN(h)) return "";
+  return `${h % 12 || 12}:${String(mm).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+}
+
 /** The 21 property types. */
 const PROPERTY_TYPES: [string, string][] = [
   ["House", "home"],
@@ -293,9 +361,12 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
   });
 
   /** Saves the draft (create on first save, update afterwards). */
-  const persistStep = async (st: WizardState = stateRef.current, atStep: number = step) => {
-    if (saving) return;
-    setSaving(true);
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
+  const persistStep = (st: WizardState = stateRef.current, atStep: number = step) => {
+    saveChain.current = saveChain.current.then(() => saveNow(st, atStep));
+    return saveChain.current;
+  };
+  const saveNow = async (st: WizardState, atStep: number) => {
     try {
       const stay = buildStay(st, atStep);
       const res = idRef.current.draftId === 0 ? await app.api.post("/api/properties", stay) : await app.api.put(`/api/properties/${idRef.current.draftId}`, stay);
@@ -306,8 +377,6 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
       setSerialId(serial);
     } catch {
       // Flutter keeps the error on the controller and carries on.
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -323,14 +392,14 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
         st = { ...s, title: `${s.title} (Copy)` };
       }
       setS(st);
-      await persistStep(st, 0);
+      void persistStep(st, 0);
       setStep(1);
       return;
     }
-    if (step === 1 && !s.propertyType) return showError("Please select a property type");
-    if (step === 2 && !s.accommodationType) return showError("Please select an option that describes your place");
+    const err = stepError(step, s);
+    if (err) return showError(err);
     if (step < TOTAL_STEPS - 1) {
-      await persistStep();
+      void persistStep();
       setStep(step + 1);
     } else {
       await publish();
@@ -341,6 +410,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
 
   const publish = async () => {
     setSaving(true);
+    await saveChain.current;
     const title = s.title.trim();
     if (idRef.current.draftId > 0) {
       try {
@@ -506,7 +576,8 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
         <button onClick={back} style={{ background: "none", border: "none", padding: "10px 16px", fontSize: 15, fontWeight: 700, textDecoration: "underline", color: "var(--ink-soft)", cursor: "pointer" }}>
           {backLabel}
         </button>
-        <button className="btn" disabled={saving} onClick={next} style={{ minWidth: 120, minHeight: 48, padding: "0 36px", fontWeight: 700 }}>
+        {stepError(step, s) ? <span style={{ marginLeft: "auto", marginRight: 16, fontSize: 13, color: "var(--danger)", fontWeight: 600 }}>{stepError(step, s)}</span> : null}
+        <button className="btn" disabled={saving || !!stepError(step, s)} onClick={next} style={{ minWidth: 120, minHeight: 48, padding: "0 36px", fontWeight: 700 }}>
           {saving ? <Spinner small light /> : step === TOTAL_STEPS - 1 ? "Publish" : "Next"}
         </button>
       </div>
@@ -525,7 +596,12 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
 
   const h1 = (t: string) => <div style={{ fontFamily: "var(--font-display)", fontSize: 34, fontWeight: 600, letterSpacing: -0.6, textAlign: "center", color: "var(--ink)" }}>{t}</div>;
   const sub = (t: string, max = 720) => <div style={{ fontSize: 15, color: "var(--muted)", lineHeight: 1.5, textAlign: "center", maxWidth: max, margin: "12px auto 0" }}>{t}</div>;
-  const label = (t: string) => <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8, color: "var(--ink)" }}>{t}</div>;
+  const label = (t: string, required = false) => (
+    <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8, color: "var(--ink)" }}>
+      {t}
+      {required ? <span style={{ color: "var(--danger)", marginLeft: 3 }}>*</span> : null}
+    </div>
+  );
   const input = (value: string, onChange: (v: string) => void, hint: string, o: { prefix?: string; multiline?: number; filter?: (n: string, o: string) => string; error?: string | null; inputMode?: "numeric" | "tel" } = {}) => (
     <div>
       <div className="row" style={{ background: "var(--paper)", border: `1px solid ${o.error ? "var(--danger)" : "var(--border)"}`, borderRadius: 12, padding: "0 16px" }}>
@@ -630,7 +706,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
               </div>
               {s.setupMethod === "airbnb" ? (
                 <div style={{ marginTop: 20, padding: 16, background: "var(--paper)", borderRadius: 14, border: "1px solid var(--border)", alignSelf: "stretch" }}>
-                  {label("Airbnb Listing Link")}
+                  {label("Airbnb Listing Link", true)}
                   {input(s.airbnbUrl, (v) => set({ airbnbUrl: v }), "https://www.airbnb.com/rooms/12345678", { prefix: "🔗 " })}
                 </div>
               ) : null}
@@ -941,11 +1017,11 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           {h1("Give your property a headline & story")}
           <div className="col" style={{ gap: 24, marginTop: 36 }}>
             <div>
-              {label("Property Headline / Title (max 100 chars)")}
+              {label("Property Headline / Title (max 100 chars)", true)}
               {input(s.title, (v) => set({ title: v }), "e.g. Seaside Sunset Villa with Private Pool")}
             </div>
             <div>
-              {label("Property Description")}
+              {label("Property Description", true)}
               {input(s.description, (v) => set({ description: v }), "Tell guests what makes your place special, nearby attractions, and comfort.", { multiline: 4 })}
             </div>
             <div>
@@ -963,7 +1039,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           {h1("Describe the neighbourhood")}
           {sub("Share details about surroundings, security, nearby cafes, and local attractions.")}
           <div style={{ marginTop: 32 }}>
-            {label("Neighbourhood & Surroundings")}
+            {label("Neighbourhood & Surroundings", true)}
             {input(s.neighbourhood, (v) => set({ neighbourhood: v }), "e.g. Located 10 minutes from Lonavala market, secluded on a quiet hill with 24/7 security.", { multiline: 5 })}
           </div>
         </>,
@@ -977,6 +1053,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           {sub("You can adjust seasonal rates and weekend surcharges anytime in your calendar.")}
           <div className="center" style={{ marginTop: 40 }}>
             <div className="row" style={{ padding: "24px 32px", background: "#fff", border: "1px solid var(--border)", borderRadius: 20, gap: 8 }}>
+              <button type="button" aria-label="Decrease price" onClick={() => set({ price: String(Math.max(100, (Number(s.price) || 0) - 100)) })} style={{ width: 44, height: 44, borderRadius: 22, border: "1px solid var(--border)", background: "#fff", fontSize: 22, cursor: "pointer" }}>−</button>
               <span style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.05em", fontSize: 42, fontWeight: 600 }}>₹</span>
               <input
                 value={s.price}
@@ -986,6 +1063,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
                 style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.05em", width: 200, border: "none", outline: "none", fontSize: 42, fontWeight: 600, textAlign: "center" }}
               />
               <span style={{ fontSize: 16, color: "var(--muted)", fontWeight: 600 }}>/ night</span>
+              <button type="button" aria-label="Increase price" onClick={() => set({ price: String(Math.min(9999999, (Number(s.price) || 0) + 100)) })} style={{ width: 44, height: 44, borderRadius: 22, border: "1px solid var(--border)", background: "#fff", fontSize: 22, cursor: "pointer" }}>+</button>
             </div>
           </div>
         </>,
@@ -999,12 +1077,12 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           {sub("Give yourself enough time between guest turnovers for cleaning and maintenance.")}
           <div className="row" style={{ gap: 24, marginTop: 40, alignItems: "flex-start" }}>
             <div className="grow">
-              {label("Check-in Time")}
-              {input(s.checkIn, (v) => set({ checkIn: v }), "e.g. 12:00 PM", { prefix: "🕒 " })}
+              {label("Check-in Time", true)}
+              <input type="time" value={to24h(s.checkIn)} onChange={(e) => set({ checkIn: to12h(e.target.value) })} style={{ width: "100%", padding: "14px 16px", border: "1px solid var(--border)", borderRadius: 12, fontSize: 15, background: "var(--paper)" }} />
             </div>
             <div className="grow">
-              {label("Check-out Time")}
-              {input(s.checkOut, (v) => set({ checkOut: v }), "e.g. 11:00 AM", { prefix: "🕚 " })}
+              {label("Check-out Time", true)}
+              <input type="time" value={to24h(s.checkOut)} onChange={(e) => set({ checkOut: to12h(e.target.value) })} style={{ width: "100%", padding: "14px 16px", border: "1px solid var(--border)", borderRadius: 12, fontSize: 15, background: "var(--paper)" }} />
             </div>
           </div>
         </>,
@@ -1023,10 +1101,14 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
             {switchTile("Parties or events allowed", s.partiesAllowed, (v) => set({ partiesAllowed: v }))}
             {switchTile("Instant Booking (no pre-approval)", s.instantBooking, (v) => set({ instantBooking: v }))}
             <hr className="divider" style={{ margin: "16px 0 24px" }} />
-            {label("Cancellation Policy")}
+            {label("Cancellation Policy", true)}
             <div className="wrap" style={{ gap: "10px 14px" }}>
               {choiceChip("Flexible (Full refund 24h prior)", s.cancellationPolicy === "flexible", () => set({ cancellationPolicy: "flexible" }))}
               {choiceChip("Moderate (Full refund 5 days prior)", s.cancellationPolicy === "moderate", () => set({ cancellationPolicy: "moderate" }))}
+            </div>
+            <div style={{ marginTop: 24 }}>
+              {label("House rules for guests", true)}
+              {input(s.additionalRules, (v) => set({ additionalRules: v.slice(0, 1000) }), "e.g. Quiet hours after 10 PM. No outside guests after 9 PM.", { multiline: 4 })}
             </div>
           </div>
         </>,
@@ -1039,7 +1121,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           {h1("Check-in method & on-ground support")}
           <div className="col" style={{ gap: 24, marginTop: 32 }}>
             <div>
-              {label("How do guests check in?")}
+              {label("How do guests check in?", true)}
               <div className="wrap" style={{ gap: 12 }}>
                 {choiceChip("Host or Caretaker greets in person", s.checkInMethod === "host_greets", () => set({ checkInMethod: "host_greets" }))}
                 {choiceChip("Keypad / Smart Lock", s.checkInMethod === "keypad", () => set({ checkInMethod: "keypad" }))}
@@ -1047,11 +1129,11 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
               </div>
             </div>
             <div>
-              {label("Caretaker / Ground Manager Name")}
+              {label("Caretaker / Ground Manager Name", true)}
               {input(s.caretakerName, (v) => set({ caretakerName: v }), "e.g. Suresh Patil", { filter: filters.name })}
             </div>
             <div>
-              {label("Caretaker Phone Number")}
+              {label("Caretaker Phone Number", true)}
               {input(s.caretakerPhone, (v) => set({ caretakerPhone: v }), "+91 98765 43210", {
                 filter: filters.phone,
                 inputMode: "tel",

@@ -193,6 +193,15 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
   @override
   void initState() {
     super.initState();
+    // Re-check step validation as the host types.
+    for (final c in [
+      _airbnbUrlController, _locationController, _titleController,
+      _descriptionController, _videoUrlController, _neighbourhoodController,
+      _priceController, _additionalRulesController, _caretakerNameController,
+      _caretakerPhoneController,
+    ]) {
+      c.addListener(_revalidate);
+    }
     if (widget.stays != null) {
       _effectiveStays = widget.stays;
     } else if (widget.api != null) {
@@ -366,9 +375,130 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
     }
   }
 
-  Future<void> _persistStep() async {
-    if (_isSaving) return;
-    setState(() => _isSaving = true);
+  String? _lastError;
+  void _revalidate() {
+    final e = _stepError(_currentStep);
+    if (e != _lastError && mounted) setState(() => _lastError = e);
+  }
+
+  static const int kMinPhotos = 5;
+  static final RegExp _phoneRe = RegExp(r'^(\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$');
+
+  /// What's still missing on a step (null = complete). Next stays disabled until null.
+  String? _stepError(int step) {
+    switch (step) {
+      case 0:
+        return _setupMethod == 'airbnb' && _airbnbUrlController.text.trim().isEmpty
+            ? 'Paste your Airbnb listing link'
+            : null;
+      case 1:
+        return _propertyType.isEmpty ? 'Select a property type' : null;
+      case 2:
+        return _accommodationType.isEmpty ? 'Select what best describes your place' : null;
+      case 3:
+        return _ownershipType.isEmpty ? "Tell us if you're the owner or the manager" : null;
+      case 4:
+        return _locationController.text.trim().length >= 5 ? null : 'Enter the property address';
+      case 5:
+        return _photos.length >= kMinPhotos
+            ? null
+            : 'Add at least $kMinPhotos photos (${_photos.length} added)';
+      case 7:
+        return _guests >= 1 && _beds >= 1 && _bathrooms >= 1 ? null : 'Add guests, beds and bathrooms';
+      case 8:
+        return _selectedAmenities.isEmpty ? 'Pick at least one amenity' : null;
+      case 9:
+        return _selectedUniqueness.isEmpty ? 'Pick at least one thing that makes your place unique' : null;
+      case 11:
+        final t = _titleController.text.trim();
+        if (t.isEmpty) return 'Enter a property title';
+        if (t.length > 100) return 'Keep the title under 100 characters';
+        if (_descriptionController.text.trim().length < 30) {
+          return 'Write a description of at least 30 characters';
+        }
+        final v = _videoUrlController.text.trim();
+        if (v.isNotEmpty && !RegExp(r'^https?://\S+$', caseSensitive: false).hasMatch(v)) {
+          return 'Enter a valid video link (https://…)';
+        }
+        return null;
+      case 12:
+        return _neighbourhoodController.text.trim().length >= 20
+            ? null
+            : 'Describe the neighbourhood (at least 20 characters)';
+      case 13:
+        final p = int.tryParse(_priceController.text) ?? 0;
+        if (p == 0) return 'Set your base price per night';
+        return p < 100 ? 'The base price must be at least ₹100' : null;
+      case 14:
+        return _checkInController.text.isEmpty || _checkOutController.text.isEmpty
+            ? 'Choose check-in and check-out times'
+            : null;
+      case 15:
+        if (_cancellationPolicy.isEmpty) return 'Choose a cancellation policy';
+        final r = _additionalRulesController.text.trim();
+        if (r.length < 10) return 'Add your house rules for guests (at least 10 characters)';
+        return r.length > 1000 ? 'Keep house rules under 1000 characters' : null;
+      case 16:
+        if (_checkInMethod.isEmpty) return 'Choose how guests check in';
+        if (_caretakerNameController.text.trim().length < 2) {
+          return "Enter the caretaker or ground manager's name";
+        }
+        if (!_phoneRe.hasMatch(_caretakerPhoneController.text.trim())) {
+          return 'Enter a valid 10-digit caretaker phone number';
+        }
+        return null;
+      default:
+        return null; // documents, experiences and identity verification are optional
+    }
+  }
+
+  static String _fmt12(TimeOfDay t) {
+    final h = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
+    return '$h:${t.minute.toString().padLeft(2, '0')} ${t.period == DayPeriod.am ? 'AM' : 'PM'}';
+  }
+
+  static TimeOfDay? _parse12(String v) {
+    final m = RegExp(r'^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?$').firstMatch(v.trim());
+    if (m == null) return null;
+    var h = int.parse(m.group(1)!);
+    final ap = m.group(3);
+    if (ap != null) h = (h % 12) + (ap.toLowerCase() == 'pm' ? 12 : 0);
+    return TimeOfDay(hour: h % 24, minute: int.parse(m.group(2)!));
+  }
+
+  Future<void> _pickTime(TextEditingController c, TimeOfDay fallback) async {
+    final picked = await showTimePicker(context: context, initialTime: _parse12(c.text) ?? fallback);
+    if (picked != null) setState(() => c.text = _fmt12(picked));
+  }
+
+  Widget _clockField(TextEditingController c, TimeOfDay fallback) {
+    return InkWell(
+      onTap: () => _pickTime(c, fallback),
+      borderRadius: BorderRadius.circular(12),
+      child: InputDecorator(
+        decoration: _inputDecoration('Pick a time'),
+        child: Row(children: [
+          const Icon(Icons.schedule, size: 20),
+          const SizedBox(width: 8),
+          Text(c.text.isEmpty ? 'Pick a time' : c.text,
+              style: AppFonts.sans(fontSize: 15, color: c.text.isEmpty ? AppTheme.muted : AppTheme.ink)),
+        ]),
+      ),
+    );
+  }
+
+  void _bumpPrice(int delta) {
+    final p = (int.tryParse(_priceController.text) ?? 0) + delta;
+    _priceController.text = p.clamp(100, 9999999).toString();
+  }
+
+  Future<void> _saveChain = Future.value();
+  Future<void> _persistStep() {
+    _saveChain = _saveChain.then((_) => _saveNow());
+    return _saveChain;
+  }
+
+  Future<void> _saveNow() async {
     try {
       final stay = _buildCurrentStay();
 
@@ -386,10 +516,6 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
       }
     } catch (e) {
       debugPrint('❌ [Wizard] Exception persisting step: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
     }
   }
 
@@ -423,14 +549,15 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
 
   Future<void> _next() async {
     if (_isSaving) return;
+    final err = _stepError(_currentStep);
+    if (err != null) {
+      _showError(err);
+      return;
+    }
 
     if (_currentStep == 0) {
       if (_setupMethod == 'airbnb') {
         final url = _airbnbUrlController.text.trim();
-        if (url.isEmpty) {
-          _showError('Please paste your Airbnb listing link');
-          return;
-        }
         _titleController.text = 'Imported Airbnb Stay';
         _descriptionController.text =
             'Imported directly from Airbnb ($url). Ready for OTA multi-calendar sync.';
@@ -439,46 +566,14 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
           _titleController.text = '${_titleController.text} (Copy)';
         }
       }
-      await _persistStep();
-      if (mounted) setState(() => _currentStep = 1);
-      return;
-    }
-
-    if (_currentStep == 1) {
-      if (_propertyType.isEmpty) {
-        _showError('Please select a property type');
-        return;
-      }
-      await _persistStep();
-      if (mounted) setState(() => _currentStep = 2);
-      return;
-    }
-
-    if (_currentStep == 2) {
-      if (_accommodationType.isEmpty) {
-        _showError('Please select an option that describes your place');
-        return;
-      }
-      await _persistStep();
-      if (mounted) setState(() => _currentStep = 3);
-      return;
-    }
-
-    if (_currentStep == 3) {
-      await _persistStep();
-      if (mounted) setState(() => _currentStep = 4);
-      return;
-    }
-
-    if (_currentStep == 4) {
-      await _persistStep();
-      if (mounted) setState(() => _currentStep = 5);
-      return;
     }
 
     if (_currentStep < _totalSteps - 1) {
-      await _persistStep();
-      if (mounted) setState(() => _currentStep++);
+      unawaited(_persistStep());
+      setState(() {
+        _currentStep++;
+        _lastError = _stepError(_currentStep);
+      });
     } else {
       await _publish();
     }
@@ -486,7 +581,10 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
 
   void _back() {
     if (_currentStep > 0) {
-      setState(() => _currentStep--);
+      setState(() {
+        _currentStep--;
+        _lastError = _stepError(_currentStep);
+      });
     } else {
       Navigator.of(context).pop();
     }
@@ -500,6 +598,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
 
   Future<void> _publish() async {
     setState(() => _isSaving = true);
+    await _saveChain;
     final stay = _buildCurrentStay();
 
     if (_effectiveStays != null && _draftPropertyId > 0) {
@@ -714,7 +813,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _fieldLabel('Airbnb Listing Link'),
+                            _fieldLabel('Airbnb Listing Link', required: true),
                             TextField(
                               controller: _airbnbUrlController,
                               decoration: _inputDecoration(
@@ -2177,14 +2276,14 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                       ),
                     ),
                     const SizedBox(height: 36),
-                    _fieldLabel('Property Headline / Title (max 100 chars)'),
+                    _fieldLabel('Property Headline / Title (max 100 chars)', required: true),
                     TextField(
                       controller: _titleController,
                       decoration: _inputDecoration(
                           'e.g. Seaside Sunset Villa with Private Pool'),
                     ),
                     const SizedBox(height: 24),
-                    _fieldLabel('Property Description'),
+                    _fieldLabel('Property Description', required: true),
                     TextField(
                       controller: _descriptionController,
                       maxLines: 4,
@@ -2246,7 +2345,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                       ),
                     ),
                     const SizedBox(height: 36),
-                    _fieldLabel('Neighbourhood & Surroundings'),
+                    _fieldLabel('Neighbourhood & Surroundings', required: true),
                     TextField(
                       controller: _neighbourhoodController,
                       maxLines: 5,
@@ -2307,6 +2406,12 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
+                          IconButton.outlined(
+                            tooltip: 'Decrease price',
+                            onPressed: () => _bumpPrice(-100),
+                            icon: const Icon(Icons.remove),
+                          ),
+                          const SizedBox(width: 12),
                           Text('₹',
                               style: AppFonts.sans(
                                   fontSize: 42,
@@ -2335,6 +2440,12 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                                   fontSize: 18,
                                   color: AppTheme.muted,
                                   fontWeight: FontWeight.w600)),
+                          const SizedBox(width: 12),
+                          IconButton.outlined(
+                            tooltip: 'Increase price',
+                            onPressed: () => _bumpPrice(100),
+                            icon: const Icon(Icons.add),
+                          ),
                         ],
                       ),
                     ),
@@ -2387,12 +2498,8 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _fieldLabel('Check-in Time'),
-                              TextField(
-                                controller: _checkInController,
-                                decoration: _inputDecoration('e.g. 12:00 PM',
-                                    prefixText: '🕒 '),
-                              ),
+                              _fieldLabel('Check-in Time', required: true),
+                              _clockField(_checkInController, const TimeOfDay(hour: 12, minute: 0)),
                             ],
                           ),
                         ),
@@ -2401,12 +2508,8 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _fieldLabel('Check-out Time'),
-                              TextField(
-                                controller: _checkOutController,
-                                decoration: _inputDecoration('e.g. 11:00 AM',
-                                    prefixText: '🕚 '),
-                              ),
+                              _fieldLabel('Check-out Time', required: true),
+                              _clockField(_checkOutController, const TimeOfDay(hour: 11, minute: 0)),
                             ],
                           ),
                         ),
@@ -2472,7 +2575,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                         _instantBooking,
                         (v) => setState(() => _instantBooking = v)),
                     const SizedBox(height: 24),
-                    _fieldLabel('Cancellation Policy'),
+                    _fieldLabel('Cancellation Policy', required: true),
                     Wrap(
                       spacing: 14,
                       runSpacing: 10,
@@ -2493,6 +2596,14 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                               setState(() => _cancellationPolicy = 'moderate'),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 24),
+                    _fieldLabel('House rules for guests', required: true),
+                    TextField(
+                      controller: _additionalRulesController,
+                      maxLines: 4,
+                      maxLength: 1000,
+                      decoration: _inputDecoration('e.g. Quiet hours after 10 PM. No outside guests after 9 PM.'),
                     ),
                   ],
                 ),
@@ -2533,7 +2644,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                       ),
                     ),
                     const SizedBox(height: 36),
-                    _fieldLabel('How do guests check in?'),
+                    _fieldLabel('How do guests check in?', required: true),
                     Wrap(
                       spacing: 12,
                       children: [
@@ -2562,7 +2673,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                       ],
                     ),
                     const SizedBox(height: 28),
-                    _fieldLabel('Caretaker / Ground Manager Name'),
+                    _fieldLabel('Caretaker / Ground Manager Name', required: true),
                     TextField(
                       controller: _caretakerNameController,
                       inputFormatters: InputRules.name,
@@ -2570,7 +2681,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                       decoration: _inputDecoration('e.g. Suresh Patil'),
                     ),
                     const SizedBox(height: 20),
-                    _fieldLabel('Caretaker Phone Number'),
+                    _fieldLabel('Caretaker Phone Number', required: true),
                     TextField(
                       controller: _caretakerPhoneController,
                       keyboardType: TextInputType.phone,
@@ -3613,8 +3724,19 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
                       ),
                     ),
                   ),
+                  if (_stepError(_currentStep) != null)
+                    Flexible(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          _stepError(_currentStep)!,
+                          textAlign: TextAlign.right,
+                          style: AppFonts.sans(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.danger),
+                        ),
+                      ),
+                    ),
                   ElevatedButton(
-                    onPressed: _isSaving ? null : _next,
+                    onPressed: _isSaving || _stepError(_currentStep) != null ? null : _next,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: figmaCoral,
                       foregroundColor: Colors.white,
@@ -3655,11 +3777,13 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
   }
 
   // Common input decoration & label
-  Widget _fieldLabel(String text) {
+  Widget _fieldLabel(String text, {bool required = false}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
+      child: Text.rich(
+        TextSpan(text: text, children: [
+          if (required) const TextSpan(text: ' *', style: TextStyle(color: AppTheme.danger)),
+        ]),
         style: AppFonts.sans(
           fontSize: 14,
           fontWeight: FontWeight.w600,

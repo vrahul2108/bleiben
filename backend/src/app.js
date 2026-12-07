@@ -89,8 +89,11 @@ export function createApp(db, services = {}) {
   app.use("/api/ical", icalExportRouter(db));
 
   // Org-scoped module routes: permission check → subscription read-only guard → activity log.
+  // The platform superadmin manages Bleiben from /admin and can't act as a host.
+  const notPlatformAdmin = (req, res, next) =>
+    isPlatformAdmin(req.user) ? res.status(403).json({ code: "platform_admin", detail: "The admin account can't use host features. Use the admin panel." }) : next();
   const mod = (path, perms, router, ...extra) =>
-    app.use(path, requireUser(db), orgScope(db, perms), ...extra, auditTrail(db), router);
+    app.use(path, requireUser(db), notPlatformAdmin, orgScope(db, perms), ...extra, auditTrail(db), router);
   const writable = requireWritable(db);
   mod("/api/properties", { read: "properties.read", write: "properties.write" }, propertiesRouter(db, svc), writable);
   mod("/api/calendar", { read: "calendar.read", write: "calendar.write" }, calendarRouter(db, svc), writable);
