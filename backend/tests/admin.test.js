@@ -12,6 +12,11 @@ test("admin email + password login: no OTP, admins only, wrong password refused"
   const saved = { e: process.env.PLATFORM_ADMIN_EMAILS, h: process.env.ADMIN_PASSWORD_HASH };
   process.env.PLATFORM_ADMIN_EMAILS = "boss@example.com";
   process.env.ADMIN_PASSWORD_HASH = hashAdminPassword("pw-test-123");
+  const savedPlain = process.env.ADMIN_PASSWORD;
+  delete process.env.ADMIN_PASSWORD;
+  t.after(() => {
+    if (savedPlain !== undefined) process.env.ADMIN_PASSWORD = savedPlain;
+  });
   t.after(() => {
     for (const [k, v] of [["PLATFORM_ADMIN_EMAILS", saved.e], ["ADMIN_PASSWORD_HASH", saved.h]]) {
       if (v === undefined) delete process.env[k];
@@ -28,6 +33,11 @@ test("admin email + password login: no OTP, admins only, wrong password refused"
     const s = await ok.json();
     const me = await fetch(`${base}/api/admin/me`, { headers: { Authorization: `Bearer ${s.access_token}` } });
     assert.equal(me.status, 200, "session works on admin API");
+
+    // Plain ADMIN_PASSWORD takes over from the hash when set.
+    process.env.ADMIN_PASSWORD = "plain-pw-1";
+    assert.equal((await login("boss@example.com", "plain-pw-1")).status, 200);
+    assert.equal((await login("boss@example.com", "pw-test-123")).status, 401);
   });
 });
 

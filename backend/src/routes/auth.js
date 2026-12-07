@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+
 import { Router } from "express";
 
 import { config } from "../config.js";
@@ -262,8 +264,14 @@ export function authRouter(db, { mailer, sms }) {
       const now = Date.now();
       const recent = (adminFails.get(key) ?? []).filter((t) => now - t < 15 * 60000);
       if (recent.length >= 10) throw new HttpError(429, "Too many attempts. Try again in 15 minutes.");
+      // ADMIN_PASSWORD (plain text) or ADMIN_PASSWORD_HASH (scrypt) from .env.
+      const plain = process.env.ADMIN_PASSWORD;
       const stored = process.env.ADMIN_PASSWORD_HASH;
-      const ok = Boolean(email && stored) && isPlatformAdmin({ email }) && adminPasswordMatches(req.body?.password, stored);
+      const given = String(req.body?.password ?? "");
+      const passOk = plain
+        ? given.length === plain.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(plain))
+        : Boolean(stored) && adminPasswordMatches(given, stored);
+      const ok = Boolean(email) && isPlatformAdmin({ email }) && passOk;
       if (!ok) {
         adminFails.set(key, [...recent, now]);
         throw new HttpError(401, "Wrong email or password");
