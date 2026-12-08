@@ -1,5 +1,6 @@
 import { Router } from "express";
 
+import { createCatalogController } from "./catalog.js";
 import { createChannexController } from "./controller.js";
 
 /**
@@ -8,8 +9,24 @@ import { createChannexController } from "./controller.js";
 export function channexRouter(db, services = {}) {
   const router = Router();
   const ctrl = createChannexController(db, services);
+  const cat = createCatalogController(db, services);
 
   router.get("/status", ctrl.getStatus);
+  // Properties and Rooms & rates (room types, rate plans, cancellation policies, tax sets)
+  router.get("/catalog/properties", cat.listCatalogProperties);
+  router.put("/catalog/properties/:propertyId", cat.saveCatalogProperty);
+  router.get("/catalog/room-types", cat.listRoomTypes);
+  router.post("/catalog/room-types", cat.createRoomType);
+  router.put("/catalog/room-types/:roomId", cat.updateRoomType);
+  router.delete("/catalog/room-types/:roomId", cat.removeRoomType);
+  router.post("/catalog/rate-plans", cat.createRatePlan);
+  router.put("/catalog/rate-plans/:planId", cat.updateRatePlan);
+  router.delete("/catalog/rate-plans/:planId", cat.removeRatePlan);
+  router.get("/catalog/policies", cat.listPolicies);
+  router.post("/catalog/cancellation-policies", cat.savePolicy);
+  router.put("/catalog/cancellation-policies/:policyId", cat.savePolicy);
+  router.post("/catalog/tax-sets", cat.saveTaxSet);
+  router.put("/catalog/tax-sets/:taxSetId", cat.saveTaxSet);
   router.post("/properties/:propertyId/sync", ctrl.syncProperty);
   router.get("/outbox", ctrl.listOutbox);
   router.post("/outbox/flush", ctrl.flushOutbox);

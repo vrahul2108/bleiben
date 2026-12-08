@@ -2,10 +2,43 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/storage/session_store.dart';
 import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/auth_controller.dart';
 import '../home/home_sections.dart' show BleibenMark, BleibenWordmark;
+
+/// The admin panel with its own session (separate from the host app's sign-in).
+class AdminGate extends StatefulWidget {
+  const AdminGate({super.key});
+
+  @override
+  State<AdminGate> createState() => _AdminGateState();
+}
+
+class _AdminGateState extends State<AdminGate> {
+  final _session = SessionStore(prefix: 'bleiben_admin_');
+  late final _api = ApiClient(session: _session);
+  late final _auth = AuthController(api: _api, session: _session);
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _session.load().then((_) {
+      if (mounted) setState(() => _loaded = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_loaded) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return AnimatedBuilder(
+      animation: _auth,
+      builder: (_, __) => AdminScreen(key: ValueKey(_auth.isSignedIn), auth: _auth, api: _api),
+    );
+  }
+}
 
 /// Platform admin at /admin: email + password sign-in, then Users and Subscription.
 class AdminScreen extends StatefulWidget {

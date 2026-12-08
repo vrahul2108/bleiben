@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useApp } from "@/components/app-provider";
 import { Button, Chip, Empty, ErrorBox, Icon, IconButton, Loading, SelectField, TextField, useWidth } from "@/components/ui";
 import type { ApiClient, Json } from "@/lib/api";
@@ -9,33 +8,29 @@ import type { Membership } from "@/lib/auth";
 import { addDays, ymd } from "@/lib/dates";
 import { BookingsApi, money, parseYmd, prettyDate } from "../bookings/api";
 import { errorText } from "../bookings/dialogs";
+import { downloadText } from "@/lib/download";
+import { PropertiesTab, RoomsRatesTab } from "./catalog-tabs";
 
 const BASE = "/api/channels/channex";
 
-type TabKey = "dashboard" | "channels" | "bookings" | "mapping" | "rooms" | "inventory" | "sync";
+type TabKey = "dashboard" | "properties" | "channels" | "rooms" | "mapping" | "analytics" | "bookings" | "sync" | "inventory";
 type TabDef = { key: TabKey; label: string; icon: string; soon?: boolean };
 
 /** Every section of the channel manager, in one module (docs/channex/architecture.md §4). */
 const GROUPS: { title: string; tabs: TabDef[] }[] = [
   {
-    title: "Channels",
+    title: "Channel Manager",
     tabs: [
       { key: "dashboard", label: "Dashboard", icon: "space_dashboard" },
+      { key: "properties", label: "Properties", icon: "holiday_village" },
       { key: "channels", label: "Channels", icon: "hub" },
-      { key: "bookings", label: "Bookings", icon: "luggage" },
-      { key: "mapping", label: "Mapping", icon: "account_tree" },
-    ],
-  },
-  {
-    title: "Distribution",
-    tabs: [
       { key: "rooms", label: "Rooms & rates", icon: "bed" },
+      { key: "mapping", label: "Mapping", icon: "account_tree" },
+      { key: "analytics", label: "Analytics", icon: "insights" },
+      { key: "bookings", label: "Bookings", icon: "luggage" },
+      { key: "sync", label: "Sync log", icon: "sync_alt" },
       { key: "inventory", label: "Inventory", icon: "calendar_view_month" },
     ],
-  },
-  {
-    title: "Health",
-    tabs: [{ key: "sync", label: "Sync log", icon: "sync_alt" }],
   },
 ];
 const ALL_TABS = GROUPS.flatMap((g) => g.tabs);
@@ -90,7 +85,7 @@ export function ChannelsScreen({ api, membership }: { api: ApiClient; bookings: 
 
   const current = ALL_TABS.find((t) => t.key === tab)!;
   const property = properties?.find((p) => p.id === propertyId) ?? null;
-  const needsProperty = !["dashboard", "sync"].includes(tab);
+  const needsProperty = !["dashboard", "properties", "analytics", "sync"].includes(tab);
 
   // One tab bar for every screen size; groups are separated by a thin divider.
   const tabBar = (
@@ -115,10 +110,12 @@ export function ChannelsScreen({ api, membership }: { api: ApiClient; bookings: 
   else if (needsProperty && !property) body = <Empty icon="holiday_village" title="No properties yet" subtitle="Create and publish a property, then connect it to your channels here." />;
   else if (current.soon) body = <ComingSoon tab={current} />;
   else if (tab === "dashboard") body = <Dashboard api={api} properties={properties} />;
+  else if (tab === "properties") body = <PropertiesTab api={api} canWrite={canWrite} onChanged={loadProperties} />;
+  else if (tab === "analytics") body = <Analytics api={api} properties={properties} />;
   else if (tab === "channels") body = <Channels api={api} property={property!} canWrite={canWrite} onChanged={loadProperties} />;
   else if (tab === "bookings") body = <ChannelBookings api={api} property={property!} canWrite={canWrite} />;
   else if (tab === "mapping") body = <Mapping api={api} property={property!} canWrite={canWrite} onConnect={() => setTab("channels")} />;
-  else if (tab === "rooms") body = <RoomsRates api={api} property={property!} canWrite={canWrite} onConnect={() => setTab("channels")} />;
+  else if (tab === "rooms") body = <RoomsRatesTab api={api} property={property!} canWrite={canWrite} onConnect={() => setTab("channels")} />;
   else if (tab === "inventory") body = <Inventory api={api} property={property!} canWrite={canWrite} />;
   else body = <SyncLog api={api} propertyId={null} canWrite={canWrite} />;
 
@@ -303,13 +300,6 @@ function Dashboard({ api, properties }: { api: ApiClient; properties: Json[] }) 
               ))}
             </div>
           )}
-        </div>
-      </div>
-      <div className="card cm-card" id="cm-analytics">
-        <div className="cm-card-title">Analytics</div>
-        <div className="center col" style={{ minHeight: 180, gap: 6, border: "1.5px dashed var(--border)", borderRadius: 12, color: "var(--muted)" }}>
-          <Icon name="insights" size={28} color="var(--muted)" />
-          <div style={{ fontSize: 13.5 }}>Analytics will show here.</div>
         </div>
       </div>
     </div>
@@ -518,128 +508,169 @@ function Mapping({ api, property, canWrite, onConnect }: { api: ApiClient; prope
 const nightsText = (n: number) => `${n} night${n === 1 ? "" : "s"}`;
 
 // ── Rooms & rates ───────────────────────────────────────────────────────────
-function RoomsRates({ api, property, canWrite, onConnect }: { api: ApiClient; property: Json; canWrite: boolean; onConnect: () => void }) {
-  const app = useApp();
-  const router = useRouter();
-  const [busy, setBusy] = useState<number | null>(null);
-  const { data, error, load } = useLoad(() => api.get(`${BASE}/rooms-rates?property_id=${property.id}`), [api, property.id]);
-  if (error) return <ErrorBox message={error} onRetry={load} />;
-  if (!data) return <Loading />;
-  if (!data.configured) return <NotConfigured />;
-  const rooms = (data.rooms as Json[]) ?? [];
-  const connected = !!data.property.connected;
+// ── Analytics ───────────────────────────────────────────────────────────────
+const RANGES: { key: string; label: string; range: () => [string, string] }[] = [
+  { key: "30", label: "Last 30 days", range: () => [ymd(addDays(new Date(), -29)), ymd(addDays(new Date(), 1))] },
+  { key: "90", label: "Last 90 days", range: () => [ymd(addDays(new Date(), -89)), ymd(addDays(new Date(), 1))] },
+  { key: "365", label: "Last 12 months", range: () => [ymd(addDays(new Date(), -364)), ymd(addDays(new Date(), 1))] },
+  { key: "next90", label: "Next 90 days (on the books)", range: () => [ymd(new Date()), ymd(addDays(new Date(), 90))] },
+];
+const CH_COLORS = ["#2f5d50", "#c8794a", "#4a7fc8", "#9a6bc0", "#c0a03a", "#5aa58a", "#b55a6a", "#777777"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const pct = (n: unknown) => `${Math.round(Number(n) * 100)}%`;
 
-  const fullSync = async () => {
-    if (!(await app.confirm({ title: "Send everything again?", message: "Every room's next 500 days of availability, prices and stay rules go to your channels in one go. You can do this once a day.", confirm: "Send everything" }))) return;
-    setBusy(-1);
-    try {
-      const r = await api.post(`${BASE}/properties/${property.id}/full-sync`, {});
-      app.snack(`Sent ${r.rooms} room${r.rooms === 1 ? "" : "s"} · 500 days`);
-      load();
-    } catch (e) {
-      app.snack(errorText(e));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const resend = async (room: Json) => {
-    setBusy(room.id);
-    try {
-      await api.post(`${BASE}/rooms/${room.id}/resend`, {});
-      app.snack(`${room.name}: next 12 months sent to your channels`);
-      load();
-    } catch (e) {
-      app.snack(errorText(e));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <div className="col" style={{ gap: 12 }}>
-      {!connected ? (
-        <div className="cm-banner">
-          <Icon name="info" color="var(--warning-ink)" />
-          <div className="grow">These rooms aren&apos;t on any channel yet. Connect a channel and they&apos;re sent automatically.</div>
-          {canWrite ? (
-            <Button small kind="outline" onClick={onConnect}>
-              Go to Channels
-            </Button>
-          ) : null}
-        </div>
+function Analytics({ api, properties }: { api: ApiClient; properties: Json[] }) {
+  const [rangeKey, setRangeKey] = useState("90");
+  const [pid, setPid] = useState(0);
+  const [from, to] = RANGES.find((r) => r.key === rangeKey)!.range();
+  const { data, error, load } = useLoad(
+    () => api.get(`${BASE}/analytics?from=${from}&to=${to}${pid ? `&property_id=${pid}` : ""}`),
+    [api, from, to, pid],
+  );
+  const filters = (
+    <div className="row" style={{ gap: 10, flexWrap: "wrap", marginBottom: 12, paddingTop: 8, alignItems: "flex-end" }}>
+      <div style={{ width: 230 }}>
+        <SelectField label="Period" value={rangeKey} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} onChange={setRangeKey} />
+      </div>
+      <div style={{ width: 260 }}>
+        <SelectField
+          label="Property"
+          value={pid}
+          options={[{ value: 0, label: "All properties" }, ...properties.map((p) => ({ value: Number(p.id), label: String(p.title) }))]}
+          onChange={setPid}
+        />
+      </div>
+      <div className="grow" />
+      {data && (data.channels as Json[]).length ? (
+        <Button small kind="outline" icon="download" onClick={() => exportCsv(data)}>
+          Export CSV
+        </Button>
       ) : null}
-      <div className="cm-rooms">
-        {rooms.map((r) => {
-          const n = r.next_30 as Json;
-          const range = n.min_price === n.max_price ? money(n.min_price) : `${money(n.min_price)} – ${money(n.max_price)}`;
-          const status = !connected ? <Pill tone="idle">Not connected</Pill> : r.failed > 0 ? <Pill tone="bad">{`${r.failed} failed`}</Pill> : r.pending > 0 ? <Pill tone="warn">Sending</Pill> : r.synced ? <Pill tone="ok">In sync</Pill> : <Pill tone="warn">Not sent yet</Pill>;
-          return (
-            <div key={r.id} className="card cm-room">
-              <div className="row" style={{ gap: 10, alignItems: "flex-start" }}>
-                <div className="grow" style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 16 }}>{r.name}</div>
-                  <div className="muted" style={{ fontSize: 13 }}>{`${r.units} unit${r.units === 1 ? "" : "s"} · up to ${r.max_guests} guests · rate plan “${r.rate_plan}”`}</div>
-                </div>
-                {status}
-              </div>
-              <div className="cm-room-grid">
-                <div>
-                  <div className="cm-k">Base price</div>
-                  <div className="cm-v">{`${money(r.base_price)} / night`}</div>
-                </div>
-                <div>
-                  <div className="cm-k">Next 30 days</div>
-                  <div className="cm-v">{range}</div>
-                </div>
-                <div>
-                  <div className="cm-k">Custom prices</div>
-                  <div className="cm-v">{nightsText(n.custom_price_nights)}</div>
-                </div>
-                <div>
-                  <div className="cm-k">Stay rules</div>
-                  <div className="cm-v">{n.rule_nights ? `${nightsText(n.rule_nights)}${n.stop_sell_nights ? ` · ${n.stop_sell_nights} closed` : ""}` : "None"}</div>
-                </div>
-                <div>
-                  <div className="cm-k">Blocked / sold out</div>
-                  <div className="cm-v">{`${n.blocked_nights} / ${n.sold_out_nights} nights`}</div>
-                </div>
-                <div>
-                  <div className="cm-k">Last sent</div>
-                  <div className="cm-v">{ago(r.last_sent_at)}</div>
-                </div>
-              </div>
-              <div className="row" style={{ gap: 8, marginTop: 12 }}>
-                <Button small kind="outline" icon="edit_calendar" onClick={() => router.push("/host/calendar")}>
-                  Edit in Calendar
-                </Button>
-                {canWrite && connected ? (
-                  <Button small kind="text" icon="sync" disabled={busy != null} onClick={() => resend(r)}>
-                    {busy === r.id ? "Sending…" : "Send again"}
-                  </Button>
-                ) : null}
+    </div>
+  );
+  if (error)
+    return (
+      <>
+        {filters}
+        <ErrorBox message={error} onRetry={load} />
+      </>
+    );
+  if (!data)
+    return (
+      <>
+        {filters}
+        <Loading />
+      </>
+    );
+  const t = data.totals as Json;
+  const channels = data.channels as Json[];
+  const months = data.months as Json[];
+  const color = (name: string) => CH_COLORS[Math.max(0, channels.findIndex((c) => c.channel === name)) % CH_COLORS.length];
+  const maxMonth = Math.max(1, ...months.map((m) => Number(m.revenue)));
+  return (
+    <div id="cm-analytics">
+      {filters}
+      <div className="cm-stats">
+        <Stat label="Revenue" value={money(Number(t.revenue))} icon="payments" />
+        <Stat label="After commission" value={money(Number(t.net))} icon="account_balance_wallet" />
+        <Stat label="Occupancy" value={pct(t.occupancy)} icon="hotel" />
+        <Stat label="Average nightly rate" value={money(Number(t.adr))} icon="sell" />
+        <Stat label="Cancellations" value={`${t.cancelled} of ${t.bookings}`} icon="event_busy" tone={Number(t.cancellation_rate) > 0.2 ? "warn" : undefined} />
+      </div>
+      {channels.length === 0 ? (
+        <Empty icon="insights" title="No stays in this period" subtitle="Bookings from your channels and direct bookings show here once guests stay." />
+      ) : (
+        <>
+          <div className="card cm-card" style={{ overflowX: "auto" }}>
+            <div className="cm-card-title">By channel</div>
+            <table className="cm-table" id="cm-analytics-table">
+              <thead>
+                <tr>
+                  <th>Channel</th>
+                  <th>Bookings</th>
+                  <th>Cancelled</th>
+                  <th>Nights</th>
+                  <th style={{ textAlign: "right" }}>Revenue</th>
+                  <th style={{ textAlign: "right" }}>Commission</th>
+                  <th style={{ textAlign: "right" }}>After commission</th>
+                  <th style={{ textAlign: "right" }}>Avg nightly</th>
+                  <th>Booked ahead</th>
+                  <th>Avg stay</th>
+                  <th>Share</th>
+                </tr>
+              </thead>
+              <tbody>
+                {channels.map((c) => (
+                  <tr key={c.channel}>
+                    <td style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
+                      <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: color(c.channel), marginRight: 8 }} />
+                      {c.channel}
+                    </td>
+                    <td>{c.bookings}</td>
+                    <td>{c.cancelled ? `${c.cancelled} (${pct(c.cancellation_rate)})` : "0"}</td>
+                    <td>{c.nights}</td>
+                    <td style={{ textAlign: "right" }}>{money(Number(c.revenue))}</td>
+                    <td style={{ textAlign: "right" }}>{Number(c.commission) ? money(Number(c.commission)) : "—"}</td>
+                    <td style={{ textAlign: "right", fontWeight: 600 }}>{money(Number(c.net))}</td>
+                    <td style={{ textAlign: "right" }}>{money(Number(c.adr))}</td>
+                    <td>{`${Math.round(Number(c.avg_lead_days))} days`}</td>
+                    <td>{`${Number(c.avg_stay_nights).toFixed(1)} nights`}</td>
+                    <td>{pct(c.revenue_share)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>
+              Revenue and nights count stays inside the period. Commission is what the channel reports; direct bookings have none.
+            </div>
+          </div>
+          {months.length > 1 ? (
+            <div className="card cm-card" style={{ marginTop: 12 }}>
+              <div className="cm-card-title">Revenue by month</div>
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 10, height: 180, padding: "8px 0" }}>
+                {months.map((m) => (
+                  <div
+                    key={m.month}
+                    style={{ flex: 1, minWidth: 28, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%" }}
+                    title={`${m.month}: ${money(Number(m.revenue))}`}
+                  >
+                    <div style={{ flex: 1, width: "100%", display: "flex", flexDirection: "column-reverse" }}>
+                      {Object.entries(m.by_channel as Record<string, number>).map(([ch, v]) => (
+                        <div key={ch} style={{ height: `${(v / maxMonth) * 100}%`, background: color(ch), borderRadius: 2 }} />
+                      ))}
+                    </div>
+                    <div className="muted" style={{ fontSize: 11.5 }}>{MONTHS[Number(String(m.month).slice(5, 7)) - 1]}</div>
+                  </div>
+                ))}
               </div>
             </div>
-          );
-        })}
-      </div>
-      {rooms.length === 0 ? <Empty icon="bed" title="No rooms yet" subtitle="Add rooms to this property and they appear here." /> : null}
-      <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-        <div className="muted grow" style={{ fontSize: 13, minWidth: 240 }}>
-          Prices, blocks and stay rules are set in Calendar. Changes are sent within half a minute, several edits together in one update.
-        </div>
-        {connected ? (
-          <span className="muted" style={{ fontSize: 13 }}>
-            {data.property.full_sync_at ? `Full sync ${ago(data.property.full_sync_at)}` : "No full sync yet"}
-          </span>
-        ) : null}
-        {canWrite && connected ? (
-          <Button small kind="outline" icon="cloud_sync" id="full-sync" busy={busy === -1} disabled={busy != null} onClick={fullSync}>
-            Full sync
-          </Button>
-        ) : null}
-      </div>
+          ) : null}
+        </>
+      )}
     </div>
+  );
+}
+
+function exportCsv(data: Json) {
+  const head = ["Channel", "Bookings", "Cancelled", "Cancellation rate", "Nights", "Revenue", "Commission", "After commission", "Avg nightly rate", "Avg days booked ahead", "Avg stay (nights)", "Revenue share"];
+  const rows: unknown[][] = (data.channels as Json[]).map((c) => [c.channel, c.bookings, c.cancelled, c.cancellation_rate, c.nights, c.revenue, c.commission, c.net, c.adr, c.avg_lead_days, c.avg_stay_nights, c.revenue_share]);
+  const t = data.totals as Json;
+  rows.push(["Total", t.bookings, t.cancelled, t.cancellation_rate, t.nights, t.revenue, t.commission, t.net, t.adr, "", "", 1]);
+  const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  downloadText(`bleiben-channel-analytics-${data.from}-to-${data.to}.csv`, csv);
+}
+
+
+
+function Stat({ label, value, icon, tone, onClick }: { label: string; value: string; icon: string; tone?: "ok" | "warn" | "bad"; onClick?: () => void }) {
+  return (
+    <button className={`card cm-stat${onClick ? " clickable" : ""}`} onClick={onClick} disabled={!onClick}>
+      <div className="row" style={{ gap: 8, color: "var(--muted)", fontSize: 13 }}>
+        <Icon name={icon} size={18} />
+        {label}
+      </div>
+      <div className={`cm-stat-value ${tone ?? ""}`}>{value}</div>
+    </button>
   );
 }
 

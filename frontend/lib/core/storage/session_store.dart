@@ -2,12 +2,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Persists the signed-in session and a few client-side preferences.
 class SessionStore {
-  static const _tokenKey = 'bleiben_token';
-  static const _nameKey = 'bleiben_name';
-  static const _emailKey = 'bleiben_email';
-  static const _phoneKey = 'bleiben_phone';
-  static const _orgKey = 'bleiben_active_org';
-  static const _inviteKey = 'bleiben_pending_invite';
+  /// `prefix` is 'bleiben_' for the host app and 'bleiben_admin_' for the admin
+  /// panel, so the two sign-ins never share a session.
+  SessionStore({this.prefix = 'bleiben_'});
+
+  final String prefix;
+  String get _tokenKey => '${prefix}token';
+  String get _nameKey => '${prefix}name';
+  String get _emailKey => '${prefix}email';
+  String get _phoneKey => '${prefix}phone';
+  String get _orgKey => '${prefix}active_org';
+  String get _inviteKey => '${prefix}pending_invite';
 
   String? token;
   String? name;

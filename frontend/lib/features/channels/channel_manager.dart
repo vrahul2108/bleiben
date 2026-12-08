@@ -1,17 +1,25 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../core/config/api_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/util/download.dart';
 import '../../core/util/embed_frame.dart';
 import '../../core/widgets/page_layout.dart';
 import '../auth/auth_models.dart';
 import '../bookings/booking_dialogs.dart';
 import '../bookings/bookings_api.dart';
 
+part 'catalog_tabs.dart';
+
 const _base = '/api/channels/channex';
 
-enum CmTab { dashboard, channels, bookings, mapping, rooms, inventory, sync }
+enum CmTab { dashboard, properties, channels, rooms, mapping, analytics, bookings, sync, inventory }
 
 class _TabDef {
   const _TabDef(this.tab, this.label, this.icon);
@@ -22,18 +30,16 @@ class _TabDef {
 
 /// Every section of the channel manager, in one module (docs/channex/architecture.md §4).
 const _groups = <(String, List<_TabDef>)>[
-  ('Channels', [
+  ('Channel Manager', [
     _TabDef(CmTab.dashboard, 'Dashboard', Icons.space_dashboard_outlined),
+    _TabDef(CmTab.properties, 'Properties', Icons.holiday_village_outlined),
     _TabDef(CmTab.channels, 'Channels', Icons.hub_outlined),
-    _TabDef(CmTab.bookings, 'Bookings', Icons.luggage_outlined),
-    _TabDef(CmTab.mapping, 'Mapping', Icons.account_tree_outlined),
-  ]),
-  ('Distribution', [
     _TabDef(CmTab.rooms, 'Rooms & rates', Icons.bed_outlined),
-    _TabDef(CmTab.inventory, 'Inventory', Icons.calendar_view_month_outlined),
-  ]),
-  ('Health', [
+    _TabDef(CmTab.mapping, 'Mapping', Icons.account_tree_outlined),
+    _TabDef(CmTab.analytics, 'Analytics', Icons.insights_outlined),
+    _TabDef(CmTab.bookings, 'Bookings', Icons.luggage_outlined),
     _TabDef(CmTab.sync, 'Sync log', Icons.sync_alt),
+    _TabDef(CmTab.inventory, 'Inventory', Icons.calendar_view_month_outlined),
   ]),
 ];
 
@@ -155,7 +161,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     final wide = MediaQuery.sizeOf(context).width >= 980;
     final props = _properties;
     final property = props?.cast<Map?>().firstWhere((p) => p?['id'] == _propertyId, orElse: () => null);
-    final needsProperty = !{CmTab.dashboard, CmTab.sync}.contains(_tab);
+    final needsProperty = !{CmTab.dashboard, CmTab.properties, CmTab.analytics, CmTab.sync}.contains(_tab);
 
     Widget body;
     if (props == null) {
@@ -166,10 +172,12 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       final key = ValueKey('${_tab.name}-$_propertyId');
       body = switch (_tab) {
         CmTab.dashboard => _Dashboard(key: key, api: widget.api, properties: props),
+        CmTab.properties => _PropertiesTab(key: key, api: widget.api, canWrite: _canWrite, onChanged: _loadProperties),
+        CmTab.analytics => _Analytics(key: key, api: widget.api, properties: props),
         CmTab.channels => _Channels(key: key, api: widget.api, property: property!, canWrite: _canWrite, onChanged: _loadProperties),
         CmTab.bookings => _ChannelBookings(key: key, api: widget.api, property: property!, canWrite: _canWrite),
         CmTab.mapping => _Mapping(key: key, api: widget.api, property: property!, canWrite: _canWrite, onConnect: () => setState(() => _tab = CmTab.channels)),
-        CmTab.rooms => _RoomsRates(key: key, api: widget.api, property: property!, canWrite: _canWrite, onConnect: () => setState(() => _tab = CmTab.channels)),
+        CmTab.rooms => _CatalogRooms(key: key, api: widget.api, property: property!, canWrite: _canWrite, onConnect: () => setState(() => _tab = CmTab.channels)),
         CmTab.inventory => _Inventory(key: key, api: widget.api, property: property!, canWrite: _canWrite),
         _ => _SyncLog(key: key, api: widget.api, canWrite: _canWrite),
       };
@@ -218,12 +226,15 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   Widget _tabBar() => Container(
         height: 46,
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFDFE3D8)))),
-        child: ListView(scrollDirection: Axis.horizontal, children: [
-          for (var gi = 0; gi < _groups.length; gi++) ...[
-            if (gi > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 6, vertical: 13), child: VerticalDivider(width: 1, thickness: 1, color: Color(0xFFDFE3D8))),
-            for (final t in _groups[gi].$2) _TabItem(def: t, active: t.tab == _tab, onTap: () => setState(() => _tab = t.tab)),
-          ],
-        ]),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (var gi = 0; gi < _groups.length; gi++) ...[
+              if (gi > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 6, vertical: 13), child: VerticalDivider(width: 1, thickness: 1, color: Color(0xFFDFE3D8))),
+              for (final t in _groups[gi].$2) _TabItem(def: t, active: t.tab == _tab, onTap: () => setState(() => _tab = t.tab)),
+            ],
+          ]),
+        ),
       );
 }
 
@@ -480,25 +491,6 @@ class _DashboardState extends State<_Dashboard> with _Loader {
           builder: (context, c) => c.maxWidth >= 980
               ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(flex: 16, child: sources), const SizedBox(width: 12), Expanded(flex: 10, child: live)])
               : Column(children: [sources, const SizedBox(height: 12), live]),
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: _cardBox(),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Analytics', style: AppFonts.sans(fontSize: 15, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 12),
-            Container(
-              height: 180,
-              alignment: Alignment.center,
-              decoration: _cardBox(dashed: true),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.insights_outlined, color: AppTheme.muted, size: 28),
-                const SizedBox(height: 6),
-                Text('Analytics will show here.', style: AppFonts.sans(fontSize: 13.5, color: AppTheme.muted)),
-              ]),
-            ),
-          ]),
         ),
       ]),
     );
@@ -767,172 +759,255 @@ class _MappingState extends State<_Mapping> with _Loader {
   }
 }
 
-String _nights(num n) => '$n night${n == 1 ? '' : 's'}';
+// ── Analytics ───────────────────────────────────────────────────────────────
+const _ranges = [
+  ('30', 'Last 30 days'),
+  ('90', 'Last 90 days'),
+  ('365', 'Last 12 months'),
+  ('next90', 'Next 90 days (on the books)'),
+];
+const _chColors = [Color(0xFF2F5D50), Color(0xFFC8794A), Color(0xFF4A7FC8), Color(0xFF9A6BC0), Color(0xFFC0A03A), Color(0xFF5AA58A), Color(0xFFB55A6A), Color(0xFF777777)];
+const _monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+String _pct(dynamic n) => '${(((n as num?) ?? 0) * 100).round()}%';
 
-// ── Rooms & rates ───────────────────────────────────────────────────────────
-class _RoomsRates extends StatefulWidget {
-  const _RoomsRates({super.key, required this.api, required this.property, required this.canWrite, required this.onConnect});
+class _Analytics extends StatefulWidget {
+  const _Analytics({super.key, required this.api, required this.properties});
   final ApiClient api;
-  final Map property;
-  final bool canWrite;
-  final VoidCallback onConnect;
+  final List properties;
 
   @override
-  State<_RoomsRates> createState() => _RoomsRatesState();
+  State<_Analytics> createState() => _AnalyticsState();
 }
 
-class _RoomsRatesState extends State<_RoomsRates> with _Loader {
-  int? _busy;
+class _AnalyticsState extends State<_Analytics> with _Loader {
+  String _range = '90';
+  int _pid = 0;
 
-  @override
-  Future fetch() => widget.api.get('$_base/rooms-rates?property_id=${widget.property['id']}');
-
-  Future<void> _fullSync() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Send everything again?'),
-        content: const Text("Every room's next 500 days of availability, prices and stay rules go to your channels in one go. You can do this once a day."),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send everything')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    setState(() => _busy = -1);
-    try {
-      final r = (await widget.api.post('$_base/properties/${widget.property['id']}/full-sync', {})) as Map;
-      if (mounted) showSnack(context, "Sent ${r['rooms']} room${r['rooms'] == 1 ? '' : 's'} · 500 days");
-      load();
-    } catch (e) {
-      if (mounted) showSnack(context, errorText(e));
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
+  (String, String) _dates() {
+    final now = DateTime.now();
+    return switch (_range) {
+      'next90' => (ymd(now), ymd(now.add(const Duration(days: 90)))),
+      _ => (ymd(now.subtract(Duration(days: int.parse(_range) - 1))), ymd(now.add(const Duration(days: 1)))),
+    };
   }
 
-  Future<void> _resend(Map room) async {
-    setState(() => _busy = (room['id'] as num).toInt());
-    try {
-      await widget.api.post('$_base/rooms/${room['id']}/resend', {});
-      if (mounted) showSnack(context, '${room['name']}: next 12 months sent to your channels');
-      load();
-    } catch (e) {
-      if (mounted) showSnack(context, errorText(e));
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
+  @override
+  Future fetch() {
+    final (from, to) = _dates();
+    return widget.api.get('$_base/analytics?from=$from&to=$to${_pid != 0 ? '&property_id=$_pid' : ''}');
+  }
+
+  void _set(VoidCallback f) {
+    setState(() {
+      f();
+      data = null;
+      error = null;
+    });
+    load();
+  }
+
+  void _export(Map d) {
+    String cell(dynamic v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
+    final rows = <List>[
+      ['Channel', 'Bookings', 'Cancelled', 'Cancellation rate', 'Nights', 'Revenue', 'Commission', 'After commission', 'Avg nightly rate', 'Avg days booked ahead', 'Avg stay (nights)', 'Revenue share'],
+      for (final c in (d['channels'] as List).cast<Map>())
+        [c['channel'], c['bookings'], c['cancelled'], c['cancellation_rate'], c['nights'], c['revenue'], c['commission'], c['net'], c['adr'], c['avg_lead_days'], c['avg_stay_nights'], c['revenue_share']],
+    ];
+    final t = d['totals'] as Map;
+    rows.add(['Total', t['bookings'], t['cancelled'], t['cancellation_rate'], t['nights'], t['revenue'], t['commission'], t['net'], t['adr'], '', '', 1]);
+    final ok = downloadText('bleiben-channel-analytics-${d['from']}-to-${d['to']}.csv', rows.map((r) => r.map(cell).join(',')).join('\r\n'));
+    if (!ok && mounted) showSnack(context, 'Export works in the web app');
   }
 
   @override
   Widget build(BuildContext context) {
+    final filters = Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.end, children: [
+      SizedBox(
+        width: 240,
+        child: DropdownButtonFormField<String>(
+          key: const Key('cm-analytics-range'),
+          initialValue: _range,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Period'),
+          items: [for (final r in _ranges) DropdownMenuItem(value: r.$1, child: Text(r.$2, overflow: TextOverflow.ellipsis))],
+          onChanged: (v) => _set(() => _range = v ?? '90'),
+        ),
+      ),
+      SizedBox(
+        width: 260,
+        child: DropdownButtonFormField<int>(
+          initialValue: _pid,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Property'),
+          items: [
+            const DropdownMenuItem(value: 0, child: Text('All properties')),
+            for (final p in widget.properties.cast<Map>()) DropdownMenuItem(value: (p['id'] as num).toInt(), child: Text('${p['title']}', overflow: TextOverflow.ellipsis)),
+          ],
+          onChanged: (v) => _set(() => _pid = v ?? 0),
+        ),
+      ),
+      if (data != null && (data!['channels'] as List).isNotEmpty)
+        SizedBox(
+          width: 150,
+          child: OutlinedButton.icon(onPressed: () => _export(data!), icon: const Icon(Icons.download, size: 18), label: const Text('Export CSV')),
+        ),
+    ]);
     final wait = loadingOrError();
-    if (wait != null) return wait;
+    if (wait != null) return ListView(padding: const EdgeInsets.only(top: 8), children: [filters, const SizedBox(height: 40), SizedBox(height: 200, child: wait)]);
     final d = data!;
-    if (d['configured'] != true) return ListView(children: [_notConfigured()]);
-    final rooms = ((d['rooms'] as List?) ?? const []).cast<Map>();
-    final connected = d['property']['connected'] == true;
-
-    Widget kv(String k, String v) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(k, style: AppFonts.sans(fontSize: 12, color: AppTheme.muted)),
-          const SizedBox(height: 2),
-          Text(v, style: AppFonts.sans(fontSize: 14, fontWeight: FontWeight.w600)),
-        ]);
-
-    Widget card(Map r, double width) {
-      final n = (r['next_30'] as Map).cast<String, dynamic>();
-      final range = n['min_price'] == n['max_price'] ? money(n['min_price'] as num) : '${money(n['min_price'] as num)} – ${money(n['max_price'] as num)}';
-      final failed = (r['failed'] as num?) ?? 0;
-      final pending = (r['pending'] as num?) ?? 0;
-      final status = !connected
-          ? _pill(_Tone.idle, 'Not connected')
-          : failed > 0
-              ? _pill(_Tone.bad, '$failed failed')
-              : pending > 0
-                  ? _pill(_Tone.warn, 'Sending')
-                  : r['synced'] == true
-                      ? _pill(_Tone.ok, 'In sync')
-                      : _pill(_Tone.warn, 'Not sent yet');
-      final ruleNights = (n['rule_nights'] as num?) ?? 0;
-      final stopNights = (n['stop_sell_nights'] as num?) ?? 0;
-      final cols = width >= 360 ? 3 : 2;
-      final cellW = ((width - 36 - (cols - 1) * 16) / cols).floorToDouble() - 1;
-      return Container(
-        width: width,
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-        decoration: _cardBox(),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${r['name']}', style: AppFonts.sans(fontSize: 16, fontWeight: FontWeight.w700)),
-                Text('${r['units']} unit${r['units'] == 1 ? '' : 's'} · up to ${r['max_guests']} guests · rate plan “${r['rate_plan']}”',
-                    style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
-              ]),
-            ),
-            status,
-          ]),
-          const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1, color: Color(0xFFDFE3D8))),
-          Wrap(spacing: 16, runSpacing: 12, children: [
-            for (final (k, v) in [
-              ('Base price', '${money(r['base_price'] as num)} / night'),
-              ('Next 30 days', range),
-              ('Custom prices', _nights(n['custom_price_nights'] as num)),
-              ('Stay rules', ruleNights > 0 ? '${_nights(ruleNights)}${stopNights > 0 ? ' · $stopNights closed' : ''}' : 'None'),
-              ('Blocked / sold out', '${n['blocked_nights']} / ${n['sold_out_nights']} nights'),
-              ('Last sent', _ago(r['last_sent_at'] as String?)),
-            ])
-              SizedBox(width: cellW, child: kv(k, v)),
-          ]),
-          const SizedBox(height: 8),
-          if (widget.canWrite && connected)
-            TextButton.icon(
-              onPressed: _busy != null ? null : () => _resend(r),
-              icon: const Icon(Icons.sync, size: 18),
-              label: Text(_busy == r['id'] ? 'Sending…' : 'Send again'),
-            ),
-        ]),
-      );
+    final t = (d['totals'] as Map).cast<String, dynamic>();
+    final channels = (d['channels'] as List).cast<Map>();
+    final months = (d['months'] as List).cast<Map>();
+    Color color(String name) {
+      final i = channels.indexWhere((c) => c['channel'] == name);
+      return _chColors[(i < 0 ? 0 : i) % _chColors.length];
     }
 
-    return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-      if (!connected) ...[
-        _banner("These rooms aren't on any channel yet. Connect a channel and they're sent automatically."),
-        if (widget.canWrite) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: widget.onConnect, child: const Text('Go to Channels'))),
-        const SizedBox(height: 12),
-      ],
+    final maxMonth = months.fold<num>(1, (m, x) => (x['revenue'] as num) > m ? x['revenue'] as num : m);
+    TextStyle head = AppFonts.sans(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.muted);
+    return ListView(key: const Key('cm-analytics'), padding: const EdgeInsets.only(top: 8, bottom: 24), children: [
+      filters,
+      const SizedBox(height: 16),
       LayoutBuilder(builder: (context, c) {
-        final cols = (c.maxWidth / 380).floor().clamp(1, 3);
+        final cols = c.maxWidth >= 1000 ? 5 : (c.maxWidth >= 420 ? 2 : 1);
         final w = (c.maxWidth - (cols - 1) * 12) / cols;
-        return Wrap(spacing: 12, runSpacing: 12, children: [for (final r in rooms) card(r, w)]);
-      }),
-      if (rooms.isEmpty) _empty(Icons.bed_outlined, 'No rooms yet', 'Add rooms to this property and they appear here.'),
-      const SizedBox(height: 12),
-      Builder(builder: (context) {
-        final prop = (data!['property'] as Map?) ?? const {};
-        final isConnected = prop['connected'] == true;
-        return Row(children: [
-          Expanded(
-            child: Text('Prices, blocks and stay rules are set in Calendar. Changes are sent within half a minute, several edits together in one update.',
-                style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
-          ),
-          if (isConnected) ...[
-            const SizedBox(width: 10),
-            Text(prop['full_sync_at'] != null ? 'Full sync ${_ago(prop['full_sync_at'] as String?)}' : 'No full sync yet', style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
-          ],
-          if (widget.canWrite && isConnected) ...[
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              key: const Key('cm-full-sync'),
-              onPressed: _busy != null ? null : _fullSync,
-              icon: const Icon(Icons.cloud_sync_outlined, size: 18),
-              label: Text(_busy == -1 ? 'Sending…' : 'Full sync'),
-            ),
-          ],
+        return Wrap(spacing: 12, runSpacing: 12, children: [
+          _Stat(width: w, label: 'Revenue', value: money((t['revenue'] as num?) ?? 0), icon: Icons.payments_outlined),
+          _Stat(width: w, label: 'After commission', value: money((t['net'] as num?) ?? 0), icon: Icons.account_balance_wallet_outlined),
+          _Stat(width: w, label: 'Occupancy', value: _pct(t['occupancy']), icon: Icons.hotel_outlined),
+          _Stat(width: w, label: 'Average nightly rate', value: money((t['adr'] as num?) ?? 0), icon: Icons.sell_outlined),
+          _Stat(width: w, label: 'Cancellations', value: '${t['cancelled']} of ${t['bookings']}', icon: Icons.event_busy_outlined, tone: ((t['cancellation_rate'] as num?) ?? 0) > 0.2 ? _Tone.warn : null),
         ]);
       }),
+      const SizedBox(height: 16),
+      if (channels.isEmpty)
+        _empty(Icons.insights_outlined, 'No stays in this period', 'Bookings from your channels and direct bookings show here once guests stay.')
+      else ...[
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+          decoration: _cardBox(),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('By channel', style: AppFonts.sans(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                key: const Key('cm-analytics-table'),
+                headingRowHeight: 36,
+                columnSpacing: 22,
+                columns: [
+                  for (final h in ['Channel', 'Bookings', 'Cancelled', 'Nights', 'Revenue', 'Commission', 'After commission', 'Avg nightly', 'Booked ahead', 'Avg stay', 'Share'])
+                    DataColumn(label: Text(h, style: head), numeric: const {'Revenue', 'Commission', 'After commission', 'Avg nightly'}.contains(h)),
+                ],
+                rows: [
+                  for (final c in channels)
+                    DataRow(cells: [
+                      DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
+                        Container(width: 10, height: 10, decoration: BoxDecoration(color: color('${c['channel']}'), borderRadius: BorderRadius.circular(3))),
+                        const SizedBox(width: 8),
+                        Text('${c['channel']}', style: AppFonts.sans(fontWeight: FontWeight.w600)),
+                      ])),
+                      DataCell(Text('${c['bookings']}')),
+                      DataCell(Text((c['cancelled'] as num) > 0 ? '${c['cancelled']} (${_pct(c['cancellation_rate'])})' : '0')),
+                      DataCell(Text('${c['nights']}')),
+                      DataCell(Text(money(c['revenue'] as num))),
+                      DataCell(Text((c['commission'] as num) > 0 ? money(c['commission'] as num) : '—')),
+                      DataCell(Text(money(c['net'] as num), style: AppFonts.sans(fontWeight: FontWeight.w600))),
+                      DataCell(Text(money(c['adr'] as num))),
+                      DataCell(Text('${(c['avg_lead_days'] as num).round()} days')),
+                      DataCell(Text('${(c['avg_stay_nights'] as num).toStringAsFixed(1)} nights')),
+                      DataCell(Text(_pct(c['revenue_share']))),
+                    ]),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text('Revenue and nights count stays inside the period. Commission is what the channel reports; direct bookings have none.',
+                style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)),
+          ]),
+        ),
+        if (months.length > 1) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+            decoration: _cardBox(),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Revenue by month', style: AppFonts.sans(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 170,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  for (final m in months)
+                    Expanded(
+                      child: Tooltip(
+                        message: '${m['month']}: ${money(m['revenue'] as num)}',
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          child: Column(children: [
+                            Expanded(
+                              child: LayoutBuilder(builder: (context, c) {
+                                final byCh = (m['by_channel'] as Map).cast<String, num>();
+                                return Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                                  for (final e in byCh.entries.toList().reversed)
+                                    Container(height: c.maxHeight * e.value / maxMonth, decoration: BoxDecoration(color: color(e.key), borderRadius: BorderRadius.circular(2))),
+                                ]);
+                              }),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(_monthNames[int.parse('${m['month']}'.substring(5, 7)) - 1], style: AppFonts.sans(fontSize: 11.5, color: AppTheme.muted)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+        ],
+      ],
     ]);
+  }
+}
+
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.width, required this.label, required this.value, required this.icon, this.tone});
+  final double width;
+  final String label;
+  final String value;
+  final IconData icon;
+  final _Tone? tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (tone) {
+      _Tone.ok => AppTheme.success,
+      _Tone.warn => AppTheme.warningInk,
+      _Tone.bad => AppTheme.danger,
+      _ => AppTheme.ink,
+    };
+    return SizedBox(
+      width: width,
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFFDFE3D8))),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(icon, size: 18, color: AppTheme.muted),
+                const SizedBox(width: 8),
+                Expanded(child: Text(label, style: AppFonts.sans(fontSize: 13, color: AppTheme.muted), overflow: TextOverflow.ellipsis)),
+              ]),
+              const SizedBox(height: 8),
+              Text(value, style: AppFonts.display(fontSize: 24, fontWeight: FontWeight.w600, color: color)),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }
 

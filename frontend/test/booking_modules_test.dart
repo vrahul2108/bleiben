@@ -78,6 +78,11 @@ class FakeHostApi {
     'payment_provider': 'test',
   };
   final bodies = <String, Map<String, dynamic>>{};
+  // Channel Manager catalogue (Rooms & rates).
+  final cmPlans = <Map<String, dynamic>>[
+    {'id': 'primary-5', 'is_primary': true, 'title': 'Deluxe - Standard', 'rate_mode': 'manual', 'sell_mode': 'per_room', 'default_rate': 5000, 'meal_type': 'none', 'meal_label': 'Room only', 'advanced': {'min_stay': 1}},
+  ];
+  final cmPolicies = <Map<String, dynamic>>[];
 
   late final client = MockClient((req) async {
     final path = req.url.path;
@@ -377,6 +382,48 @@ class FakeHostApi {
         return json([
           {'id': 1, 'title': 'Pine Cottage', 'status': 'activated'}
         ]);
+      case ('GET', '/api/channels/channex/catalog/properties'):
+        return json({
+          'configured': true,
+          'property_types': ['cottage', 'villa'],
+          'properties': [
+            {'id': 1, 'title': 'Pine Cottage', 'status': 'activated', 'currency': 'INR', 'timezone': 'Asia/Kolkata', 'property_type': 'cottage', 'city': 'Lonavala', 'country': 'IN', 'settings': {'min_stay_type': 'both'}, 'photos': 3, 'rooms': 1, 'units': 2, 'connected': true}
+          ],
+        });
+      case ('PUT', '/api/channels/channex/catalog/properties/1'):
+        return json({'property': body, 'pushed': true});
+      case ('GET', '/api/channels/channex/catalog/room-types'):
+        return json({
+          'property': {'id': 1, 'title': 'Pine Cottage', 'currency': 'INR', 'connected': true, 'full_sync_at': null},
+          'rooms': [
+            {'id': 5, 'title': 'Deluxe', 'room_kind': 'room', 'count_of_rooms': 2, 'occ_adults': 2, 'occ_children': 1, 'occ_infants': 0, 'facilities': [], 'photos': [], 'synced': true, 'rate_plans': cmPlans}
+          ],
+          'meal_types': [
+            {'value': 'none', 'label': 'Room only'},
+            {'value': 'breakfast', 'label': 'Breakfast'},
+          ],
+          'cancellation_policies': cmPolicies,
+          'tax_sets': [],
+        });
+      case ('POST', '/api/channels/channex/catalog/room-types'):
+        return json({'room': {'id': 6, ...body}, 'pushed': true}, 201);
+      case ('POST', '/api/channels/channex/catalog/cancellation-policies'):
+        final doc = {'id': 3, 'title': body['title']};
+        cmPolicies.add(doc);
+        return json({'cancellation_policy': doc}, 201);
+      case ('POST', '/api/channels/channex/catalog/rate-plans'):
+        cmPlans.add({'id': 8, 'is_primary': false, 'meal_label': 'Room only', 'cancellation_policy': body['cancellation_policy_id'] == null ? null : 'Non-refundable', ...body});
+        return json({'rate_plan': cmPlans.last, 'pushed': true}, 201);
+      case ('GET', '/api/channels/channex/analytics'):
+        return json({
+          'from': _d(-89),
+          'to': _d(1),
+          'totals': {'revenue': 23000, 'net': 20000, 'occupancy': 0.42, 'adr': 5750, 'cancelled': 0, 'bookings': 3, 'cancellation_rate': 0, 'nights': 4, 'commission': 3000},
+          'channels': [
+            {'channel': 'Airbnb', 'bookings': 3, 'cancelled': 0, 'cancellation_rate': 0, 'nights': 4, 'revenue': 23000, 'commission': 3000, 'net': 20000, 'adr': 5750, 'avg_lead_days': 12, 'avg_stay_nights': 1.3, 'revenue_share': 1}
+          ],
+          'months': [],
+        });
       case ('GET', '/api/channels/channex/dashboard'):
         return json({
           'configured': true,

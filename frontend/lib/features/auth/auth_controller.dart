@@ -166,6 +166,12 @@ class AuthController extends ChangeNotifier {
     try {
       final data =
           (await api.get('/api/auth/me') as Map).cast<String, dynamic>();
+      // The superadmin only signs in on the admin panel (its own session);
+      // clear an admin session left in the host app from before the split.
+      if (data['is_platform_admin'] == true && session.prefix == 'bleiben_') {
+        await logout();
+        return;
+      }
       await applyUser(data, notify: false);
       _setMemberships(data['memberships']);
       await _acceptPendingInvite();
