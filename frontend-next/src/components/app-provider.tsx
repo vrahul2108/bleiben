@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, CSSProperties, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { ApiClient } from "@/lib/api";
 import { AuthController } from "@/lib/auth";
 import { SessionStore } from "@/lib/session";
@@ -44,19 +45,21 @@ interface AppCtx {
 
 const Ctx = createContext<AppCtx | null>(null);
 
-let singleton: { api: ApiClient; auth: AuthController } | null = null;
-function services() {
-  if (!singleton) {
-    const session = new SessionStore();
+// Two separate sessions: the host site and the admin panel never share a sign-in.
+const singletons: Partial<Record<"host" | "admin", { api: ApiClient; auth: AuthController }>> = {};
+function services(area: "host" | "admin") {
+  if (!singletons[area]) {
+    const session = new SessionStore(area === "admin" ? "bleiben_admin_" : "bleiben_");
     const api = new ApiClient(session);
-    const auth = new AuthController(api, session);
-    singleton = { api, auth };
+    const auth = new AuthController(api, session, area);
+    singletons[area] = { api, auth };
   }
-  return singleton;
+  return singletons[area]!;
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const { api, auth } = services();
+  const pathname = usePathname() ?? "/";
+  const { api, auth } = services(pathname === "/admin" || pathname.startsWith("/admin/") ? "admin" : "host");
   const [overlays, setOverlays] = useState<OverlayEntry[]>([]);
   const [snacks, setSnacks] = useState<{ id: number; message: string; action?: { label: string; onPress: () => void } }[]>([]);
   const seq = useRef(0);

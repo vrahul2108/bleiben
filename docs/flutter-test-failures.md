@@ -1,9 +1,14 @@
 # Flutter tests: status
 
-Updated 2026-12-08. All Flutter tests pass (42), none skipped.
+Updated 2026-12-08. All Flutter tests pass, none skipped.
 
-- The old iCal "channel manager" test was rewritten for the Channex Channel Manager. It covers:
-  - the dashboard: booking sources, live feed and the empty Analytics section
+- The Channel Manager test covers:
+  - the tab order: Dashboard, Properties, Channels, Rooms & rates, Mapping, Analytics, Bookings, Sync log, Inventory
+  - the dashboard: booking sources and the live feed
   - Channels: pause a live channel, connect a new one
   - Bookings: accept a pending request, list channel bookings
-- That test found a real bug: the Bookings request card had rounded corners on a border with a coloured left edge, which Flutter can't paint. The accent is now a foreground stripe.
+- A second test covers the Channex-style catalogue:
+  - Properties: list and edit
+  - Rooms & rates: the accordion of rate plans, Create Room (with required-field checks), and Actions › Create rate with a new cancellation policy from the "+" button
+  - Analytics
+- Tests tap Channel Manager tabs by key (`cm-tab-<name>`), not by label, because labels such as "Bookings" also appear inside the screens.

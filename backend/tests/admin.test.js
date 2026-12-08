@@ -79,13 +79,22 @@ test("platform admin: hosts, subscriptions, users, pricing", async (t) => {
   const adminEmail = `admin-${tag}@example.com`;
   const prev = process.env.PLATFORM_ADMIN_EMAILS;
   process.env.PLATFORM_ADMIN_EMAILS = adminEmail;
+  const prevPw = process.env.ADMIN_PASSWORD;
+  process.env.ADMIN_PASSWORD = "admin-pw-1";
   t.after(() => {
     if (prev === undefined) delete process.env.PLATFORM_ADMIN_EMAILS;
     else process.env.PLATFORM_ADMIN_EMAILS = prev;
+    if (prevPw === undefined) delete process.env.ADMIN_PASSWORD;
+    else process.env.ADMIN_PASSWORD = prevPw;
   });
   const db = memoryDb(t);
   await withServer(db, async (base, mail) => {
-    const admin = await signUp(base, mail, adminEmail);
+    // The admin can't use the host sign-up or login; only the admin panel's password login.
+    const blocked = await fetch(`${base}/api/auth/signup/request-otp`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "A", email: adminEmail }) });
+    assert.equal(blocked.status, 403);
+    const adminSession = await (await fetch(`${base}/api/auth/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: adminEmail, password: "admin-pw-1" }) })).json();
+    const admin = { userId: adminSession.user.id, headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminSession.access_token}` } };
+    assert.equal((await fetch(`${base}/api/auth/login/request-otp`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ identifier: adminEmail }) })).status, 403);
     const host = await signUp(base, mail, `host-${tag}@example.com`);
     const call = async (who, method, p, body) => {
       const r = await fetch(`${base}${p}`, { method, headers: who.headers, body: body ? JSON.stringify(body) : undefined });

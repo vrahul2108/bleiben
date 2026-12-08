@@ -32,15 +32,18 @@ void main() {
   testWidgets('channel manager: dashboard, channels, bookings with a request to accept', (tester) async {
     final fake = await pumpSection(tester, 'channels');
 
-    // Dashboard: booking sources, live feed and the (empty) analytics section.
+    // Tabs in the agreed order; Dashboard: booking sources and the live feed.
     expect(find.text('Channel Manager'), findsWidgets);
+    final order = ['dashboard', 'properties', 'channels', 'rooms', 'mapping', 'analytics', 'bookings', 'sync', 'inventory'];
+    final xs = [for (final k in order) tester.getTopLeft(find.byKey(Key('cm-tab-$k'))).dx];
+    expect(xs, [...xs]..sort(), reason: 'tab order');
     expect(find.text('Booking sources'), findsOneWidget);
     expect(find.text('Booking.com'), findsOneWidget);
     expect(find.text('New booking'), findsOneWidget);
-    expect(find.text('Analytics will show here.'), findsOneWidget);
+    expect(find.text('Analytics will show here.'), findsNothing);
 
     // Channels: Airbnb is live and can be paused; Booking.com can be connected.
-    await tester.tap(find.text('Channels').last);
+    await tester.tap(find.byKey(const Key('cm-tab-channels')));
     await tester.pumpAndSettle();
     expect(find.text('Live'), findsOneWidget);
     expect(find.text('Not connected'), findsOneWidget);
@@ -52,8 +55,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.requests.any((r) => r.contains('/channels/ch1/deactivate')), isTrue);
 
-    // Bookings (right after Channels): accept a pending request, list channel bookings.
-    await tester.tap(find.text('Bookings').last);
+    // Bookings: accept a pending request, list channel bookings.
+    await tester.tap(find.byKey(const Key('cm-tab-bookings')));
     await tester.pumpAndSettle();
     expect(find.text('Waiting for your answer (1)'), findsOneWidget);
     expect(find.text('Meera Shah'), findsOneWidget);
@@ -65,6 +68,84 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.bodies['POST /api/channels/channex/requests/21/resolve'], {'action': 'accept'});
     expect(find.textContaining('Waiting for your answer'), findsNothing);
+  });
+
+  testWidgets('channel manager: properties, rooms & rates (accordion, create rate + policy), analytics', (tester) async {
+    final fake = await pumpSection(tester, 'channels');
+
+    // Properties: list and edit.
+    await tester.tap(find.byKey(const Key('cm-tab-properties')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pine Cottage'), findsWidgets);
+    expect(find.text('Lonavala, IN'), findsOneWidget);
+    expect(find.text('Connected'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('prop-edit-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit property'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('prop-title')), 'Pine Cottage Lonavala');
+    await tester.tap(find.byKey(const Key('sheet-tab-Location')));
+    await tester.pumpAndSettle();
+    expect(find.text('Zip code'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sheet-save')));
+    await tester.pumpAndSettle();
+    expect(fake.bodies['PUT /api/channels/channex/catalog/properties/1']!['title'], 'Pine Cottage Lonavala');
+
+    // Rooms & rates: Channex-style table, accordion shows the rate plans.
+    await tester.tap(find.byKey(const Key('cm-tab-rooms')));
+    await tester.pumpAndSettle();
+    expect(find.text('Deluxe'), findsOneWidget);
+    expect(find.text('A:2 C:1 I:0'), findsOneWidget);
+    expect(find.text('Deluxe - Standard'), findsNothing);
+    await tester.tap(find.byKey(const Key('room-row-5')));
+    await tester.pumpAndSettle();
+    expect(find.text('Deluxe - Standard'), findsOneWidget);
+    expect(find.text('Main plan'), findsOneWidget);
+
+    // Create room: required fields are checked.
+    await tester.tap(find.byKey(const Key('room-create')));
+    await tester.pumpAndSettle();
+    expect(find.text('Create Room'), findsOneWidget);
+    expect(find.text('Cot spaces *'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sheet-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the room title'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('room-title')), 'Family Suite');
+    await tester.tap(find.byKey(const Key('sheet-tab-Content')));
+    await tester.pumpAndSettle();
+    expect(find.text('Add new photo'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sheet-save')));
+    await tester.pumpAndSettle();
+    expect(fake.bodies['POST /api/channels/channex/catalog/room-types']!['title'], 'Family Suite');
+
+    // Actions > Create rate, with a new cancellation policy from the "+" button.
+    await tester.tap(find.byKey(const Key('room-actions-5')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create rate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create Rate'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('rate-title')), 'Deluxe - Non-refundable');
+    await tester.enterText(find.byKey(const Key('rate-default')), '4500');
+    await tester.ensureVisible(find.byKey(const Key('rate-new-policy')));
+    await tester.tap(find.byKey(const Key('rate-new-policy')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancellation Policy'), findsOneWidget);
+    expect(find.text('Non required'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('policy-title')), 'Non-refundable');
+    await tester.tap(find.byKey(const Key('sheet-save')).last);
+    await tester.pumpAndSettle();
+    expect(fake.bodies['POST /api/channels/channex/catalog/cancellation-policies']!['title'], 'Non-refundable');
+    await tester.tap(find.byKey(const Key('sheet-save')));
+    await tester.pumpAndSettle();
+    final rate = fake.bodies['POST /api/channels/channex/catalog/rate-plans']!;
+    expect(rate['default_rate'], 4500);
+    expect(rate['cancellation_policy_id'], '3');
+    expect(find.text('Deluxe - Non-refundable'), findsOneWidget);
+
+    // Analytics tab is back.
+    await tester.tap(find.byKey(const Key('cm-tab-analytics')));
+    await tester.pumpAndSettle();
+    expect(find.text('By channel'), findsOneWidget);
+    expect(find.text('Airbnb'), findsOneWidget);
   });
 
   testWidgets('billing: trial shown, buy a plan in test mode, invoice listed', (tester) async {

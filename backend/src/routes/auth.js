@@ -155,6 +155,7 @@ export function authRouter(db, { mailer, sms }) {
     "/signup/request-otp",
     handle(async (req, res) => {
       const { name, email, phone } = validateSignup(req.body);
+      if (isPlatformAdmin({ email })) throw new HttpError(403, "This is the admin account. Sign in on the admin panel.");
       if (await db.findUserByEmail(email)) {
         throw new HttpError(409, "An account with this email already exists. Please log in.", { action: "login" });
       }
@@ -215,6 +216,7 @@ export function authRouter(db, { mailer, sms }) {
         if (!user) {
           throw new HttpError(404, "No account found with this phone number. Please sign up.", { action: "signup" });
         }
+        if (isPlatformAdmin(user)) throw new HttpError(403, "This is the admin account. Sign in on the admin panel.");
         const code = await issueChallenge(db, { channel: "phone", target: phone, purpose: "login" });
         const result = await sms.send({ to: phone, text: `${code} is your Bleiben OTP. It expires in ${minutes} minutes.` });
         return res.status(202).json({ ...otpSentBody(maskPhone(phone), code, result?.delivered), channel: "phone" });
@@ -226,6 +228,7 @@ export function authRouter(db, { mailer, sms }) {
       if (!user) {
         throw new HttpError(404, "No account found with this email. Please sign up.", { action: "signup" });
       }
+      if (isPlatformAdmin(user)) throw new HttpError(403, "This is the admin account. Sign in on the admin panel.");
       const code = await issueChallenge(db, { channel: "email", target: email, purpose: "login" });
       await sendEmailOtp(email, code, "login");
       return res.status(202).json({ ...otpSentBody(email, code, mailer.configured), channel: "email" });
@@ -245,6 +248,7 @@ export function authRouter(db, { mailer, sms }) {
       let user = isPhone ? await db.findDoc("users", { phone: target }) : await db.findUserByEmail(target);
       if (!user) throw new HttpError(404, "No account found. Please sign up.", { action: "signup" });
       if (user.disabled_at) throw new HttpError(403, "This account is disabled. Contact Bleiben support.");
+      if (isPlatformAdmin(user)) throw new HttpError(403, "This is the admin account. Sign in on the admin panel.");
       const verifiedField = isPhone ? "phone_verified" : "email_verified";
       if (!user[verifiedField]) {
         user = await db.updateDoc("users", { id: user.id }, { [verifiedField]: true });

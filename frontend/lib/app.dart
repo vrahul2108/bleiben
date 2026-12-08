@@ -74,7 +74,7 @@ class BleibenApp extends StatelessWidget {
 
   Route<void> _adminRoute() => MaterialPageRoute<void>(
         settings: const RouteSettings(name: '/admin'),
-        builder: (_) => AdminScreen(auth: auth, api: api),
+        builder: (_) => const AdminGate(),
       );
 
   Route<void> _hostRoute(String section) => MaterialPageRoute<void>(

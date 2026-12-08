@@ -120,8 +120,9 @@ export function buildRoomTypePayload(room, channexPropertyId) {
     count_of_rooms: Math.max(1, Number(room.unitCount ?? 1)),
     occ_adults: occAdults,
     occ_children: occChildren,
-    occ_infants: 0,
+    occ_infants: Math.max(0, Number(room.maxInfants ?? 0)),
     default_occupancy: occAdults,
+    room_kind: room.roomType === "dorm_bed" ? "dorm" : "room",
     ...(room.description ? { content: { description: String(room.description).slice(0, 2000) } } : {}),
   };
 }
@@ -130,15 +131,16 @@ export function buildRatePlanPayload(room, property, channexPropertyId, channexR
   const occAdults = Math.max(1, Number(room.maxAdults ?? 2));
   const price = formatRate(roomBasePrice(room, property));
   const base = {
-    title: `${String(room.name || "Standard").slice(0, 220)} - Standard`,
+    title: String(room.ratePlanTitle || `${String(room.name || "Standard").slice(0, 220)} - Standard`).slice(0, 255),
     property_id: channexPropertyId,
     room_type_id: channexRoomTypeId,
     rate_mode: "manual",
+    meal_type: room.mealType || "none",
     options: [{ occupancy: occAdults, is_primary: true, rate: price }],
   };
   if (!isUpdate) {
     base.currency = (property.currency || "INR").toUpperCase();
-    base.sell_mode = "per_room";
+    base.sell_mode = room.sellMode || "per_room";
   }
   return base;
 }

@@ -94,6 +94,8 @@ export class AuthController {
   constructor(
     public api: ApiClient,
     public session: SessionStore,
+    /** "admin" only for the /admin panel; a superadmin is never signed in on the host site. */
+    public area: "host" | "admin" = "host",
   ) {}
 
   subscribe = (fn: () => void) => {
@@ -222,6 +224,12 @@ export class AuthController {
   async loadProfile() {
     try {
       const data = await this.api.get("/api/auth/me");
+      if (this.area === "host" && data.is_platform_admin) {
+        // An admin session left over from before admin and host sign-ins were split.
+        this.session.clear();
+        this.notify();
+        return;
+      }
       this.applyUser(data, false);
       this.setMemberships(data.memberships);
       await this.acceptPendingInvite();
