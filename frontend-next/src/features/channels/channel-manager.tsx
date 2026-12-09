@@ -392,6 +392,17 @@ function Channels({ api, property, canWrite, onChanged }: { api: ApiClient; prop
               </div>
               <Pill tone={c.active ? "ok" : "idle"}>{c.active ? "Live" : "Paused"}</Pill>
             </div>
+            <div className="cm-channel-props" id={`cm-channel-props-${c.id}`}>
+              <div className="muted" style={{ fontSize: 11.5, fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4 }}>{`Connected properties (${(c.properties as Json[] | undefined)?.length ?? 0})`}</div>
+              {((c.properties as Json[] | undefined) ?? []).map((p) => (
+                <div key={p.id} className="row" style={{ gap: 6, fontSize: 13.5 }}>
+                  <Icon name="check_circle" size={16} fill color={c.active ? "var(--success)" : "var(--muted)"} />
+                  <span className="grow ellipsis" style={{ fontWeight: p.id === property.id ? 700 : 500 }}>{p.title}</span>
+                  {p.id === property.id ? <span className="muted" style={{ fontSize: 12 }}>This property</span> : null}
+                </div>
+              ))}
+              <div style={{ fontSize: 12.5, color: c.active ? "var(--success)" : "var(--muted)", fontWeight: 600 }}>{c.active ? `${c.name} is connected and selling` : `${c.name} is connected but paused`}</div>
+            </div>
             <div className="row" style={{ gap: 4, marginTop: 10 }}>
               {canWrite ? (
                 <Button kind="text" small disabled={busy != null || draft} onClick={() => toggle(c)}>
@@ -783,12 +794,12 @@ function fmtVal(field: string, v: unknown) {
 
 // ── Inventory: Channex-style grid, one row per restriction code ─────────────
 type InvCode = "AVL" | "AVO" | "CTA" | "CTD" | "MAL" | "MXS" | "MSA" | "MST" | "RATE" | "SS";
-const INV_ROWS: { code: InvCode; label: string; show: (c: Json) => { text: string; hot?: boolean } }[] = [
-  { code: "AVL", label: "Availability", show: (c) => ({ text: String(c.blocked ? 0 : c.available), hot: c.available === 0 || Boolean(c.blocked) }) },
-  { code: "AVO", label: "Availability offset", show: (c) => ({ text: String(c.availability_offset ?? 0), hot: c.availability_offset > 0 }) },
+const INV_ROWS: { code: InvCode; label: string; room?: boolean; show: (c: Json) => { text: string; hot?: boolean } }[] = [
+  { code: "AVL", label: "Availability", room: true, show: (c) => ({ text: String(c.blocked ? 0 : c.available), hot: c.available === 0 || Boolean(c.blocked) }) },
+  { code: "AVO", label: "Availability offset", room: true, show: (c) => ({ text: String(c.availability_offset ?? 0), hot: c.availability_offset > 0 }) },
+  { code: "MAL", label: "Max availability", room: true, show: (c) => ({ text: c.max_availability == null ? "" : String(c.max_availability), hot: c.max_availability != null }) },
   { code: "CTA", label: "Closed to arrival", show: (c) => ({ text: c.closed_to_arrival ? "✕" : "", hot: Boolean(c.closed_to_arrival) }) },
   { code: "CTD", label: "Closed to departure", show: (c) => ({ text: c.closed_to_departure ? "✕" : "", hot: Boolean(c.closed_to_departure) }) },
-  { code: "MAL", label: "Max availability", show: (c) => ({ text: c.max_availability == null ? "" : String(c.max_availability), hot: c.max_availability != null }) },
   { code: "MXS", label: "Max stay", show: (c) => ({ text: c.max_stay > 0 ? String(c.max_stay) : "", hot: c.max_stay > 0 }) },
   { code: "MSA", label: "Min stay arrival", show: (c) => ({ text: String(c.min_stay_arrival ?? c.min_stay ?? 1), hot: (c.min_stay_arrival ?? c.min_stay) > 1 }) },
   { code: "MST", label: "Min stay through", show: (c) => ({ text: String(c.min_stay_through ?? c.min_stay ?? 1), hot: (c.min_stay_through ?? c.min_stay) > 1 }) },
@@ -801,25 +812,191 @@ const INV_PRESETS: { key: string; label: string; codes: InvCode[] }[] = [
   { key: "avl", label: "Only availability", codes: ["AVL"] },
   { key: "rate_avl", label: "Rate and availability", codes: ["AVL", "RATE"] },
 ];
+/** What the Value Override dialog can change, and the Calendar field it writes. */
+const OVERRIDES: { code: InvCode; label: string; kind: "open" | "money" | "nights" | "nights0" | "flag"; field?: string }[] = [
+  { code: "AVL", label: "Availability", kind: "open" },
+  { code: "RATE", label: "Rate", kind: "money" },
+  { code: "MSA", label: "Min Stay Arrival", kind: "nights", field: "min_stay" },
+  { code: "MST", label: "Min Stay Through", kind: "nights", field: "min_stay_through" },
+  { code: "MXS", label: "Max Stay", kind: "nights0", field: "max_stay" },
+  { code: "CTA", label: "Closed To Arrival", kind: "flag", field: "closed_to_arrival" },
+  { code: "CTD", label: "Closed To Departure", kind: "flag", field: "closed_to_departure" },
+  { code: "SS", label: "Stop Sell", kind: "flag", field: "stop_sell" },
+];
+
+/** A Channex-style filter pill with checkboxes; `null` = everything. */
+function FilterMenu({ id, label, options, value, onChange }: { id: string; label: string; options: { value: string; label: string; sub?: string }[]; value: string[] | null; onChange: (v: string[] | null) => void }) {
+  const on = (v: string) => value == null || value.includes(v);
+  const toggle = (v: string) => {
+    const cur = value ?? options.map((o) => o.value);
+    const next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+    onChange(next.length === options.length ? null : next);
+  };
+  const count = value == null ? options.length : value.length;
+  return (
+    <details className="cm-filter" id={id}>
+      <summary>{value == null ? `All ${label.toLowerCase()}` : `${count} ${label.toLowerCase()}`} ▾</summary>
+      <div className="cm-filter-menu">
+        <button className={value == null ? "on" : ""} onClick={() => onChange(null)}>
+          {`All ${label.toLowerCase()}`}
+        </button>
+        <div className="cm-filter-sep" />
+        {options.length === 0 ? <div className="muted" style={{ padding: "6px 10px", fontSize: 13 }}>{`No ${label.toLowerCase()}`}</div> : null}
+        {options.map((o) => (
+          <label key={o.value}>
+            <input type="checkbox" checked={on(o.value)} onChange={() => toggle(o.value)} />
+            <span>{o.label}</span>
+            {o.sub ? <span className="muted" style={{ fontSize: 12 }}>{o.sub}</span> : null}
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+const dateInput: React.CSSProperties = { width: "100%", padding: "10px 12px", border: "1px solid var(--border)", borderRadius: 8, fontSize: 14, background: "#fff" };
+
+/** Channex's "Value Override": room, rate plan, dates, restriction and its value. */
+function ValueOverrideDialog({ rooms, start, currency, today, close }: { rooms: Json[]; start: { roomId: number; code: InvCode; date: string; cell: Json }; currency: string; today: string; close: (v?: Json) => void }) {
+  const [roomId, setRoomId] = useState(String(start.roomId));
+  const [from, setFrom] = useState(start.date);
+  const [to, setTo] = useState(start.date);
+  const [code, setCode] = useState<InvCode>(OVERRIDES.some((o) => o.code === start.code) ? start.code : "RATE");
+  const initial = (c: InvCode, cell: Json): string => {
+    if (c === "AVL") return cell.blocked ? "closed" : "open";
+    if (c === "RATE") return String(cell.price ?? "");
+    if (c === "MSA") return String(cell.min_stay_arrival ?? cell.min_stay ?? 1);
+    if (c === "MST") return String(cell.min_stay_through ?? cell.min_stay ?? 1);
+    if (c === "MXS") return String(cell.max_stay ?? 0);
+    if (c === "CTA") return cell.closed_to_arrival ? "yes" : "no";
+    if (c === "CTD") return cell.closed_to_departure ? "yes" : "no";
+    return cell.stop_sell ? "yes" : "no";
+  };
+  const [value, setValue] = useState(() => initial(code, start.cell));
+  const [err, setErr] = useState<string | null>(null);
+  const room = rooms.find((r) => String(r.id) === roomId);
+  const main = (room?.plans as Json[] | undefined)?.find((p) => p.is_primary);
+  const o = OVERRIDES.find((x) => x.code === code)!;
+  const changeCode = (c: InvCode) => {
+    setCode(c);
+    const cell = (room?.cells as Json[] | undefined)?.find((x) => x.date === from) ?? {};
+    setValue(initial(c, cell));
+  };
+  const ok = () => {
+    if (!from || !to) return setErr("Pick the dates");
+    if (from < today) return setErr("Pick dates from today on");
+    if (to < from) return setErr("The end date is before the start date");
+    const n = Number(value);
+    if (o.kind === "money" && !(n > 0)) return setErr("Enter a rate above 0");
+    if (o.kind === "nights" && !(Number.isInteger(n) && n >= 1 && n <= 365)) return setErr("Enter 1 to 365 nights");
+    if (o.kind === "nights0" && !(value !== "" && Number.isInteger(n) && n >= 0 && n <= 365)) return setErr("Enter 0 to 365 nights (0 = no limit)");
+    close({ room_id: Number(roomId), from, to, code, value });
+  };
+  return (
+    <>
+      <div className="dialog-title" style={{ fontWeight: 700 }}>
+        Value Override
+      </div>
+      <div className="dialog-body col" style={{ gap: 14 }} id="cm-override">
+        <SelectField label="Room Type" value={roomId} options={rooms.map((r) => ({ value: String(r.id), label: r.name }))} onChange={setRoomId} />
+        <SelectField label="Rate Plan" value="main" disabled options={[{ value: "main", label: code === "AVL" ? "All rate plans (availability is per room)" : main?.title ?? "Main plan" }]} onChange={() => {}} />
+        <div className="row" style={{ gap: 10 }}>
+          <label className="grow col" style={{ gap: 4, fontSize: 12.5 }}>
+            <span className="muted">From</span>
+            <input type="date" id="cm-override-from" value={from} min={today} onChange={(e) => setFrom(e.target.value)} style={dateInput} />
+          </label>
+          <label className="grow col" style={{ gap: 4, fontSize: 12.5 }}>
+            <span className="muted">To</span>
+            <input type="date" id="cm-override-to" value={to} min={from || today} onChange={(e) => setTo(e.target.value)} style={dateInput} />
+          </label>
+        </div>
+        <SelectField label="Restriction" value={code} options={OVERRIDES.map((x) => ({ value: x.code, label: x.label }))} onChange={(v) => changeCode(v as InvCode)} />
+        {o.kind === "open" ? (
+          <SelectField label="Value" value={value} options={[{ value: "open", label: "Open — sell the free units" }, { value: "closed", label: "Closed — 0 available" }]} onChange={setValue} />
+        ) : o.kind === "flag" ? (
+          <label className="row" style={{ gap: 8, cursor: "pointer" }}>
+            <input type="checkbox" id="cm-override-flag" checked={value === "yes"} onChange={(e) => setValue(e.target.checked ? "yes" : "no")} />
+            {o.label}
+          </label>
+        ) : (
+          <TextField
+            id="cm-override-value"
+            label="Value"
+            value={value}
+            onChange={(v) => setValue(o.kind === "money" ? v.replace(/[^\d.]/g, "") : v.replace(/\D/g, ""))}
+            suffix={<span className="muted">{o.kind === "money" ? currency : "nights"}</span>}
+            helper={o.kind === "nights0" ? "0 = no limit" : undefined}
+          />
+        )}
+        <div className="muted" style={{ fontSize: 12.5 }}>Derived rate plans follow the main plan. Changes reach your channels within a minute.</div>
+        {err ? <div style={{ color: "var(--danger)", fontSize: 13 }}>{err}</div> : null}
+      </div>
+      <div className="dialog-actions">
+        <Button kind="text" onClick={() => close()}>
+          Cancel
+        </Button>
+        <Button id="cm-override-ok" onClick={ok}>
+          OK
+        </Button>
+      </div>
+    </>
+  );
+}
 
 function Inventory({ api, property, canWrite }: { api: ApiClient; property: Json; canWrite: boolean }) {
+  const app = useApp();
   const today = ymd(new Date());
   const [from, setFrom] = useState(today);
   const [codes, setCodes] = useState<InvCode[]>(INV_ALL);
+  const [roomIds, setRoomIds] = useState<string[] | null>(null);
+  const [planIds, setPlanIds] = useState<string[] | null>(null);
+  const [channelIds, setChannelIds] = useState<string[] | null>(null);
   const days = 14;
   const { data, error, load } = useLoad(() => api.get(`${BASE}/inventory?property_id=${property.id}&from=${from}&days=${days}`), [api, property.id, from]);
   if (error) return <ErrorBox message={error} onRetry={load} />;
   if (!data) return <Loading />;
   if (!data.configured) return <NotConfigured />;
   const rooms = (data.rooms as Json[]) ?? [];
+  const channels = (data.channels as Json[]) ?? [];
   const dates: string[] = rooms[0] ? (rooms[0].cells as Json[]).map((c) => c.date) : [];
   const shift = (n: number) => {
     const next = ymd(addDays(parseYmd(from), n));
     setFrom(next < today ? today : next);
   };
   const preset = INV_PRESETS.find((p) => p.codes.length === codes.length && p.codes.every((c) => codes.includes(c)));
-  const rows = INV_ROWS.filter((r) => codes.includes(r.code));
+  const roomRows = INV_ROWS.filter((r) => r.room && codes.includes(r.code));
+  const planRows = INV_ROWS.filter((r) => !r.room && codes.includes(r.code));
   const toggle = (c: InvCode) => setCodes((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : INV_ALL.filter((x) => x === c || cur.includes(x))));
+  const shownRooms = rooms.filter((r) => roomIds == null || roomIds.includes(String(r.id)));
+  const plansOf = (r: Json) =>
+    ((r.plans as Json[]) ?? []).filter((p) => (planIds == null || planIds.includes(String(p.id))) && (channelIds == null || (p.channel_ids as string[]).some((c) => channelIds.includes(c))));
+  const editable = (code: InvCode) => canWrite && OVERRIDES.some((o) => o.code === code);
+
+  const override = async (roomId: number, code: InvCode, cell: Json) => {
+    const v = await app.openDialog<Json>((close) => <ValueOverrideDialog rooms={rooms} start={{ roomId, code, date: cell.date, cell }} currency={data.property.currency} today={today} close={close} />, { width: 460 });
+    if (!v) return;
+    const o = OVERRIDES.find((x) => x.code === v.code)!;
+    const base = { room_ids: [v.room_id], from: v.from, to: v.to };
+    try {
+      if (o.kind === "open") await api.post(v.value === "closed" ? "/api/calendar/blocks" : "/api/calendar/unblock", { ...base, reason: "Closed in Inventory" });
+      else if (o.kind === "money") await api.put("/api/calendar/rates", { ...base, price: Number(v.value) });
+      else if (o.kind === "flag") await api.put("/api/calendar/rules", { ...base, [o.field!]: v.value === "yes" });
+      else await api.put("/api/calendar/rules", { ...base, [o.field!]: o.kind === "nights0" && Number(v.value) === 0 ? null : Number(v.value) });
+      app.snack(`${o.label} updated · ${v.from === v.to ? prettyDate(v.from) : `${prettyDate(v.from)} – ${prettyDate(v.to)}`}`);
+      load();
+    } catch (e) {
+      app.snack(errorText(e));
+    }
+  };
+  const cellTd = (row: (typeof INV_ROWS)[number], c: Json, onClick?: () => void, title?: string) => {
+    const v = row.show(c);
+    const cls = v.hot ? (row.code === "AVL" || row.code === "SS" ? "closed" : "ruled") : row.code === "RATE" ? "" : "muted";
+    return (
+      <td key={c.date} className={`${cls}${onClick ? " cm-inv-edit" : ""}`} onClick={onClick} title={title}>
+        {v.text}
+      </td>
+    );
+  };
 
   return (
     <div className="col" style={{ gap: 12 }}>
@@ -852,12 +1029,15 @@ function Inventory({ api, property, canWrite }: { api: ApiClient; property: Json
             ))}
           </div>
         </details>
+        <FilterMenu id="cm-inv-rooms" label="Rooms" value={roomIds} onChange={setRoomIds} options={rooms.map((r) => ({ value: String(r.id), label: r.name }))} />
+        <FilterMenu id="cm-inv-rates" label="Rates" value={planIds} onChange={setPlanIds} options={rooms.flatMap((r) => (r.plans as Json[]).map((p) => ({ value: String(p.id), label: p.title, sub: r.name })))} />
+        <FilterMenu id="cm-inv-channels" label="Channels" value={channelIds} onChange={setChannelIds} options={channels.map((c) => ({ value: String(c.id), label: c.name, sub: c.active ? undefined : "paused" }))} />
       </div>
       <div className="card" style={{ overflowX: "auto" }}>
         <table className="cm-table cm-inv" id="cm-inv-grid">
           <thead>
             <tr>
-              <th className="cm-inv-label">Room / code</th>
+              <th className="cm-inv-label">Room / rate</th>
               {dates.map((d) => {
                 const dt = parseYmd(d);
                 return (
@@ -871,33 +1051,52 @@ function Inventory({ api, property, canWrite }: { api: ApiClient; property: Json
             </tr>
           </thead>
           <tbody>
-            {rooms.map((r) => (
+            {shownRooms.map((r) => (
               <React.Fragment key={r.id}>
                 <tr className="cm-inv-room">
                   <td colSpan={dates.length + 1}>{r.name}</td>
                 </tr>
-                {rows.map((row) => (
+                {roomRows.map((row) => (
                   <tr key={row.code}>
                     <td className="cm-inv-label" title={row.label}>
                       <b>{row.code}</b> <span className="muted" style={{ fontSize: 11.5 }}>{row.label}</span>
                     </td>
-                    {(r.cells as Json[]).map((c) => {
-                      const v = row.show(c);
-                      const cls = v.hot ? (row.code === "AVL" || row.code === "SS" ? "closed" : "ruled") : row.code === "RATE" ? "" : "muted";
-                      return (
-                        <td key={c.date} className={cls}>
-                          {v.text}
-                        </td>
-                      );
-                    })}
+                    {(r.cells as Json[]).map((c) => cellTd(row, c, editable(row.code) ? () => override(r.id, row.code, c) : undefined))}
                   </tr>
+                ))}
+                {plansOf(r).map((p) => (
+                  <React.Fragment key={p.id}>
+                    {planRows.length ? (
+                      <tr className="cm-inv-plan">
+                        <td colSpan={dates.length + 1}>
+                          {p.title}
+                          <span className="muted" style={{ fontWeight: 400, marginLeft: 8, fontSize: 12 }}>{[p.meal_label, p.rate_mode === "derived" ? "derived" : null, p.is_primary ? null : "set in Rooms & rates"].filter(Boolean).join(" · ")}</span>
+                        </td>
+                      </tr>
+                    ) : null}
+                    {planRows.map((row) => (
+                      <tr key={row.code}>
+                        <td className="cm-inv-label" title={row.label}>
+                          <b>{row.code}</b> <span className="muted" style={{ fontSize: 11.5 }}>{row.label}</span>
+                        </td>
+                        {(p.cells as Json[]).map((c, i) =>
+                          cellTd(
+                            row,
+                            c,
+                            p.is_primary && editable(row.code) ? () => override(r.id, row.code, (r.cells as Json[])[i]) : undefined,
+                            p.is_primary ? undefined : p.rate_mode === "derived" ? "Follows its parent plan. Change it in Rooms & rates." : "Change this plan in Rooms & rates.",
+                          ),
+                        )}
+                      </tr>
+                    ))}
+                  </React.Fragment>
                 ))}
               </React.Fragment>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="muted" style={{ fontSize: 13 }}>Exactly what your channels receive for each night. Change it in Calendar; updates reach every channel within a minute.</div>
+      <div className="muted" style={{ fontSize: 13 }}>{canWrite ? "Exactly what your channels receive for each night. Click a value to change it; updates reach every channel within a minute." : "Exactly what your channels receive for each night."}</div>
     </div>
   );
 }

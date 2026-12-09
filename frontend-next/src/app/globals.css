@@ -2357,4 +2357,8 @@ button.channel-chip:hover {
 .cm-filter-menu button.on, .cm-filter-menu button:hover { background: #f3f4ee; font-weight: 600; }
 .cm-filter-menu label { display: flex; gap: 8px; align-items: center; padding: 5px 10px; font-size: 13px; cursor: pointer; }
 .cm-filter-sep { height: 1px; background: var(--border); margin: 6px 0; }
+.cm-channel-props { display: flex; flex-direction: column; gap: 5px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.cm-inv td.cm-inv-edit { cursor: pointer; }
+.cm-inv td.cm-inv-edit:hover { outline: 2px solid var(--forest); outline-offset: -2px; }
+.cm-inv tr.cm-inv-plan td { text-align: left; background: #fafaf6; font-weight: 600; font-size: 12.5px; padding: 6px 10px; color: var(--ink); }
 .cm-inv .cm-inv-label { white-space: nowrap; }

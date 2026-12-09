@@ -641,6 +641,26 @@ class _ChannelsState extends State<_Channels> with _Loader {
                   ),
                   _pill(ch['active'] == true ? _Tone.ok : _Tone.idle, ch['active'] == true ? 'Live' : 'Paused'),
                 ]),
+                const Divider(height: 20),
+                Text('CONNECTED PROPERTIES (${((ch['properties'] as List?) ?? const []).length})',
+                    style: AppFonts.sans(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppTheme.muted, letterSpacing: 0.4)),
+                for (final p in ((ch['properties'] as List?) ?? const []).cast<Map>())
+                  Padding(
+                    key: Key('cm-channel-prop-${ch['id']}-${p['id']}'),
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(children: [
+                      Icon(Icons.check_circle, size: 16, color: ch['active'] == true ? AppTheme.success : AppTheme.muted),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text('${p['title']}',
+                            overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontSize: 13.5, fontWeight: p['id'] == widget.property['id'] ? FontWeight.w700 : FontWeight.w500)),
+                      ),
+                      if (p['id'] == widget.property['id']) Text('This property', style: AppFonts.sans(fontSize: 12, color: AppTheme.muted)),
+                    ]),
+                  ),
+                const SizedBox(height: 4),
+                Text(ch['active'] == true ? '${ch['name']} is connected and selling' : '${ch['name']} is connected but paused',
+                    style: AppFonts.sans(fontSize: 12.5, fontWeight: FontWeight.w600, color: ch['active'] == true ? AppTheme.success : AppTheme.muted)),
                 if (widget.canWrite)
                   Row(children: [
                     TextButton(onPressed: _busy != null || draft ? null : () => _toggle(ch), child: Text(ch['active'] == true ? 'Pause' : 'Resume')),
@@ -1015,17 +1035,19 @@ class _Stat extends StatelessWidget {
 String _nightsText(num n) => '$n night${n == 1 ? '' : 's'}';
 
 typedef _InvCell = (String, bool);
-final _invRows = <(String, String, _InvCell Function(Map))>[
-  ('AVL', 'Availability', (c) => ('${c['blocked'] == true ? 0 : c['available']}', c['available'] == 0 || c['blocked'] == true)),
-  ('AVO', 'Availability offset', (c) => ('${c['availability_offset'] ?? 0}', ((c['availability_offset'] as num?) ?? 0) > 0)),
-  ('CTA', 'Closed to arrival', (c) => (c['closed_to_arrival'] == true ? '✕' : '', c['closed_to_arrival'] == true)),
-  ('CTD', 'Closed to departure', (c) => (c['closed_to_departure'] == true ? '✕' : '', c['closed_to_departure'] == true)),
-  ('MAL', 'Max availability', (c) => (c['max_availability'] == null ? '' : '${c['max_availability']}', c['max_availability'] != null)),
-  ('MXS', 'Max stay', (c) => (((c['max_stay'] as num?) ?? 0) > 0 ? '${c['max_stay']}' : '', ((c['max_stay'] as num?) ?? 0) > 0)),
-  ('MSA', 'Min stay arrival', (c) => ('${c['min_stay_arrival'] ?? c['min_stay'] ?? 1}', ((c['min_stay_arrival'] ?? c['min_stay'] ?? 1) as num) > 1)),
-  ('MST', 'Min stay through', (c) => ('${c['min_stay_through'] ?? c['min_stay'] ?? 1}', ((c['min_stay_through'] ?? c['min_stay'] ?? 1) as num) > 1)),
-  ('RATE', 'Rate', (c) => (money(c['price'] as num), false)),
-  ('SS', 'Stop sell', (c) => (c['stop_sell'] == true ? '✕' : '', c['stop_sell'] == true)),
+
+/// Code, label, room-level (true) or per rate plan, and how a night shows.
+final _invRows = <(String, String, bool, _InvCell Function(Map))>[
+  ('AVL', 'Availability', true, (c) => ('${c['blocked'] == true ? 0 : c['available']}', c['available'] == 0 || c['blocked'] == true)),
+  ('AVO', 'Availability offset', true, (c) => ('${c['availability_offset'] ?? 0}', ((c['availability_offset'] as num?) ?? 0) > 0)),
+  ('MAL', 'Max availability', true, (c) => (c['max_availability'] == null ? '' : '${c['max_availability']}', c['max_availability'] != null)),
+  ('CTA', 'Closed to arrival', false, (c) => (c['closed_to_arrival'] == true ? '✕' : '', c['closed_to_arrival'] == true)),
+  ('CTD', 'Closed to departure', false, (c) => (c['closed_to_departure'] == true ? '✕' : '', c['closed_to_departure'] == true)),
+  ('MXS', 'Max stay', false, (c) => (((c['max_stay'] as num?) ?? 0) > 0 ? '${c['max_stay']}' : '', ((c['max_stay'] as num?) ?? 0) > 0)),
+  ('MSA', 'Min stay arrival', false, (c) => ('${c['min_stay_arrival'] ?? c['min_stay'] ?? 1}', ((c['min_stay_arrival'] ?? c['min_stay'] ?? 1) as num) > 1)),
+  ('MST', 'Min stay through', false, (c) => ('${c['min_stay_through'] ?? c['min_stay'] ?? 1}', ((c['min_stay_through'] ?? c['min_stay'] ?? 1) as num) > 1)),
+  ('RATE', 'Rate', false, (c) => (money(c['price'] as num), false)),
+  ('SS', 'Stop sell', false, (c) => (c['stop_sell'] == true ? '✕' : '', c['stop_sell'] == true)),
 ];
 final _invAll = [for (final r in _invRows) r.$1];
 final _invPresets = <(String, List<String>)>[
@@ -1033,6 +1055,187 @@ final _invPresets = <(String, List<String>)>[
   ('Only availability', ['AVL']),
   ('Rate and availability', ['AVL', 'RATE']),
 ];
+
+/// What the Value Override dialog can change: code, label, kind and the Calendar field it writes.
+const _overrides = <(String, String, String, String?)>[
+  ('AVL', 'Availability', 'open', null),
+  ('RATE', 'Rate', 'money', null),
+  ('MSA', 'Min Stay Arrival', 'nights', 'min_stay'),
+  ('MST', 'Min Stay Through', 'nights', 'min_stay_through'),
+  ('MXS', 'Max Stay', 'nights0', 'max_stay'),
+  ('CTA', 'Closed To Arrival', 'flag', 'closed_to_arrival'),
+  ('CTD', 'Closed To Departure', 'flag', 'closed_to_departure'),
+  ('SS', 'Stop Sell', 'flag', 'stop_sell'),
+];
+
+String _overrideStart(String code, Map c) => switch (code) {
+      'AVL' => c['blocked'] == true ? 'closed' : 'open',
+      'RATE' => '${c['price'] ?? ''}',
+      'MSA' => '${c['min_stay_arrival'] ?? c['min_stay'] ?? 1}',
+      'MST' => '${c['min_stay_through'] ?? c['min_stay'] ?? 1}',
+      'MXS' => '${c['max_stay'] ?? 0}',
+      'CTA' => c['closed_to_arrival'] == true ? 'yes' : 'no',
+      'CTD' => c['closed_to_departure'] == true ? 'yes' : 'no',
+      _ => c['stop_sell'] == true ? 'yes' : 'no',
+    };
+
+/// Channex's "Value Override": room, rate plan, dates, restriction and its value.
+class _ValueOverrideDialog extends StatefulWidget {
+  const _ValueOverrideDialog({required this.rooms, required this.roomId, required this.code, required this.date, required this.cell, required this.currency, required this.today});
+  final List<Map> rooms;
+  final Object roomId;
+  final String code;
+  final String date;
+  final Map cell;
+  final String currency;
+  final String today;
+
+  @override
+  State<_ValueOverrideDialog> createState() => _ValueOverrideDialogState();
+}
+
+class _ValueOverrideDialogState extends State<_ValueOverrideDialog> {
+  late String _room = '${widget.roomId}';
+  late String _from = widget.date;
+  late String _to = widget.date;
+  late String _code = _overrides.any((o) => o.$1 == widget.code) ? widget.code : 'RATE';
+  late String _value = _overrideStart(_code, widget.cell);
+  late final _valueCtl = TextEditingController(text: _value);
+  String? _err;
+
+  @override
+  void dispose() {
+    _valueCtl.dispose();
+    super.dispose();
+  }
+
+  (String, String, String, String?) get _o => _overrides.firstWhere((o) => o.$1 == _code);
+
+  Future<void> _pick(bool start) async {
+    final first = parseYmd(start ? widget.today : _from);
+    final cur = parseYmd(start ? _from : _to);
+    final d = await showDatePicker(context: context, firstDate: first, lastDate: first.add(const Duration(days: 730)), initialDate: cur.isBefore(first) ? first : cur);
+    if (d == null) return;
+    setState(() {
+      if (start) {
+        _from = ymd(d);
+        if (_to.compareTo(_from) < 0) _to = _from;
+      } else {
+        _to = ymd(d);
+      }
+    });
+  }
+
+  void _ok() {
+    final kind = _o.$3;
+    final n = num.tryParse(_value);
+    String? e;
+    if (_to.compareTo(_from) < 0) e = 'The end date is before the start date';
+    if (kind == 'money' && !(n != null && n > 0)) e = 'Enter a rate above 0';
+    if (kind == 'nights' && !(n != null && n == n.roundToDouble() && n >= 1 && n <= 365)) e = 'Enter 1 to 365 nights';
+    if (kind == 'nights0' && !(n != null && n == n.roundToDouble() && n >= 0 && n <= 365)) e = 'Enter 0 to 365 nights (0 = no limit)';
+    if (e != null) return setState(() => _err = e);
+    Navigator.pop(context, {'room_id': int.tryParse(_room) ?? _room, 'from': _from, 'to': _to, 'code': _code, 'value': _value});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final room = widget.rooms.firstWhere((r) => '${r['id']}' == _room, orElse: () => widget.rooms.first);
+    final main = ((room['plans'] as List?) ?? const []).cast<Map>().where((p) => p['is_primary'] == true).firstOrNull;
+    final kind = _o.$3;
+    Widget dateBox(String label, String v, bool start) => Expanded(
+          child: InkWell(
+            key: Key(start ? 'cm-override-from' : 'cm-override-to'),
+            onTap: () => _pick(start),
+            child: InputDecorator(decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true), child: Text(prettyDate(v))),
+          ),
+        );
+    return AlertDialog(
+      title: const Text('Value Override'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            DropdownButtonFormField<String>(
+              initialValue: _room,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Room Type', border: OutlineInputBorder(), isDense: true),
+              items: [for (final r in widget.rooms) DropdownMenuItem(value: '${r['id']}', child: Text('${r['name']}'))],
+              onChanged: (v) => setState(() => _room = v ?? _room),
+            ),
+            const SizedBox(height: 12),
+            InputDecorator(
+              decoration: const InputDecoration(labelText: 'Rate Plan', border: OutlineInputBorder(), isDense: true, enabled: false),
+              child: Text(_code == 'AVL' ? 'All rate plans (availability is per room)' : '${main?['title'] ?? 'Main plan'}', style: AppFonts.sans(color: AppTheme.muted)),
+            ),
+            const SizedBox(height: 12),
+            Row(children: [dateBox('From', _from, true), const SizedBox(width: 10), dateBox('To', _to, false)]),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: const Key('cm-override-code'),
+              initialValue: _code,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Restriction', border: OutlineInputBorder(), isDense: true),
+              items: [for (final o in _overrides) DropdownMenuItem(value: o.$1, child: Text(o.$2))],
+              onChanged: (v) {
+                if (v == null) return;
+                final cell = ((room['cells'] as List?) ?? const []).cast<Map>().where((c) => c['date'] == _from).firstOrNull ?? const {};
+                setState(() {
+                  _code = v;
+                  _value = _overrideStart(v, cell);
+                  _valueCtl.text = _value;
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            if (kind == 'open')
+              DropdownButtonFormField<String>(
+                initialValue: _value,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Value', border: OutlineInputBorder(), isDense: true),
+                items: const [
+                  DropdownMenuItem(value: 'open', child: Text('Open — sell the free units')),
+                  DropdownMenuItem(value: 'closed', child: Text('Closed — 0 available')),
+                ],
+                onChanged: (v) => setState(() => _value = v ?? _value),
+              )
+            else if (kind == 'flag')
+              CheckboxListTile(
+                key: const Key('cm-override-flag'),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _value == 'yes',
+                title: Text(_o.$2),
+                onChanged: (v) => setState(() => _value = v == true ? 'yes' : 'no'),
+              )
+            else
+              TextField(
+                key: const Key('cm-override-value'),
+                controller: _valueCtl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(kind == 'money' ? r'[\d.]' : r'\d'))],
+                decoration: InputDecoration(
+                  labelText: 'Value',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  suffixText: kind == 'money' ? widget.currency : 'nights',
+                  helperText: kind == 'nights0' ? '0 = no limit' : null,
+                ),
+                onChanged: (v) => _value = v,
+              ),
+            const SizedBox(height: 10),
+            Text('Derived rate plans follow the main plan. Changes reach your channels within a minute.', style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)),
+            if (_err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_err!, style: AppFonts.sans(color: AppTheme.danger, fontSize: 13))),
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(key: const Key('cm-override-ok'), onPressed: _ok, child: const Text('OK')),
+      ],
+    );
+  }
+}
 
 class _Inventory extends StatefulWidget {
   const _Inventory({super.key, required this.api, required this.property, required this.canWrite});
@@ -1049,6 +1252,9 @@ class _InventoryState extends State<_Inventory> with _Loader {
   final String _today = ymd(DateTime.now());
   late String _from = _today;
   Set<String> _codes = {..._invAll};
+  Set<String>? _rooms; // null = all
+  Set<String>? _plans;
+  Set<String>? _channels;
 
   @override
   Future fetch() => widget.api.get('$_base/inventory?property_id=${widget.property['id']}&from=$_from&days=$_days');
@@ -1068,13 +1274,13 @@ class _InventoryState extends State<_Inventory> with _Loader {
 
   Widget _filter() => MenuAnchor(
         builder: (context, ctl, _) => OutlinedButton.icon(
+          key: const Key('cm-inv-filter'),
           onPressed: () => ctl.isOpen ? ctl.close() : ctl.open(),
           icon: const Icon(Icons.filter_list, size: 18),
           label: Text(_filterLabel),
         ),
         menuChildren: [
-          for (final (label, codes) in _invPresets)
-            MenuItemButton(onPressed: () => setState(() => _codes = {...codes}), child: Text(label)),
+          for (final (label, codes) in _invPresets) MenuItemButton(onPressed: () => setState(() => _codes = {...codes}), child: Text(label)),
           const Divider(height: 1),
           for (final r in _invRows)
             CheckboxMenuButton(
@@ -1086,6 +1292,63 @@ class _InventoryState extends State<_Inventory> with _Loader {
         ],
       );
 
+  /// A Channex-style filter with checkboxes; `null` = everything.
+  Widget _multi(String key, String label, List<(String, String)> options, Set<String>? value, ValueChanged<Set<String>?> onChanged) => MenuAnchor(
+        builder: (context, ctl, _) => OutlinedButton(
+          key: Key(key),
+          onPressed: () => ctl.isOpen ? ctl.close() : ctl.open(),
+          child: Text(value == null ? 'All ${label.toLowerCase()}' : '${value.length} ${label.toLowerCase()}'),
+        ),
+        menuChildren: [
+          MenuItemButton(onPressed: () => onChanged(null), child: Text('All ${label.toLowerCase()}')),
+          const Divider(height: 1),
+          if (options.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text('No ${label.toLowerCase()}', style: AppFonts.sans(color: AppTheme.muted))),
+          for (final (v, text) in options)
+            CheckboxMenuButton(
+              value: value == null || value.contains(v),
+              closeOnActivate: false,
+              onChanged: (_) {
+                final cur = value ?? {for (final o in options) o.$1};
+                final next = cur.contains(v) ? ({...cur}..remove(v)) : {...cur, v};
+                onChanged(next.length == options.length ? null : next);
+              },
+              child: Text(text),
+            ),
+        ],
+      );
+
+  Future<void> _override(List<Map> rooms, Object roomId, String code, Map cell) async {
+    final v = await showDialog<Map>(
+      context: context,
+      builder: (_) => _ValueOverrideDialog(rooms: rooms, roomId: roomId, code: code, date: '${cell['date']}', cell: cell, currency: '${data?['property']?['currency'] ?? 'INR'}', today: _today),
+    );
+    if (v == null) return;
+    final o = _overrides.firstWhere((x) => x.$1 == v['code']);
+    final base = <String, dynamic>{
+      'room_ids': [v['room_id']],
+      'from': v['from'],
+      'to': v['to'],
+    };
+    try {
+      switch (o.$3) {
+        case 'open':
+          await widget.api.post(v['value'] == 'closed' ? '/api/calendar/blocks' : '/api/calendar/unblock', {...base, 'reason': 'Closed in Inventory'});
+        case 'money':
+          await widget.api.put('/api/calendar/rates', {...base, 'price': num.parse('${v['value']}')});
+        case 'flag':
+          await widget.api.put('/api/calendar/rules', {...base, o.$4!: v['value'] == 'yes'});
+        default:
+          final n = int.parse('${v['value']}');
+          await widget.api.put('/api/calendar/rules', {...base, o.$4!: o.$3 == 'nights0' && n == 0 ? null : n});
+      }
+      final when = v['from'] == v['to'] ? prettyDate('${v['from']}') : '${prettyDate('${v['from']}')} – ${prettyDate('${v['to']}')}';
+      if (mounted) showSnack(context, '${o.$2} updated · $when');
+      load();
+    } catch (e) {
+      if (mounted) showSnack(context, errorText(e));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final wait = loadingOrError();
@@ -1093,23 +1356,73 @@ class _InventoryState extends State<_Inventory> with _Loader {
     final d = data!;
     if (d['configured'] != true) return ListView(children: [_notConfigured()]);
     final rooms = ((d['rooms'] as List?) ?? const []).cast<Map>();
+    final channels = ((d['channels'] as List?) ?? const []).cast<Map>();
     final dates = rooms.isEmpty ? <String>[] : ((rooms.first['cells'] as List).cast<Map>()).map((c) => c['date'] as String).toList();
-    final rows = _invRows.where((r) => _codes.contains(r.$1)).toList();
+    final roomRows = _invRows.where((r) => r.$3 && _codes.contains(r.$1)).toList();
+    final planRows = _invRows.where((r) => !r.$3 && _codes.contains(r.$1)).toList();
+    final editable = {for (final o in _overrides) o.$1};
     const labelW = 170.0;
     const cellW = 66.0;
     const line = BorderSide(color: Color(0xFFDFE3D8));
 
-    Widget cell(String text, {Color? color, bool bold = false, double size = 13, double width = cellW, Alignment align = Alignment.center}) => Container(
-          width: width,
+    Widget cell(String text, {Color? color, bool bold = false, double size = 13, double width = cellW, Alignment align = Alignment.center, VoidCallback? onTap, String? tip, Key? key}) {
+      Widget box = Container(
+        width: width,
+        height: 34,
+        alignment: align,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: const BoxDecoration(border: Border(bottom: line)),
+        child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontSize: size, fontWeight: bold ? FontWeight.w600 : FontWeight.w400, color: color ?? AppTheme.ink)),
+      );
+      if (onTap != null) box = InkWell(key: key, onTap: onTap, child: box);
+      if (tip != null) box = Tooltip(message: tip, child: box);
+      return box;
+    }
+
+    Widget label(String code, String text) => Container(
+          width: labelW,
           height: 34,
-          alignment: align,
           padding: const EdgeInsets.symmetric(horizontal: 6),
+          alignment: Alignment.centerLeft,
           decoration: const BoxDecoration(border: Border(bottom: line)),
-          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontSize: size, fontWeight: bold ? FontWeight.w600 : FontWeight.w400, color: color ?? AppTheme.ink)),
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: '$code  ', style: AppFonts.sans(fontWeight: FontWeight.w700, fontSize: 13)),
+              TextSpan(text: text, style: AppFonts.sans(fontSize: 11.5, color: AppTheme.muted)),
+            ]),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        );
+
+    Widget valueCell(String code, _InvCell Function(Map) show, Map c, {VoidCallback? onTap, String? tip, Key? key}) {
+      final (text, hot) = show(c);
+      final danger = hot && (code == 'AVL' || code == 'SS');
+      return cell(text,
+          size: code == 'RATE' ? 12.5 : 13,
+          bold: hot,
+          onTap: onTap,
+          tip: tip,
+          key: key,
+          color: danger ? AppTheme.danger : (hot ? AppTheme.terra : (code == 'RATE' ? null : AppTheme.muted)));
+    }
+
+    Widget band(String text, {String? sub, bool room = true}) => Container(
+          width: labelW + cellW * dates.length,
+          height: room ? 34 : 30,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(color: room ? AppTheme.canvas : const Color(0xFFFAFAF6), border: const Border(bottom: line)),
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: text, style: AppFonts.sans(fontWeight: room ? FontWeight.w700 : FontWeight.w600, fontSize: room ? 14 : 12.5)),
+              if (sub != null && sub.isNotEmpty) TextSpan(text: '   $sub', style: AppFonts.sans(fontSize: 12, color: AppTheme.muted)),
+            ]),
+          ),
         );
 
     final head = Row(children: [
-      cell('ROOM / CODE', width: labelW, align: Alignment.centerLeft, size: 12, color: AppTheme.muted),
+      cell('ROOM / RATE', width: labelW, align: Alignment.centerLeft, size: 12, color: AppTheme.muted),
       for (final day in dates)
         Builder(builder: (_) {
           final dt = parseYmd(day);
@@ -1120,57 +1433,48 @@ class _InventoryState extends State<_Inventory> with _Loader {
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Text(const ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'][dt.weekday - 1], style: AppFonts.sans(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.muted)),
               Text('${dt.day}', style: AppFonts.sans(fontSize: 13, fontWeight: FontWeight.w600)),
-              Text(const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dt.month - 1],
-                  style: AppFonts.sans(fontSize: 10.5, color: AppTheme.muted)),
+              Text(const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dt.month - 1], style: AppFonts.sans(fontSize: 10.5, color: AppTheme.muted)),
             ]),
           );
         }),
     ]);
 
     final body = <Widget>[head];
-    for (final r in rooms) {
+    for (final r in rooms.where((r) => _rooms == null || _rooms!.contains('${r['id']}'))) {
       final cells = (r['cells'] as List).cast<Map>();
-      body.add(Container(
-        width: labelW + cellW * dates.length,
-        height: 34,
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        decoration: const BoxDecoration(color: AppTheme.canvas, border: Border(bottom: line)),
-        child: Text('${r['name']}', style: AppFonts.sans(fontWeight: FontWeight.w700)),
-      ));
-      for (final (code, label, show) in rows) {
+      body.add(band('${r['name']}'));
+      for (final (code, text, _, show) in roomRows) {
         body.add(Row(children: [
-          Container(
-            width: labelW,
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            alignment: Alignment.centerLeft,
-            decoration: const BoxDecoration(border: Border(bottom: line)),
-            child: Text.rich(
-              TextSpan(children: [
-                TextSpan(text: '$code  ', style: AppFonts.sans(fontWeight: FontWeight.w700, fontSize: 13)),
-                TextSpan(text: label, style: AppFonts.sans(fontSize: 11.5, color: AppTheme.muted)),
-              ]),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+          label(code, text),
           for (final c in cells)
-            Builder(builder: (_) {
-              final (text, hot) = show(c);
-              final danger = hot && (code == 'AVL' || code == 'SS');
-              return cell(text,
-                  size: code == 'RATE' ? 12.5 : 13,
-                  bold: hot,
-                  color: danger ? AppTheme.danger : (hot ? AppTheme.terra : (code == 'RATE' ? null : AppTheme.muted)));
-            }),
+            valueCell(code, show, c,
+                key: Key('cm-inv-${r['id']}-$code-${c['date']}'), onTap: widget.canWrite && editable.contains(code) ? () => _override(rooms, r['id'] as Object, code, c) : null),
         ]));
+      }
+      final plans = ((r['plans'] as List?) ?? const []).cast<Map>().where((p) =>
+          (_plans == null || _plans!.contains('${p['id']}')) && (_channels == null || ((p['channel_ids'] as List?) ?? const []).any((c) => _channels!.contains('$c'))));
+      for (final p in plans) {
+        final primary = p['is_primary'] == true;
+        if (planRows.isNotEmpty) {
+          body.add(band('${p['title']}', room: false, sub: [p['meal_label'], if (p['rate_mode'] == 'derived') 'derived', if (!primary) 'set in Rooms & rates'].whereType<Object>().join(' · ')));
+        }
+        final pc = (p['cells'] as List).cast<Map>();
+        for (final (code, text, _, show) in planRows) {
+          body.add(Row(children: [
+            label(code, text),
+            for (var i = 0; i < pc.length; i++)
+              valueCell(code, show, pc[i],
+                  key: Key('cm-inv-${p['id']}-$code-${pc[i]['date']}'),
+                  onTap: primary && widget.canWrite && editable.contains(code) ? () => _override(rooms, r['id'] as Object, code, cells[i]) : null,
+                  tip: primary ? null : (p['rate_mode'] == 'derived' ? 'Follows its parent plan. Change it in Rooms & rates.' : 'Change this plan in Rooms & rates.')),
+          ]));
+        }
       }
     }
 
     return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
       _ChannelCheck(api: widget.api, property: widget.property, canWrite: widget.canWrite),
-      Wrap(spacing: 4, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      Wrap(spacing: 6, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
         IconButton(tooltip: 'Earlier', onPressed: _from.compareTo(_today) <= 0 ? null : () => _shift(-_days), icon: const Icon(Icons.chevron_left)),
         Text(dates.isEmpty ? '' : '${prettyDate(dates.first)} – ${prettyDate(dates.last)}', style: AppFonts.sans(fontWeight: FontWeight.w600)),
         IconButton(tooltip: 'Later', onPressed: () => _shift(_days), icon: const Icon(Icons.chevron_right)),
@@ -1184,6 +1488,12 @@ class _InventoryState extends State<_Inventory> with _Loader {
           ),
         if (d['property']['connected'] != true) _pill(_Tone.idle, 'Not on any channel yet'),
         _filter(),
+        _multi('cm-inv-rooms', 'Rooms', [for (final r in rooms) ('${r['id']}', '${r['name']}')], _rooms, (v) => setState(() => _rooms = v)),
+        _multi('cm-inv-rates', 'Rates', [
+          for (final r in rooms)
+            for (final p in ((r['plans'] as List?) ?? const []).cast<Map>()) ('${p['id']}', '${p['title']}')
+        ], _plans, (v) => setState(() => _plans = v)),
+        _multi('cm-inv-channels', 'Channels', [for (final c in channels) ('${c['id']}', '${c['name']}${c['active'] == true ? '' : ' (paused)'}')], _channels, (v) => setState(() => _channels = v)),
       ]),
       const SizedBox(height: 8),
       Container(
@@ -1192,7 +1502,10 @@ class _InventoryState extends State<_Inventory> with _Loader {
         child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: body)),
       ),
       const SizedBox(height: 12),
-      Text('Exactly what your channels receive for each night. Change it in Calendar; updates reach every channel within a minute.',
+      Text(
+          widget.canWrite
+              ? 'Exactly what your channels receive for each night. Tap a value to change it; updates reach every channel within a minute.'
+              : 'Exactly what your channels receive for each night.',
           style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
     ]);
   }

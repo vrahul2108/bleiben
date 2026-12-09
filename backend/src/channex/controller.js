@@ -1,4 +1,4 @@
-import { InputError, addDays, nowIso, roomBasePrice, roomNights, todayStr, toDate } from "../bookings/core.js";
+import { InputError, addDays, mondayIndex, nowIso, planRestrictions, roomBasePrice, roomNights, todayStr, toDate } from "../bookings/core.js";
 import { assertWithinLimits, entitlement, propertyUnits } from "../billing/subscription.js";
 import { config } from "../config.js";
 import { ChannexError, createChannexClient } from "./client.js";
@@ -20,6 +20,7 @@ import {
 } from "./manage.js";
 import { CHANNEL_ALERT_KINDS, buildChannelDigest, channelAlertPrefs } from "./alerts.js";
 import { computeChannelAnalytics } from "./analytics.js";
+import { MEAL_TYPES, derivedRate } from "./catalog.js";
 import { verifyChannexHmac } from "./model.js";
 import {
   createAriOutbox,
@@ -345,7 +346,12 @@ export function createChannexController(db, services = {}) {
       const query = { "pagination[limit]": 100, "filter[group_id]": org.channex_group_id };
       if (property) query["filter[property_id]"] = property.channex_property_id;
       const list = await channex.listChannels(query);
-      const channels = (Array.isArray(list?.data) ? list.data : []).map(publicChannel);
+      // Which of this organisation's properties each channel sells.
+      const ours = (await db.findDocs("properties", { org_id: req.scope.org_id })).filter((p) => p.channex_property_id && p.status !== "deleted");
+      const channels = (Array.isArray(list?.data) ? list.data : []).map(publicChannel).map((c) => ({
+        ...c,
+        properties: ours.filter((p) => c.property_ids.includes(p.channex_property_id)).map((p) => ({ id: p.id, title: p.title || "Untitled property" })),
+      }));
       return res.json({ configured: true, channels, offered });
     }),
 
@@ -559,7 +565,57 @@ export function createChannexController(db, services = {}) {
             max_availability: mal.length ? Math.min(...mal) : null,
           };
         });
-        out.push({ id: room.id, name: room.name, synced: Boolean(room.channex_room_type_id && room.channex_rate_plan_id), cells });
+        // Every rate plan of the room with what it holds per night: the main plan
+        // takes the day-by-day values; a derived plan follows it for what it
+        // inherits; anything else uses the plan's own weekday defaults.
+        const extra = (await db.findDocs("rate_plans", { room_id: room.id })).filter((p) => !p.deleted_at).sort((a, b) => a.id - b.id);
+        const planCells = (p) =>
+          cells.map((c) => {
+            const r = planRestrictions(p.advanced ?? {});
+            const d = mondayIndex(c.date);
+            const inh = p.rate_mode === "derived" ? { rate: true, min_stay_arrival: true, min_stay_through: true, max_stay: true, closed_to_arrival: true, closed_to_departure: true, stop_sell: true, ...(p.inherit ?? {}) } : {};
+            const pick = (k, own) => (inh[k] ? c[k] : own);
+            return {
+              date: c.date,
+              price: inh.rate ? derivedRate(c.price, p.derived) : Number(p.default_rate) || 0,
+              min_stay_arrival: pick("min_stay_arrival", r.min_stay_arrival),
+              min_stay_through: pick("min_stay_through", r.min_stay_through),
+              max_stay: pick("max_stay", r.max_stay),
+              closed_to_arrival: pick("closed_to_arrival", r.closed_to_arrival[d]),
+              closed_to_departure: pick("closed_to_departure", r.closed_to_departure[d]),
+              stop_sell: pick("stop_sell", r.stop_sell[d]),
+            };
+          });
+        const plans = [
+          { id: `primary-${room.id}`, title: room.ratePlanTitle || `${room.name || "Standard"} - Standard`, is_primary: true, rate_mode: "manual", meal_label: MEAL_TYPES[room.mealType || "none"], channex_id: room.channex_rate_plan_id ?? null, cells },
+          ...extra.map((p) => ({
+            id: p.id,
+            title: p.title,
+            is_primary: false,
+            rate_mode: p.rate_mode,
+            parent_id: p.parent_id ?? null,
+            meal_label: MEAL_TYPES[p.meal_type] ?? p.meal_type,
+            channex_id: p.channex_rate_plan_id ?? null,
+            cells: planCells(p),
+          })),
+        ];
+        out.push({ id: room.id, name: room.name, units: room.unitCount ?? 1, synced: Boolean(room.channex_room_type_id && room.channex_rate_plan_id), cells, plans });
+      }
+      // Channels on this property and the rate plans each one sells (the Channels filter).
+      let channels = [];
+      if (property.channex_property_id && channex.configured) {
+        try {
+          const list = await channex.listChannels({ "pagination[limit]": 100, "filter[property_id]": property.channex_property_id });
+          channels = (Array.isArray(list?.data) ? list.data : []).map(publicChannel);
+        } catch {
+          channels = [];
+        }
+      }
+      for (const r of out) {
+        for (const p of r.plans) {
+          p.channel_ids = channels.filter((c) => p.channex_id && c.mapped_rate_plan_ids.includes(p.channex_id)).map((c) => c.id);
+          delete p.channex_id;
+        }
       }
       return res.json({
         configured: channex.configured,
@@ -567,6 +623,7 @@ export function createChannexController(db, services = {}) {
         from,
         to,
         rooms: out,
+        channels: channels.map((c) => ({ id: c.id, name: c.name, active: c.active })),
       });
     }),
 

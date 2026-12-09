@@ -391,7 +391,7 @@ export function RoomsRatesTab({ api, property, canWrite, onConnect }: { api: Api
                                   </td>
                                   <td>{p.rate_mode === "derived" ? `Derived · ${MODIFIERS.find((m) => m.value === p.derived?.modifier)?.label ?? ""} ${p.derived?.value ?? ""}` : "Manual"}</td>
                                   <td>{p.sell_mode === "per_person" ? "Per person" : "Per room"}</td>
-                                  <td>{p.rate_mode === "derived" ? "—" : money(p.default_rate)}</td>
+                                  <td>{p.rate_mode === "derived" ? <span title="Follows its parent plan">{`${money(p.effective_rate ?? 0)}`}</span> : money(p.default_rate)}</td>
                                   <td>{p.meal_label}</td>
                                   <td className="muted" style={{ fontSize: 12.5 }}>{[p.cancellation_policy, p.tax_set].filter(Boolean).join(" · ") || "—"}</td>
                                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
@@ -421,23 +421,43 @@ export function RoomsRatesTab({ api, property, canWrite, onConnect }: { api: Api
 }
 
 function RowActions({ items, busy }: { items: [string, string, () => void][]; busy?: boolean }) {
-  const [open, setOpen] = useState(false);
+  // The menu is fixed to the viewport so the table's scroll box can't clip it.
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
+  const ref = React.useRef<HTMLDivElement>(null);
+  const openMenu = () => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    const height = items.length * 38 + 8;
+    const below = r.bottom + 4 + height <= window.innerHeight;
+    setPos({ right: Math.max(8, window.innerWidth - r.right), ...(below ? { top: r.bottom + 4 } : { bottom: window.innerHeight - r.top + 4 }) });
+  };
+  useEffect(() => {
+    if (!pos) return;
+    const shut = () => setPos(null);
+    window.addEventListener("resize", shut);
+    window.addEventListener("scroll", shut, true);
+    return () => {
+      window.removeEventListener("resize", shut);
+      window.removeEventListener("scroll", shut, true);
+    };
+  }, [pos]);
   return (
-    <div style={{ position: "relative", display: "inline-block" }}>
-      <Button small kind="text" disabled={busy} onClick={() => setOpen(!open)}>
-        Actions <Icon name={open ? "expand_less" : "expand_more"} size={16} />
+    <div ref={ref} style={{ display: "inline-block" }}>
+      <Button small kind="text" disabled={busy} onClick={() => (pos ? setPos(null) : openMenu())}>
+        Actions <Icon name={pos ? "expand_less" : "expand_more"} size={16} />
       </Button>
-      {open ? (
+      {pos ? (
         <>
-          <div style={{ position: "fixed", inset: 0, zIndex: 5 }} onClick={() => setOpen(false)} />
-          <div className="card col" style={{ position: "absolute", right: 0, top: "100%", zIndex: 6, minWidth: 160, padding: 4, boxShadow: "0 8px 24px rgba(0,0,0,.12)" }}>
+          <div style={{ position: "fixed", inset: 0, zIndex: 60 }} onClick={() => setPos(null)} />
+          <div className="card col cm-row-menu" role="menu" style={{ position: "fixed", ...pos, zIndex: 61, minWidth: 160, padding: 4, boxShadow: "0 8px 24px rgba(0,0,0,.12)" }}>
             {items.map(([t, icon, fn]) => (
               <button
                 key={t}
+                role="menuitem"
                 className="row"
                 style={{ gap: 8, padding: "8px 10px", border: "none", background: "none", cursor: "pointer", textAlign: "left", color: icon === "delete" ? "var(--danger)" : "var(--ink)", borderRadius: 6 }}
                 onClick={() => {
-                  setOpen(false);
+                  setPos(null);
                   fn();
                 }}
               >
@@ -577,41 +597,86 @@ function RoomEditor({ api, property, room, close }: { api: ApiClient; property: 
 }
 
 // ── Rate plan ──
+const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const DAY_FLAGS: [string, string][] = [
+  ["closed_to_arrival", "Closed To Arrival"],
+  ["closed_to_departure", "Closed To Departure"],
+  ["stop_sell", "Stop Sell"],
+];
+const INHERIT: [string, string][] = [
+  ["rate", "Rate"],
+  ["min_stay_arrival", "Min Stay Arrival"],
+  ["min_stay_through", "Min Stay Through"],
+  ["max_stay", "Max Stay"],
+  ["closed_to_arrival", "Closed To Arrival"],
+  ["closed_to_departure", "Closed To Departure"],
+  ["stop_sell", "Stop Sell"],
+];
+const week = (v: unknown): boolean[] => Array.from({ length: 7 }, (_, i) => (Array.isArray(v) ? v[i] === true : v === true));
+
+/** Price of a derived plan from its parent's price (same maths as the server). */
+export function derivedPrice(parent: number, modifier: string, value: number) {
+  const v = Number(value) || 0;
+  const out = modifier === "increase_by_percent" ? parent * (1 + v / 100) : modifier === "decrease_by_percent" ? parent * (1 - v / 100) : modifier === "increase_by_amount" ? parent + v : modifier === "decrease_by_amount" ? parent - v : parent;
+  return Math.max(0, Math.round(out * 100) / 100);
+}
+
 function RatePlanEditor({ api, property, room, plan, meta, allPlans, close, onMetaChanged }: { api: ApiClient; property: Json; room: Json; plan?: Json; meta: Json; allPlans: Json[]; close: (saved?: boolean) => void; onMetaChanged: () => void }) {
   const app = useApp();
   const [policies, setPolicies] = useState<Json[]>(meta.cancellation_policies ?? []);
   const [taxSets, setTaxSets] = useState<Json[]>(meta.tax_sets ?? []);
   const [advanced, setAdvanced] = useState(false);
+  const a0 = plan?.advanced ?? {};
   const [f, setF] = useState<Json>(() => ({
     title: plan?.title ?? "",
     rate_mode: plan?.rate_mode ?? "manual",
     parent_id: plan?.parent_id ?? "",
     derived: plan?.derived ?? { modifier: "increase_by_percent", value: "" },
+    inherit: { rate: true, min_stay_arrival: true, min_stay_through: true, max_stay: true, closed_to_arrival: true, closed_to_departure: true, stop_sell: true, ...(plan?.inherit ?? {}) },
     sell_mode: plan?.sell_mode ?? "per_room",
     default_rate: numStr(plan?.default_rate ?? ""),
     meal_type: plan?.meal_type ?? "none",
     cancellation_policy_id: plan?.cancellation_policy_id ?? "",
     tax_set_id: plan?.tax_set_id ?? "",
     lock_editing: !!plan?.lock_editing,
-    advanced: { min_stay: numStr(plan?.advanced?.min_stay ?? 1), max_stay: numStr(plan?.advanced?.max_stay), children_fee: numStr(plan?.advanced?.children_fee ?? 0), infant_fee: numStr(plan?.advanced?.infant_fee ?? 0) },
+    advanced: {
+      min_stay_arrival: numStr(a0.min_stay_arrival ?? a0.min_stay ?? 1),
+      min_stay_through: numStr(a0.min_stay_through ?? a0.min_stay ?? 1),
+      max_stay: numStr(a0.max_stay ?? 0),
+      closed_to_arrival: week(a0.closed_to_arrival),
+      closed_to_departure: week(a0.closed_to_departure),
+      stop_sell: week(a0.stop_sell),
+      children_fee: numStr(a0.children_fee ?? 0),
+      infant_fee: numStr(a0.infant_fee ?? 0),
+    },
   }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (k: string) => (v: unknown) => setF((x: Json) => ({ ...x, [k]: v }));
-  const setA = (k: string) => (v: string) => setF((x: Json) => ({ ...x, advanced: { ...x.advanced, [k]: v } }));
+  const setA = (k: string) => (v: unknown) => setF((x: Json) => ({ ...x, advanced: { ...x.advanced, [k]: v } }));
+  const setI = (k: string) => (v: boolean) => setF((x: Json) => ({ ...x, inherit: { ...x.inherit, [k]: v } }));
   const isPrimary = !!plan?.is_primary;
+  // Like Channex: the rate mode, the plan followed, the currency and the sell mode are fixed once a plan exists.
+  const editing = !!plan;
+  const derived = f.rate_mode === "derived";
+  const inherits = (k: string) => derived && f.inherit[k] !== false;
+  const currency = meta.property?.currency ?? property.currency ?? "INR";
   const parents = (room.rate_plans as Json[]).filter((p) => p.id !== plan?.id && p.rate_mode === "manual");
+  const parent = (room.rate_plans as Json[]).find((p) => String(p.id) === String(f.parent_id));
+  const preview = derived && parent && f.derived.value !== "" ? derivedPrice(Number(parent.effective_rate ?? parent.default_rate) || 0, f.derived.modifier, Number(f.derived.value)) : null;
+  const ownRate = !derived || f.inherit.rate === false;
 
   const validate = () => {
     if (!f.title.trim()) return "Enter the rate plan title";
-    if (f.rate_mode === "manual" && !(Number(f.default_rate) > 0)) return "Enter a default rate above 0";
-    if (f.rate_mode === "derived") {
+    if (ownRate && !(Number(f.default_rate) > 0)) return "Enter a default rate above 0";
+    if (derived) {
       if (!f.parent_id) return "Choose the rate plan this one follows";
       if (f.derived.value === "" || Number(f.derived.value) < 0) return "Enter the price change";
       if (f.derived.modifier.endsWith("percent") && Number(f.derived.value) > 100) return "A percentage change can be 100 at most";
     }
-    if (!(Number(f.advanced.min_stay) >= 1)) return "Minimum stay must be at least 1 night";
-    if (f.advanced.max_stay !== "" && Number(f.advanced.max_stay) < Number(f.advanced.min_stay)) return "Maximum stay must be at least the minimum stay";
+    const ad = f.advanced;
+    if (!(Number(ad.min_stay_arrival) >= 1) || !(Number(ad.min_stay_through) >= 1)) return "Min stay must be at least 1 night";
+    if (Number(ad.max_stay) > 0 && Number(ad.max_stay) < Math.max(Number(ad.min_stay_arrival), Number(ad.min_stay_through))) return "Max stay must be at least the min stay";
     return null;
   };
   const save = async () => {
@@ -620,14 +685,25 @@ function RatePlanEditor({ api, property, room, plan, meta, allPlans, close, onMe
     if (v) return;
     setBusy(true);
     try {
+      const ad = f.advanced;
       const body = {
         ...f,
         room_id: room.id,
-        default_rate: f.rate_mode === "manual" ? Number(f.default_rate) : 0,
-        derived: f.rate_mode === "derived" ? { modifier: f.derived.modifier, value: Number(f.derived.value) } : null,
+        default_rate: ownRate ? Number(f.default_rate) : 0,
+        derived: derived ? { modifier: f.derived.modifier, value: Number(f.derived.value) } : null,
+        inherit: derived ? f.inherit : null,
         cancellation_policy_id: f.cancellation_policy_id || null,
         tax_set_id: f.tax_set_id || null,
-        advanced: { min_stay: Number(f.advanced.min_stay), max_stay: f.advanced.max_stay === "" ? null : Number(f.advanced.max_stay), children_fee: Number(f.advanced.children_fee || 0), infant_fee: Number(f.advanced.infant_fee || 0) },
+        advanced: {
+          min_stay_arrival: Number(ad.min_stay_arrival),
+          min_stay_through: Number(ad.min_stay_through),
+          max_stay: Number(ad.max_stay || 0),
+          closed_to_arrival: ad.closed_to_arrival,
+          closed_to_departure: ad.closed_to_departure,
+          stop_sell: ad.stop_sell,
+          children_fee: Number(ad.children_fee || 0),
+          infant_fee: Number(ad.infant_fee || 0),
+        },
       };
       const r = plan ? await api.put(`${BASE}/rate-plans/${plan.id}`, body) : await api.post(`${BASE}/rate-plans`, body);
       app.snack(r.push_error ? `Saved. Channels not updated: ${r.push_error}` : plan ? "Rate plan saved" : "Rate plan created");
@@ -655,65 +731,124 @@ function RatePlanEditor({ api, property, room, plan, meta, allPlans, close, onMe
       onMetaChanged();
     }
   };
+  const segment = (on: boolean, disabled: boolean): React.CSSProperties => ({
+    flex: 1,
+    padding: "9px 0",
+    border: `1px solid ${on ? "var(--forest)" : "var(--border)"}`,
+    background: on ? "var(--sage)" : disabled ? "var(--canvas)" : "#fff",
+    color: disabled && !on ? "var(--muted)" : "var(--ink)",
+    fontWeight: 600,
+    cursor: disabled ? "not-allowed" : "pointer",
+    opacity: disabled && !on ? 0.7 : 1,
+  });
+  const lockNote = <div className="muted" style={{ fontSize: 12 }}>Can&apos;t be changed after the rate plan is created.</div>;
 
   return (
     <Sheet title={plan ? "Edit Rate" : "Create Rate"} close={() => close()} onSave={save} busy={busy} error={err}>
       <TextField id="rate-title" label="Title *" value={f.title} onChange={set("title")} maxLength={255} />
       <TextField label="Property" value={property.title} readOnly />
       <TextField label="Room type" value={room.title} readOnly />
-      <div className="row" style={{ gap: 0 }}>
-        {(["manual", "derived"] as const).map((m) => (
-          <button
-            key={m}
-            disabled={isPrimary && m === "derived"}
-            onClick={() => set("rate_mode")(m)}
-            style={{ flex: 1, padding: "9px 0", border: `1px solid ${f.rate_mode === m ? "var(--forest)" : "var(--border)"}`, background: f.rate_mode === m ? "var(--sage)" : "#fff", color: "var(--ink)", fontWeight: 600, cursor: "pointer" }}
-          >
-            {m === "manual" ? "Manual" : "Derived"}
-          </button>
-        ))}
+      <div>
+        <div className="row" style={{ gap: 0 }} id="rate-mode">
+          {(["manual", "derived"] as const).map((m) => (
+            <button key={m} disabled={editing || (isPrimary && m === "derived")} onClick={() => set("rate_mode")(m)} style={segment(f.rate_mode === m, editing)}>
+              {m === "manual" ? "Manual" : "Derived"}
+            </button>
+          ))}
+        </div>
+        {editing ? lockNote : null}
       </div>
-      {f.rate_mode === "derived" ? (
+      {derived ? (
         <>
-          <SelectField label="Follows rate plan *" value={f.parent_id} options={[{ value: "", label: "Choose…" }, ...parents.map((p) => ({ value: String(p.id), label: p.title }))]} onChange={set("parent_id")} />
-          <div className="row" style={{ gap: 12 }}>
-            <SelectField label="Price change" value={f.derived.modifier} options={MODIFIERS} onChange={(v) => set("derived")({ ...f.derived, modifier: v })} style={{ flex: 1 }} />
-            <TextField label="Value *" value={numStr(f.derived.value)} onChange={(v) => set("derived")({ ...f.derived, value: decimal(v) })} style={{ flex: 1 }} />
+          <SelectField label="Parent rate plan *" value={String(f.parent_id)} disabled={editing} options={[{ value: "", label: "Choose…" }, ...parents.map((p) => ({ value: String(p.id), label: p.title }))]} onChange={set("parent_id")} />
+          <div style={{ fontWeight: 600, fontSize: 13.5 }}>Inherit from the parent</div>
+          <div className="wrap" style={{ gap: "4px 16px" }} id="rate-inherit">
+            {INHERIT.map(([k, t]) => (
+              <label key={k} className="row" style={{ gap: 6, cursor: "pointer", fontSize: 13.5 }}>
+                <input type="checkbox" checked={f.inherit[k] !== false} onChange={(e) => setI(k)(e.target.checked)} />
+                {`Inherit ${t}`}
+              </label>
+            ))}
           </div>
+          {f.inherit.rate !== false ? (
+            <>
+              <div className="row" style={{ gap: 12 }}>
+                <SelectField label="Price change" value={f.derived.modifier} options={MODIFIERS} onChange={(v) => set("derived")({ ...f.derived, modifier: v })} style={{ flex: 1 }} />
+                <TextField id="rate-derived-value" label="Value *" value={numStr(f.derived.value)} onChange={(v) => set("derived")({ ...f.derived, value: decimal(v) })} style={{ flex: 1 }} />
+              </div>
+              {preview != null ? (
+                <div className="muted" style={{ fontSize: 13 }} id="rate-derived-preview">
+                  {`Guests pay ${money(preview)} a night (${parent?.title}: ${money(Number(parent?.effective_rate ?? parent?.default_rate) || 0)}). Day-by-day prices follow the parent.`}
+                </div>
+              ) : null}
+            </>
+          ) : null}
         </>
       ) : null}
-      <button onClick={() => setAdvanced(!advanced)} style={{ background: "none", border: "none", color: "var(--forest)", fontWeight: 600, cursor: "pointer", alignSelf: "center" }}>
+      <button id="rate-advanced" onClick={() => setAdvanced(!advanced)} style={{ background: "none", border: "none", color: "var(--forest)", fontWeight: 600, cursor: "pointer", alignSelf: "center" }}>
         {advanced ? "Hide advanced settings" : "Show advanced settings"}
       </button>
       {advanced ? (
         <>
-          <div className="row" style={{ gap: 12 }}>
-            <TextField label="Min stay (nights) *" value={f.advanced.min_stay} onChange={(v) => setA("min_stay")(digits(v))} style={{ flex: 1 }} />
-            <TextField label="Max stay (nights)" value={f.advanced.max_stay} onChange={(v) => setA("max_stay")(digits(v))} style={{ flex: 1 }} />
+          <div className="row" style={{ gap: 12, alignItems: "flex-start" }}>
+            <TextField id="rate-msa" label="Min Stay Arrival" value={f.advanced.min_stay_arrival} disabled={inherits("min_stay_arrival")} onChange={(v) => setA("min_stay_arrival")(digits(v))} style={{ flex: 1 }} />
+            <TextField id="rate-mst" label="Min Stay Through" value={f.advanced.min_stay_through} disabled={inherits("min_stay_through")} onChange={(v) => setA("min_stay_through")(digits(v))} style={{ flex: 1 }} />
+            <TextField id="rate-mxs" label="Max Stay" value={f.advanced.max_stay} disabled={inherits("max_stay")} onChange={(v) => setA("max_stay")(digits(v))} helper="0 = no limit" style={{ flex: 1 }} />
           </div>
-          <div className="row" style={{ gap: 12 }}>
-            <TextField label="Children fee" value={f.advanced.children_fee} onChange={(v) => setA("children_fee")(decimal(v))} prefixText={property.currency ?? meta.property?.currency} style={{ flex: 1 }} />
-            <TextField label="Infant fee" value={f.advanced.infant_fee} onChange={(v) => setA("infant_fee")(decimal(v))} prefixText={property.currency ?? meta.property?.currency} style={{ flex: 1 }} />
-          </div>
+          <table className="cm-table" id="rate-days" style={{ margin: 0 }}>
+            <thead>
+              <tr>
+                <th />
+                {WEEKDAYS.map((d) => (
+                  <th key={d} style={{ textAlign: "center", padding: "6px 4px" }}>
+                    {d}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {DAY_FLAGS.map(([k, t]) => (
+                <tr key={k}>
+                  <td style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{t}</td>
+                  {WEEKDAYS.map((d, i) => (
+                    <td key={d} style={{ textAlign: "center", padding: "6px 4px" }}>
+                      <input
+                        type="checkbox"
+                        aria-label={`${t} ${d}`}
+                        disabled={inherits(k)}
+                        checked={f.advanced[k][i]}
+                        onChange={(e) => setA(k)(f.advanced[k].map((x: boolean, j: number) => (j === i ? e.target.checked : x)))}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="muted" style={{ fontSize: 12.5 }}>These are the defaults for every night. A rule set for a night in Inventory or Calendar wins.</div>
         </>
       ) : null}
       <Section>Price settings</Section>
-      <TextField label="Currency" value={meta.property?.currency ?? "INR"} readOnly />
+      <div>
+        <TextField id="rate-currency" label="Currency" value={currency} disabled />
+        <div className="muted" style={{ fontSize: 12 }}>The property&apos;s currency.</div>
+      </div>
       <div>
         <div className="muted" style={{ fontSize: 12.5, marginBottom: 4 }}>Sell mode</div>
-        <div className="row">
+        <div className="row" id="rate-sell-mode">
           {(["per_room", "per_person"] as const).map((m) => (
-            <button
-              key={m}
-              onClick={() => set("sell_mode")(m)}
-              style={{ flex: 1, padding: "9px 0", border: `1px solid ${f.sell_mode === m ? "var(--forest)" : "var(--border)"}`, background: f.sell_mode === m ? "var(--sage)" : "#fff", color: "var(--ink)", fontWeight: 600, cursor: "pointer" }}
-            >
+            <button key={m} disabled={editing} onClick={() => set("sell_mode")(m)} style={segment(f.sell_mode === m, editing)}>
               {m === "per_room" ? "Per Room" : "Per Person"}
             </button>
           ))}
         </div>
+        {editing ? lockNote : null}
       </div>
-      {f.rate_mode === "manual" ? <TextField id="rate-default" label="Default rate *" value={f.default_rate} onChange={(v) => set("default_rate")(decimal(v))} suffix={<span className="muted">{meta.property?.currency ?? "INR"}</span>} /> : null}
+      {ownRate ? <TextField id="rate-default" label="Default rate *" value={f.default_rate} onChange={(v) => set("default_rate")(decimal(v))} suffix={<span className="muted">{currency}</span>} /> : null}
+      <div className="row" style={{ gap: 12 }}>
+        <TextField id="rate-children-fee" label="Children fee" value={f.advanced.children_fee} onChange={(v) => setA("children_fee")(decimal(v))} suffix={<span className="muted">{currency}</span>} style={{ flex: 1 }} />
+        <TextField id="rate-infant-fee" label="Infant fee" value={f.advanced.infant_fee} onChange={(v) => setA("infant_fee")(decimal(v))} suffix={<span className="muted">{currency}</span>} style={{ flex: 1 }} />
+      </div>
       <Section>Additional information</Section>
       <SelectField label="Meal type" value={f.meal_type} options={(meta.meal_types as Json[]) ?? []} onChange={set("meal_type")} />
       <div className="row" style={{ gap: 6 }}>
@@ -758,7 +893,8 @@ function PlanPicker({ allPlans, value, onChange }: { allPlans: Json[]; value: st
 }
 
 function PolicyEditor({ api, property, allPlans, close }: { api: ApiClient; property: Json; allPlans: Json[]; close: (doc?: Json) => void }) {
-  const [f, setF] = useState<Json>({ title: "", currency: "INR", rate_plan_ids: [], prepayment: "none", prepayment_percent: "", cancellation_type: "free", deadline_days: "1", penalty: "first_night", penalty_percent: "" });
+  const app = useApp();
+  const [f, setF] = useState<Json>({ title: "", currency: property.currency ?? "INR", rate_plan_ids: [], prepayment: "none", prepayment_percent: "", cancellation_type: "free", deadline_days: "1", penalty: "first_night", penalty_percent: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (k: string) => (v: unknown) => setF((x: Json) => ({ ...x, [k]: v }));
@@ -770,6 +906,7 @@ function PolicyEditor({ api, property, allPlans, close }: { api: ApiClient; prop
     setBusy(true);
     try {
       const r = await api.post(`${BASE}/cancellation-policies`, { ...f, property_id: property.id, deadline_days: Number(f.deadline_days || 0), prepayment_percent: Number(f.prepayment_percent || 0), penalty_percent: Number(f.penalty_percent || 0) });
+      if (r.push_error) app.snack(`Saved. Channels not updated: ${r.push_error}`);
       close(r.cancellation_policy);
     } catch (e) {
       setErr(errorText(e));

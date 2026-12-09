@@ -20,6 +20,7 @@ import '../home/home_overlays.dart';
 import '../home/home_sections.dart' show BleibenWordmark;
 import 'stay.dart';
 import 'stays_controller.dart';
+import 'wizard_rooms_step.dart';
 
 class AddPropertyWizardScreen extends StatefulWidget {
   const AddPropertyWizardScreen({
@@ -60,15 +61,16 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
   // 11: Property Title & Description
   // 12: Neighbourhood Details
   // 13: Base Price Per Night
-  // 14: Check-in & Check-out Times
-  // 15: House Rules, Instant Booking & Cancellation Policy
-  // 16: Check-in Method & Caretaker
-  // 17: Account & Identity Verification (Live QR App screen)
-  // 18: Listing Preview
-  // 19: Publish Property & Setup Call
+  // 14: Rooms & Rates (room types, units, occupancy, nightly rate)
+  // 15: Check-in & Check-out Times
+  // 16: House Rules, Instant Booking & Cancellation Policy
+  // 17: Check-in Method & Caretaker
+  // 18: Account & Identity Verification (Live QR App screen)
+  // 19: Listing Preview
+  // 20: Publish Property & Setup Call
   // ═══════════════════════════════════════════════════════════════════════════
   int _currentStep = 0;
-  final int _totalSteps = 20;
+  final int _totalSteps = 21;
 
   // Step 0: Method
   String _setupMethod = 'manual';
@@ -359,16 +361,18 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
       case 13:
         return 'property_price';
       case 14:
-        return 'check_in_out';
+        return 'rooms_rates';
       case 15:
-        return 'house_rules';
+        return 'check_in_out';
       case 16:
-        return 'check_In_method';
+        return 'house_rules';
       case 17:
-        return 'account_verification';
+        return 'check_In_method';
       case 18:
-        return 'property_preview';
+        return 'account_verification';
       case 19:
+        return 'property_preview';
+      case 20:
         return 'publish_property';
       default:
         return 'property_type';
@@ -429,16 +433,16 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
         final p = int.tryParse(_priceController.text) ?? 0;
         if (p == 0) return 'Set your base price per night';
         return p < 100 ? 'The base price must be at least ₹100' : null;
-      case 14:
+      case 15:
         return _checkInController.text.isEmpty || _checkOutController.text.isEmpty
             ? 'Choose check-in and check-out times'
             : null;
-      case 15:
+      case 16:
         if (_cancellationPolicy.isEmpty) return 'Choose a cancellation policy';
         final r = _additionalRulesController.text.trim();
         if (r.length < 10) return 'Add your house rules for guests (at least 10 characters)';
         return r.length > 1000 ? 'Keep house rules under 1000 characters' : null;
-      case 16:
+      case 17:
         if (_checkInMethod.isEmpty) return 'Choose how guests check in';
         if (_caretakerNameController.text.trim().length < 2) {
           return "Enter the caretaker or ground manager's name";
@@ -448,7 +452,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
         }
         return null;
       default:
-        return null; // documents, experiences and identity verification are optional
+        return null; // documents, experiences, rooms & rates and identity verification are optional
     }
   }
 
@@ -693,16 +697,18 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
       case 13:
         return _buildStep13Pricing();
       case 14:
-        return _buildStep14CheckInOut();
+        return _buildStepRoomsRates();
       case 15:
-        return _buildStep15HouseRules();
+        return _buildStep14CheckInOut();
       case 16:
-        return _buildStep16CheckInMethod();
+        return _buildStep15HouseRules();
       case 17:
-        return _buildStep17AccountVerification();
+        return _buildStep16CheckInMethod();
       case 18:
-        return _buildStep18Preview();
+        return _buildStep17AccountVerification();
       case 19:
+        return _buildStep18Preview();
+      case 20:
         return _buildStep19Publish();
       default:
         return _buildStep0ExactFigma();
@@ -998,7 +1004,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 1 / 19, backLabel: 'Cancel'),
+        _buildFigmaStickyFooter(progress: 1 / 20, backLabel: 'Cancel'),
       ],
     );
   }
@@ -1110,7 +1116,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 2 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 2 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -1189,7 +1195,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 3 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 3 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -1490,7 +1496,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 4 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 4 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -1829,7 +1835,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 5 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 5 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -1954,7 +1960,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 6 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 6 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -2008,7 +2014,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 7 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 7 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -2087,7 +2093,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 8 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 8 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -2165,7 +2171,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 9 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 9 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -2243,7 +2249,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 10 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 10 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -2303,7 +2309,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 11 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 11 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -2358,7 +2364,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 12 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 12 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -2455,13 +2461,64 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 13 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 13 / 20, backLabel: 'Back'),
+      ],
+    );
+  }
+
+  /// The draft's id, saving the draft first if it doesn't exist yet (rooms hang off it).
+  Future<int> _ensureDraft() async {
+    if (_draftPropertyId <= 0) await _persistStep();
+    return _draftPropertyId;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ROOMS & RATES: the units the host sells (same rooms as Channel Manager)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  Widget _buildStepRoomsRates() {
+    final stays = _effectiveStays;
+    return Column(
+      children: [
+        _buildFigmaHeaderWithDraft(),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 48, 24, 48),
+            child: Center(
+              child: SurfacePanel(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Column(
+                    children: [
+                      Text('Rooms & rates', textAlign: TextAlign.center, style: AppFonts.sans(fontSize: 34, fontWeight: FontWeight.w800, color: AppTheme.ink)),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Add each kind of room you rent, how many of them you have, who fits in and the nightly rate. Renting the whole place? You can skip this.',
+                        textAlign: TextAlign.center,
+                        style: AppFonts.sans(fontSize: 15, color: AppTheme.muted),
+                      ),
+                      if (stays == null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 24),
+                          child: Text('Sign in to add rooms. You can also add them later in Channel Manager › Rooms & rates.',
+                              textAlign: TextAlign.center, style: AppFonts.sans(color: AppTheme.muted)),
+                        )
+                      else
+                        WizardRoomsStep(api: stays.api, ensureDraft: _ensureDraft, basePrice: int.tryParse(_priceController.text) ?? 0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        _buildFigmaStickyFooter(progress: 14 / 20, backLabel: 'Back'),
       ],
     );
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // STEP 14: CHECK-IN & CHECK-OUT TIMES
+  // STEP 15: CHECK-IN & CHECK-OUT TIMES
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildStep14CheckInOut() {
@@ -2521,7 +2578,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 14 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 15 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -2611,7 +2668,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 15 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 16 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -2699,7 +2756,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 16 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 17 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -2927,7 +2984,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 17 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 18 / 20, backLabel: 'Back'),
       ],
     );
   }
@@ -3115,7 +3172,7 @@ class _AddPropertyWizardScreenState extends State<AddPropertyWizardScreen> {
             ),
           ),
         ),
-        _buildFigmaStickyFooter(progress: 18 / 19, backLabel: 'Back'),
+        _buildFigmaStickyFooter(progress: 19 / 20, backLabel: 'Back'),
       ],
     );
   }

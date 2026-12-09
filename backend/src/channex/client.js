@@ -222,6 +222,13 @@ export function createChannexClient({
     updateHotelPolicy(id, policy) {
       return request("PUT", `/hotel_policies/${id}`, { body: { hotel_policy: policy } });
     },
+    // Cancellation policies (attached to rate plans by cancellation_policy_id).
+    createCancellationPolicy(policy) {
+      return request("POST", "/cancellation_policies", { body: { cancellation_policy: policy } });
+    },
+    updateCancellationPolicy(id, policy) {
+      return request("PUT", `/cancellation_policies/${id}`, { body: { cancellation_policy: policy } });
+    },
     createTax(tax) {
       return request("POST", "/taxes", { body: { tax } });
     },

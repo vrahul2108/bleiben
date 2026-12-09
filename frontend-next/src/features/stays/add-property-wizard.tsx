@@ -8,9 +8,10 @@ import { ApiException, Json } from "@/lib/api";
 import { mediaUrl } from "@/lib/config";
 import { currentPosition, fileToBase64, geocodeReverse, geocodeSearch, GeoPlace, osmEmbedUrl } from "@/lib/geo";
 import { filters, isPhone } from "@/lib/inputRules";
+import { WizardRoomsStep } from "./wizard-rooms";
 
 const CORAL = "var(--forest)";
-const TOTAL_STEPS = 20;
+const TOTAL_STEPS = 21;
 
 const STEP_CODES = [
   "start",
@@ -27,6 +28,7 @@ const STEP_CODES = [
   "property_title",
   "property_neighbourhood",
   "property_price",
+  "rooms_rates",
   "check_in_out",
   "house_rules",
   "check_In_method",
@@ -73,20 +75,20 @@ function stepError(step: number, s: WizardState): string | null {
       if (!s.price || !p) return "Set your base price per night";
       return p < 100 ? "The base price must be at least ₹100" : null;
     }
-    case 14:
+    case 15:
       if (!s.checkIn || !s.checkOut) return "Choose check-in and check-out times";
       return null;
-    case 15:
+    case 16:
       if (!s.cancellationPolicy) return "Choose a cancellation policy";
       if (s.additionalRules.trim().length < 10) return "Add your house rules for guests (at least 10 characters)";
       return s.additionalRules.length > 1000 ? "Keep house rules under 1000 characters" : null;
-    case 16:
+    case 17:
       if (!s.checkInMethod) return "Choose how guests check in";
       if (s.caretakerName.trim().length < 2) return "Enter the caretaker or ground manager's name";
       if (!PHONE_RE.test(s.caretakerPhone.trim())) return "Enter a valid 10-digit caretaker phone number";
       return null;
     default:
-      return null; // documents (6), experiences (10) and identity verification (17) are optional
+      return null; // documents (6), experiences (10), rooms & rates (14) and identity verification (18) are optional
   }
 }
 
@@ -366,6 +368,12 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
     saveChain.current = saveChain.current.then(() => saveNow(st, atStep));
     return saveChain.current;
   };
+  /** The draft's id, saving the draft first if it doesn't exist yet (rooms hang off it). */
+  const ensureDraft = React.useCallback(async () => {
+    if (idRef.current.draftId <= 0) await persistStep(stateRef.current, STEP_CODES.indexOf("rooms_rates"));
+    return idRef.current.draftId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const saveNow = async (st: WizardState, atStep: number) => {
     try {
       const stay = buildStay(st, atStep);
@@ -736,7 +744,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         1120,
-        1 / 19,
+        1 / 20,
         "Cancel",
       );
     case 2: {
@@ -766,7 +774,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         1120,
-        2 / 19,
+        2 / 20,
         "Back",
         "48px 24px",
       );
@@ -792,7 +800,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         880,
-        3 / 19,
+        3 / 20,
         "Back",
         "48px 24px",
       );
@@ -856,7 +864,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         880,
-        4 / 19,
+        4 / 20,
         "Back",
         "44px 24px 48px",
       );
@@ -922,7 +930,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         880,
-        5 / 19,
+        5 / 20,
       );
     case 6:
       return page(
@@ -947,7 +955,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           ))}
         </>,
         880,
-        6 / 19,
+        6 / 20,
       );
     case 7:
       return page(
@@ -965,7 +973,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         680,
-        7 / 19,
+        7 / 20,
       );
     case 8:
       return page(
@@ -985,7 +993,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         880,
-        8 / 19,
+        8 / 20,
       );
     case 9:
       return page(
@@ -997,7 +1005,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         880,
-        9 / 19,
+        9 / 20,
       );
     case 10:
       return page(
@@ -1009,7 +1017,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         880,
-        10 / 19,
+        10 / 20,
       );
     case 11:
       return page(
@@ -1031,7 +1039,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         720,
-        11 / 19,
+        11 / 20,
       );
     case 12:
       return page(
@@ -1044,7 +1052,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         720,
-        12 / 19,
+        12 / 20,
       );
     case 13:
       return page(
@@ -1068,9 +1076,19 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         720,
-        13 / 19,
+        13 / 20,
       );
     case 14:
+      return page(
+        <>
+          {h1("Rooms & rates")}
+          {sub("Add each kind of room you rent, how many of them you have, who fits in and the nightly rate. Renting the whole place? You can skip this.")}
+          <WizardRoomsStep api={app.api} ensureDraft={ensureDraft} basePrice={Number(s.price) || 0} />
+        </>,
+        760,
+        14 / 20,
+      );
+    case 15:
       return page(
         <>
           {h1("Check-in and check-out schedule")}
@@ -1087,9 +1105,9 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         720,
-        14 / 19,
+        15 / 20,
       );
-    case 15:
+    case 16:
       return page(
         <>
           {h1("House rules & policies")}
@@ -1113,9 +1131,9 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         720,
-        15 / 19,
+        16 / 20,
       );
-    case 16:
+    case 17:
       return page(
         <>
           {h1("Check-in method & on-ground support")}
@@ -1143,9 +1161,9 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         720,
-        16 / 19,
+        17 / 20,
       );
-    case 17: {
+    case 18: {
       const verifyStep = (n: string, t: string) => (
         <div key={n} className="row" style={{ gap: 10, alignItems: "flex-start", marginBottom: 12 }}>
           <span className="center" style={{ width: 22, height: 22, borderRadius: 11, background: "var(--sage)", fontSize: 12, fontWeight: 700, color: CORAL, flexShrink: 0 }}>
@@ -1199,10 +1217,10 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         760,
-        17 / 19,
+        18 / 20,
       );
     }
-    case 18: {
+    case 19: {
       const price = parseFloat(s.price) || 0;
       return page(
         <>
@@ -1240,7 +1258,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           </div>
         </>,
         640,
-        18 / 19,
+        19 / 20,
       );
     }
     default:

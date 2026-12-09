@@ -12,6 +12,7 @@ import {
   roomBasePrice,
   roomNights,
   stayRulesOf,
+  roomDefaultRules,
   todayStr,
   toDate,
   withLocks,
@@ -273,6 +274,7 @@ export function calendarRouter(db, services = {}) {
           patch[key] = v;
         };
         intField("min_stay", 1, "Minimum stay");
+        intField("min_stay_through", 1, "Minimum stay through");
         intField("max_stay", 1, "Maximum stay");
         for (const key of ["stop_sell", "closed_to_arrival", "closed_to_departure"]) {
           if (body[key] !== undefined) patch[key] = body[key] === true;
@@ -284,7 +286,7 @@ export function calendarRouter(db, services = {}) {
       for (const { room } of targets) {
         for (const date of dates) {
           const existing = await db.findDoc("stay_rules", { room_id: room.id, date });
-          const next = clear ? null : stayRulesOf({ ...existing, ...patch });
+          const next = clear ? null : stayRulesOf({ ...roomDefaultRules(room, date), ...existing, ...patch });
           if (next && next.max_stay > 0 && next.max_stay < next.min_stay) {
             throw new InputError(`Maximum stay can't be shorter than the minimum stay (${room.name}, ${date})`);
           }
@@ -298,7 +300,8 @@ export function calendarRouter(db, services = {}) {
             if (existing) updated += await db.deleteDocs("stay_rules", { id: existing.id });
             continue;
           }
-          const isDefault = next.min_stay === 1 && next.max_stay === 0 && !next.stop_sell && !next.closed_to_arrival && !next.closed_to_departure;
+          const def = roomDefaultRules(room, date);
+          const isDefault = ["min_stay", "min_stay_through", "max_stay", "stop_sell", "closed_to_arrival", "closed_to_departure"].every((k) => next[k] === def[k]);
           if (isDefault) {
             if (existing) await db.deleteDocs("stay_rules", { id: existing.id });
           } else if (existing) {

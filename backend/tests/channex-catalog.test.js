@@ -23,7 +23,7 @@ function fakeChannex() {
     const body = init.body ? JSON.parse(init.body) : null;
     requests.push({ method: init.method, path, body });
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
-    const created = { "/groups": "grp", "/properties": "prop", "/room_types": "rt", "/rate_plans": "rp", "/taxes": "tax", "/tax_sets": "ts" };
+    const created = { "/groups": "grp", "/properties": "prop", "/room_types": "rt", "/rate_plans": "rp", "/taxes": "tax", "/tax_sets": "ts", "/cancellation_policies": "cp" };
     if (init.method === "POST" && created[path]) return json({ data: { id: `${created[path]}-${seq++}` } }, 201);
     if (init.method === "POST" && (path === "/availability" || path === "/restrictions")) return json({ data: [{ id: `task-${seq++}` }] });
     if (init.method === "POST" && path === "/auth/one_time_token") return json({ data: { token: "t" } });
@@ -108,6 +108,34 @@ test("Channel Manager catalogue: properties, rooms, rate plans, policies and tax
     const prim = await call("PUT", `/catalog/rate-plans/${primaryId}`, { title: "Deluxe - Flexible", sell_mode: "per_room", default_rate: 6500, meal_type: "breakfast" });
     assert.equal(prim.status, 200, JSON.stringify(prim.body));
 
+    // Advanced settings are Channex's restrictions: min stay arrival/through, max stay, and per-weekday flags.
+    const mondayCta = [true, false, false, false, false, false, false];
+    assert.equal((await call("PUT", `/catalog/rate-plans/${primaryId}`, { title: "Deluxe - Flexible", default_rate: 6500, advanced: { min_stay_arrival: 3, max_stay: 2 } })).status, 400);
+    assert.equal((await call("PUT", `/catalog/rate-plans/${primaryId}`, { title: "Deluxe - Flexible", default_rate: 6500, advanced: { closed_to_arrival: [true] } })).status, 400);
+    const restr = await call("PUT", `/catalog/rate-plans/${primaryId}`, {
+      title: "Deluxe - Flexible", sell_mode: "per_person", default_rate: 6500, meal_type: "breakfast",
+      advanced: { min_stay_arrival: 2, min_stay_through: 1, max_stay: 14, closed_to_arrival: mondayCta, closed_to_departure: [false, false, false, false, false, false, false], stop_sell: [false, false, false, false, false, false, false] },
+    });
+    assert.equal(restr.status, 200, JSON.stringify(restr.body));
+    const primPush = fake.requests.filter((r) => r.method === "PUT" && r.path.startsWith("/rate_plans/")).at(-1).body.rate_plan;
+    assert.equal(primPush.min_stay_arrival, 2);
+    assert.equal(primPush.min_stay_through, 1);
+    assert.equal(primPush.max_stay, 14);
+    assert.deepEqual(primPush.closed_to_arrival, mondayCta);
+    assert.equal(primPush.sell_mode, undefined, "sell mode can't change after creation");
+    rooms = await call("GET", `/catalog/room-types?property_id=${prop.id}`);
+    assert.equal(rooms.body.rooms.find((r) => r.title === "Deluxe").rate_plans[0].sell_mode, "per_room");
+    // The weekday defaults apply to nights with no rule of their own (Inventory + what channels receive).
+    const now = new Date();
+    const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 7 + ((8 - now.getUTCDay()) % 7)));
+    const mon = monday.toISOString().slice(0, 10);
+    const inv = await call("GET", `/inventory?property_id=${prop.id}&from=${mon}&days=2`);
+    const cells = inv.body.rooms.find((r) => r.name === "Deluxe").cells;
+    assert.equal(cells[0].closed_to_arrival, true, mon);
+    assert.equal(cells[1].closed_to_arrival, false);
+    assert.equal(cells[0].min_stay_arrival, 2);
+    assert.equal(cells[0].max_stay, 14);
+
     // Extra manual plan, then a derived one following it.
     assert.equal((await call("POST", "/catalog/rate-plans", { room_id: deluxe.id, title: "Deluxe - Non-refundable", default_rate: 0 })).status, 400);
     const nr = await call("POST", "/catalog/rate-plans", { room_id: deluxe.id, title: "Deluxe - Non-refundable", rate_mode: "manual", sell_mode: "per_room", default_rate: 5800, meal_type: "none" });
@@ -118,12 +146,61 @@ test("Channel Manager catalogue: properties, rooms, rate plans, policies and tax
     const derReq = fake.requests.filter((r) => r.method === "POST" && r.path === "/rate_plans").at(-1);
     assert.equal(derReq.body.rate_plan.rate_mode, "derived");
     assert.ok(derReq.body.rate_plan.parent_rate_plan_id);
+    assert.equal(derReq.body.rate_plan.inherit_rate, true);
+    assert.equal(derReq.body.rate_plan.inherit_min_stay_through, true);
+    assert.deepEqual(derReq.body.rate_plan.options[0].derived_option, { rate: [["increase_by_percent", "10"]] });
+    rooms = await call("GET", `/catalog/room-types?property_id=${prop.id}`);
+    const derived = rooms.body.rooms.find((r) => r.title === "Deluxe").rate_plans.find((p) => p.id === der.body.rate_plan.id);
+    assert.equal(derived.effective_rate, 7150, "6500 + 10%");
+    assert.equal(derived.inherit.stop_sell, true);
+    // Rate mode, the plan it follows and sell mode stay fixed once created.
+    const derEdit = await call("PUT", `/catalog/rate-plans/${der.body.rate_plan.id}`, {
+      title: "Deluxe - Weekend", rate_mode: "manual", sell_mode: "per_person", default_rate: 100, parent_id: String(nr.body.rate_plan.id),
+      derived: { modifier: "increase_by_amount", value: 500 }, inherit: { stop_sell: false },
+    });
+    assert.equal(derEdit.status, 200, JSON.stringify(derEdit.body));
+    assert.equal(derEdit.body.rate_plan.rate_mode, "derived");
+    assert.equal(derEdit.body.rate_plan.parent_id, primaryId);
+    assert.equal(derEdit.body.rate_plan.sell_mode, "per_room");
+    assert.equal(derEdit.body.rate_plan.inherit.stop_sell, false);
+    const derUpd = fake.requests.filter((r) => r.method === "PUT" && r.path.startsWith("/rate_plans/")).at(-1).body.rate_plan;
+    assert.equal(derUpd.inherit_stop_sell, false);
+    assert.deepEqual(derUpd.options[0].derived_option, { rate: [["increase_by_amount", "500"]] });
+    // Inventory shows every plan of the room; the derived one follows the main plan's nightly price.
+    const inv2 = await call("GET", `/inventory?property_id=${prop.id}&from=${mon}&days=1`);
+    const invPlans = inv2.body.rooms.find((r) => r.name === "Deluxe").plans;
+    assert.deepEqual(invPlans.map((p) => p.title), ["Deluxe - Flexible", "Deluxe - Non-refundable", "Deluxe - Weekend"]);
+    assert.equal(invPlans[2].cells[0].price, 7000);
+    assert.equal(invPlans[2].cells[0].closed_to_arrival, true, "inherited from the main plan");
+    assert.equal(invPlans[1].cells[0].price, 5800);
 
     // Cancellation policy and tax set linked to plans.
     const pol = await call("POST", "/catalog/cancellation-policies", {
       property_id: prop.id, title: "Flexible 24h", prepayment: "none", cancellation_type: "deadline", deadline_days: 1, penalty: "first_night", rate_plan_ids: [primaryId],
     });
     assert.equal(pol.status, 201, JSON.stringify(pol.body));
+    // Sent to Channex, and the plans using it point at it there.
+    assert.equal(pol.body.pushed, true);
+    const cpReq = fake.requests.find((r) => r.method === "POST" && r.path === "/cancellation_policies").body.cancellation_policy;
+    assert.equal(cpReq.cancellation_policy_logic, "deadline");
+    assert.equal(cpReq.cancellation_policy_deadline_type, "days");
+    assert.equal(cpReq.cancellation_policy_deadline, 1);
+    assert.equal(cpReq.cancellation_policy_mode, "nights");
+    assert.equal(cpReq.guarantee_payment_policy, "none");
+    const cpId = pol.body.cancellation_policy.channex_cancellation_policy_id;
+    assert.ok(cpId);
+    const linked = fake.requests.filter((r) => r.method === "PUT" && r.path.startsWith("/rate_plans/")).at(-1).body.rate_plan;
+    assert.equal(linked.cancellation_policy_id, cpId);
+    // A new plan picking the policy carries it too.
+    const nr2 = await call("POST", "/catalog/rate-plans", { room_id: deluxe.id, title: "Deluxe - Saver", default_rate: 5000, cancellation_policy_id: pol.body.cancellation_policy.id });
+    assert.equal(nr2.status, 201, JSON.stringify(nr2.body));
+    assert.equal(fake.requests.filter((r) => r.method === "POST" && r.path === "/rate_plans").at(-1).body.rate_plan.cancellation_policy_id, cpId);
+    assert.equal((await call("DELETE", `/catalog/rate-plans/${nr2.body.rate_plan.id}`)).status, 204);
+    // Up to 10 policies per property.
+    for (let i = 2; i <= 10; i++) {
+      assert.equal((await call("POST", "/catalog/cancellation-policies", { property_id: prop.id, title: `P${i}`, cancellation_type: "non_refundable", penalty: "full" })).status, 201);
+    }
+    assert.equal((await call("POST", "/catalog/cancellation-policies", { property_id: prop.id, title: "P11" })).status, 409);
     const tax = await call("POST", "/catalog/tax-sets", {
       property_id: prop.id, title: "GST", rate_plan_ids: [primaryId, String(nr.body.rate_plan.id)], taxes: [{ title: "GST", type: "tax", logic: "percent", rate: 12 }],
     });
@@ -139,7 +216,7 @@ test("Channel Manager catalogue: properties, rooms, rate plans, policies and tax
     assert.equal(d2.rate_plans[0].meal_label, "Breakfast");
     assert.equal(d2.rate_plans[0].cancellation_policy, "Flexible 24h");
     assert.equal(d2.rate_plans[0].tax_set, "GST");
-    assert.equal(rooms.body.cancellation_policies.length, 1);
+    assert.equal(rooms.body.cancellation_policies.length, 10);
 
     // A plan another follows can't be removed; the main plan can't be removed.
     assert.equal((await call("DELETE", `/catalog/rate-plans/${primaryId}`)).status, 409);

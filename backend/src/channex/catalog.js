@@ -3,10 +3,10 @@
 // "Rooms & rates" screens. Bleiben's own data stays the source of truth;
 // anything already connected to Channex is pushed there after each save.
 
-import { InputError, addDays, nowIso, roomBasePrice, todayStr } from "../bookings/core.js";
+import { InputError, addDays, nowIso, planRestrictions, roomBasePrice, todayStr } from "../bookings/core.js";
 import { assertWithinLimits } from "../billing/subscription.js";
 import { ChannexError } from "./client.js";
-import { formatRate } from "./model.js";
+import { channexRestrictions, formatRate } from "./model.js";
 import { syncPropertyToChannex } from "./service.js";
 
 const idOf = (res) => res?.data?.id ?? res?.data?.attributes?.id ?? null;
@@ -26,6 +26,47 @@ const TAX_LOGIC = ["percent", "per_room", "per_person", "per_night", "per_person
 const PREPAYMENT = ["none", "first_night", "percent", "full"];
 const CANCEL_TYPES = ["free", "deadline", "non_refundable"];
 const PENALTY = ["first_night", "percent", "full"];
+/** What a derived plan can take from the plan it follows (Channex "inherit_*" flags). */
+export const INHERIT_KEYS = ["rate", "min_stay_arrival", "min_stay_through", "max_stay", "closed_to_arrival", "closed_to_departure", "stop_sell"];
+const MAX_POLICIES = 10; // Channex allows 10 cancellation policies per property
+
+/** Advanced settings as the screens show them: Channex's rate plan restrictions plus the fees. */
+const publicAdvanced = (a) => ({ ...planRestrictions(a ?? {}), children_fee: Number(a?.children_fee ?? 0), infant_fee: Number(a?.infant_fee ?? 0) });
+const allInherit = () => Object.fromEntries(INHERIT_KEYS.map((k) => [k, true]));
+
+/** Price of a derived plan from its parent's price. */
+export function derivedRate(parentRate, derived) {
+  const base = Number(parentRate) || 0;
+  const v = Number(derived?.value) || 0;
+  const out = {
+    increase_by_percent: base * (1 + v / 100),
+    decrease_by_percent: base * (1 - v / 100),
+    increase_by_amount: base + v,
+    decrease_by_amount: base - v,
+  }[derived?.modifier] ?? base;
+  return Math.max(0, Math.round(out * 100) / 100);
+}
+
+/** Our policy in Channex's cancellation policy shape. */
+export function channexPolicy(policy, channexPropertyId) {
+  const body = {
+    title: policy.title.slice(0, 255),
+    property_id: channexPropertyId,
+    currency: policy.currency,
+    non_show_policy: "default",
+  };
+  if (policy.prepayment === "first_night") Object.assign(body, { guarantee_payment_policy: "nights_based", guarantee_payment_amount: "1" });
+  else if (policy.prepayment === "percent") Object.assign(body, { guarantee_payment_policy: "percent_based", guarantee_payment_amount: String(policy.prepayment_percent) });
+  else if (policy.prepayment === "full") Object.assign(body, { guarantee_payment_policy: "percent_based", guarantee_payment_amount: "100" });
+  else Object.assign(body, { guarantee_payment_policy: "none", guarantee_payment_amount: null });
+  body.cancellation_policy_logic = policy.cancellation_type;
+  if (policy.cancellation_type === "deadline") Object.assign(body, { cancellation_policy_deadline_type: "days", cancellation_policy_deadline: policy.deadline_days });
+  if (policy.cancellation_type !== "free") {
+    if (policy.penalty === "first_night") Object.assign(body, { cancellation_policy_mode: "nights", cancellation_policy_penalty: "1" });
+    else Object.assign(body, { cancellation_policy_mode: "percent", cancellation_policy_penalty: policy.penalty === "percent" ? String(policy.penalty_percent) : "100" });
+  }
+  return body;
+}
 
 const str = (v, max = 255) => String(v ?? "").trim().slice(0, max);
 function int(v, label, min, max) {
@@ -77,6 +118,7 @@ export function createCatalogController(db, services = {}) {
   async function pushProperty(property, { ari = false } = {}) {
     if (!property.channex_property_id || !channex?.configured) return { pushed: false };
     try {
+      for (const pol of await listPolicies(property.id)) if (!pol.channex_cancellation_policy_id) await pushPolicy(pol, property);
       const synced = await syncPropertyToChannex(db, channex, property.org_id, property.id);
       if (ari && outbox) {
         const from = todayStr();
@@ -191,7 +233,8 @@ export function createCatalogController(db, services = {}) {
       cancellation_policy_id: room.cancellationPolicyId ?? null,
       tax_set_id: room.taxSetId ?? null,
       lock_editing: Boolean(room.lockRateEditing),
-      advanced: room.rateAdvanced ?? { min_stay: 1, max_stay: null, children_fee: 0, infant_fee: 0 },
+      advanced: publicAdvanced(room.rateAdvanced),
+      inherit: null,
       synced: Boolean(room.channex_rate_plan_id),
     };
     return [primary, ...extra.map((p) => ({ ...publicPlan(p), synced: Boolean(p.channex_rate_plan_id) }))];
@@ -211,65 +254,85 @@ export function createCatalogController(db, services = {}) {
     cancellation_policy_id: p.cancellation_policy_id ?? null,
     tax_set_id: p.tax_set_id ?? null,
     lock_editing: Boolean(p.lock_editing),
-    advanced: p.advanced ?? {},
+    advanced: publicAdvanced(p.advanced),
+    inherit: p.rate_mode === "derived" ? { ...allInherit(), ...(p.inherit ?? {}) } : null,
   });
 
-  function cleanPlan(b, { primary = false } = {}) {
+  const flags7 = (v, label) => {
+    if (v === undefined || v === null) return Array(7).fill(false);
+    if (!Array.isArray(v) || v.length !== 7) throw new InputError(`${label}: pick the days Monday to Sunday`);
+    return v.map((x) => x === true);
+  };
+
+  /**
+   * A rate plan from the form. Once a plan exists, its rate mode, the plan it
+   * follows and its sell mode stay as they are (Channex can't change them).
+   */
+  function cleanPlan(b, { primary = false, existing = null } = {}) {
     const title = str(b.title);
     if (!title) throw new InputError("Enter the rate plan title");
-    const rateMode = primary ? "manual" : pick(b.rate_mode ?? "manual", ["manual", "derived"], "rate mode");
+    const rateMode = primary ? "manual" : existing ? existing.rate_mode : pick(b.rate_mode ?? "manual", ["manual", "derived"], "rate mode");
     const a = b.advanced ?? {};
+    const minArrival = int(a.min_stay_arrival ?? a.min_stay ?? 1, "Min stay arrival", 1, 365);
     const out = {
       title,
       rate_mode: rateMode,
-      sell_mode: pick(b.sell_mode ?? "per_room", ["per_room", "per_person"], "sell mode"),
+      sell_mode: existing ? existing.sell_mode ?? "per_room" : pick(b.sell_mode ?? "per_room", ["per_room", "per_person"], "sell mode"),
       default_rate: num(b.default_rate ?? 0, "Default rate", 0, 10_000_000),
       meal_type: Object.keys(MEAL_TYPES).includes(b.meal_type) ? b.meal_type : "none",
       cancellation_policy_id: b.cancellation_policy_id ? Number(b.cancellation_policy_id) : null,
       tax_set_id: b.tax_set_id ? Number(b.tax_set_id) : null,
       lock_editing: Boolean(b.lock_editing),
       advanced: {
-        min_stay: int(a.min_stay ?? 1, "Minimum stay", 1, 365),
-        max_stay: a.max_stay === null || a.max_stay === "" || a.max_stay === undefined ? null : int(a.max_stay, "Maximum stay", 1, 365),
+        min_stay_arrival: minArrival,
+        min_stay_through: int(a.min_stay_through ?? minArrival, "Min stay through", 1, 365),
+        max_stay: a.max_stay === null || a.max_stay === "" || a.max_stay === undefined ? 0 : int(a.max_stay, "Max stay", 0, 365),
+        closed_to_arrival: flags7(a.closed_to_arrival, "Closed to arrival"),
+        closed_to_departure: flags7(a.closed_to_departure, "Closed to departure"),
+        stop_sell: flags7(a.stop_sell, "Stop sell"),
         children_fee: num(a.children_fee ?? 0, "Children fee", 0, 1_000_000),
         infant_fee: num(a.infant_fee ?? 0, "Infant fee", 0, 1_000_000),
       },
     };
-    if (out.advanced.max_stay != null && out.advanced.max_stay < out.advanced.min_stay) throw new InputError("Maximum stay must be at least the minimum stay");
+    if (out.advanced.max_stay > 0 && out.advanced.max_stay < Math.max(out.advanced.min_stay_arrival, out.advanced.min_stay_through)) {
+      throw new InputError("Max stay must be at least the min stay");
+    }
     if (rateMode === "derived") {
       const d = b.derived ?? {};
-      out.parent_id = String(b.parent_id ?? "");
+      out.parent_id = existing ? existing.parent_id : String(b.parent_id ?? "");
       if (!out.parent_id) throw new InputError("Choose the rate plan this one follows");
       out.derived = { modifier: pick(d.modifier ?? "increase_by_percent", DERIVED_MODIFIERS, "price change"), value: num(d.value ?? 0, "Price change", 0, 1_000_000) };
       if (out.derived.modifier.endsWith("percent") && out.derived.value > 100) throw new InputError("A percentage change can be 100 at most");
+      const inh = b.inherit ?? {};
+      out.inherit = Object.fromEntries(INHERIT_KEYS.map((k) => [k, inh[k] !== false]));
+      if (!out.inherit.rate && !(out.default_rate > 0)) throw new InputError("Enter a default rate above 0, or follow the parent's rate");
     } else {
       if (!(out.default_rate > 0)) throw new InputError("Enter a default rate above 0");
       out.parent_id = null;
       out.derived = null;
+      out.inherit = null;
     }
     return out;
   }
 
   /** Channex body for an extra (non-primary) plan. */
-  function channexPlan(plan, room, property, parentChannexId, { isUpdate = false } = {}) {
+  function channexPlan(plan, room, property, parentChannexId, { isUpdate = false, policyChannexId } = {}) {
     const occ = Math.max(1, Number(room.maxAdults ?? 2));
     const body = {
       title: plan.title.slice(0, 255),
       meal_type: plan.meal_type,
       children_fee: formatRate(plan.advanced?.children_fee ?? 0),
       infant_fee: formatRate(plan.advanced?.infant_fee ?? 0),
+      ...channexRestrictions(plan.advanced),
     };
+    if (policyChannexId !== undefined) body.cancellation_policy_id = policyChannexId;
     if (plan.rate_mode === "derived") {
-      const opt = { rate: [[plan.derived.modifier, String(plan.derived.value)]] };
+      const inherit = { ...allInherit(), ...(plan.inherit ?? {}) };
+      const opt = inherit.rate ? { rate: [[plan.derived.modifier, String(plan.derived.value)]] } : undefined;
       Object.assign(body, {
         rate_mode: "derived",
-        inherit_rate: true,
-        inherit_min_stay_arrival: true,
-        inherit_max_stay: true,
-        inherit_stop_sell: true,
-        inherit_closed_to_arrival: true,
-        inherit_closed_to_departure: true,
-        options: [{ occupancy: occ, is_primary: true, rate: 0, derived_option: opt }],
+        ...Object.fromEntries(INHERIT_KEYS.map((k) => [`inherit_${k}`, inherit[k]])),
+        options: [{ occupancy: occ, is_primary: true, rate: inherit.rate ? 0 : formatRate(plan.default_rate), ...(opt ? { derived_option: opt } : {}) }],
       });
     } else {
       Object.assign(body, { rate_mode: "manual", options: [{ occupancy: occ, is_primary: true, rate: formatRate(plan.default_rate) }] });
@@ -300,10 +363,11 @@ export function createCatalogController(db, services = {}) {
     try {
       const parent = await parentChannexId(room, plan.parent_id);
       if (plan.rate_mode === "derived" && !parent) return { pushed: false, push_error: "The plan it follows isn't on the channels yet" };
+      const policyChannexId = await policyOnChannex(plan.cancellation_policy_id, property, Boolean(plan.channex_rate_plan_id));
       if (plan.channex_rate_plan_id) {
-        await channex.updateRatePlan(plan.channex_rate_plan_id, channexPlan(plan, room, property, parent, { isUpdate: true }));
+        await channex.updateRatePlan(plan.channex_rate_plan_id, channexPlan(plan, room, property, parent, { isUpdate: true, policyChannexId }));
       } else {
-        const id = idOf(await channex.createRatePlan(channexPlan(plan, room, property, parent)));
+        const id = idOf(await channex.createRatePlan(channexPlan(plan, room, property, parent, { policyChannexId })));
         if (id) await db.updateDoc("rate_plans", { id: plan.id }, { channex_rate_plan_id: id });
       }
       return { pushed: true };
@@ -334,6 +398,9 @@ export function createCatalogController(db, services = {}) {
 
   async function publicRoomType(room, property, policies, taxSets) {
     const plans = await plansFor(room, property);
+    const byId = new Map(plans.map((p) => [String(p.id), p]));
+    const rateOf = (p, depth = 0) =>
+      p.rate_mode === "derived" && p.inherit?.rate !== false && byId.has(String(p.parent_id)) && depth < 5 ? derivedRate(rateOf(byId.get(String(p.parent_id)), depth + 1), p.derived) : Number(p.default_rate) || 0;
     const policyName = new Map(policies.map((p) => [p.id, p.title]));
     const taxName = new Map(taxSets.map((t) => [t.id, t.title]));
     return {
@@ -350,6 +417,7 @@ export function createCatalogController(db, services = {}) {
       synced: Boolean(room.channex_room_type_id),
       rate_plans: plans.map((p) => ({
         ...p,
+        effective_rate: rateOf(p),
         meal_label: MEAL_TYPES[p.meal_type] ?? p.meal_type,
         cancellation_policy: p.cancellation_policy_id ? policyName.get(p.cancellation_policy_id) ?? null : null,
         tax_set: p.tax_set_id ? taxName.get(p.tax_set_id) ?? null : null,
@@ -439,6 +507,33 @@ export function createCatalogController(db, services = {}) {
     } catch (err) {
       return { pushed: false, push_error: err.message };
     }
+  }
+
+  /** Create or update the policy on Channex; remembers its Channex id. */
+  async function pushPolicy(policy, property) {
+    if (!property.channex_property_id || !channex?.configured) return { pushed: false };
+    try {
+      const body = channexPolicy(policy, property.channex_property_id);
+      let id = policy.channex_cancellation_policy_id ?? null;
+      if (id) await channex.updateCancellationPolicy(id, body);
+      else {
+        id = idOf(await channex.createCancellationPolicy(body));
+        if (id) await db.updateDoc("cm_cancellation_policies", { id: policy.id }, { channex_cancellation_policy_id: id });
+      }
+      return { pushed: true, channex_id: id };
+    } catch (err) {
+      return { pushed: false, push_error: err.message };
+    }
+  }
+
+  /** Channex id of a plan's policy (pushing the policy first if needed); null clears it on an existing plan. */
+  async function policyOnChannex(policyId, property, isUpdate) {
+    if (!policyId) return isUpdate ? null : undefined;
+    const policy = await db.findDoc("cm_cancellation_policies", { id: Number(policyId), property_id: property.id });
+    if (!policy) return isUpdate ? null : undefined;
+    if (policy.channex_cancellation_policy_id) return policy.channex_cancellation_policy_id;
+    const r = await pushPolicy(policy, property);
+    return r.channex_id ?? undefined;
   }
 
   const listPolicies = (propertyId) => db.findDocs("cm_cancellation_policies", { property_id: propertyId });
@@ -541,7 +636,8 @@ export function createCatalogController(db, services = {}) {
       const id = String(req.params.planId);
       if (id.startsWith("primary-")) {
         const { room, property } = await ownRoom(req, id.slice(8));
-        const input = cleanPlan(req.body ?? {}, { primary: true });
+        const input = cleanPlan(req.body ?? {}, { primary: true, existing: { rate_mode: "manual", sell_mode: room.sellMode || "per_room" } });
+        const restrictionsChanged = JSON.stringify(planRestrictions(room.rateAdvanced ?? {})) !== JSON.stringify(planRestrictions(input.advanced));
         await db.updateDoc("rooms", { id: room.id }, {
           ratePlanTitle: input.title,
           sellMode: input.sell_mode,
@@ -553,14 +649,14 @@ export function createCatalogController(db, services = {}) {
           rateAdvanced: input.advanced,
           updated_at: nowIso(),
         });
-        const push = await pushProperty(property, { ari: input.default_rate !== roomBasePrice(room, property) });
+        const push = await pushProperty(property, { ari: input.default_rate !== roomBasePrice(room, property) || restrictionsChanged });
         return res.json({ ok: true, ...push });
       }
       const plan = await db.findDoc("rate_plans", { id: Number(id) });
       if (!plan || plan.deleted_at) throw new InputError("Rate plan not found", 404);
       const { room, property } = await ownRoom(req, plan.room_id);
       if (plan.lock_editing && req.body?.lock_editing !== false) throw new InputError("This rate plan is locked. Turn off \"Lock editing\" first.", 409);
-      const input = cleanPlan(req.body ?? {});
+      const input = cleanPlan(req.body ?? {}, { existing: plan });
       const updated = await db.updateDoc("rate_plans", { id: plan.id }, { ...input, updated_at: nowIso() });
       const push = await pushPlan(updated, room, property);
       return res.json({ rate_plan: publicPlan(updated), ...push });
@@ -593,10 +689,22 @@ export function createCatalogController(db, services = {}) {
         if (!existing) throw new InputError("Policy not found", 404);
         doc = await db.updateDoc("cm_cancellation_policies", { id: existing.id }, { ...input, updated_at: nowIso() });
       } else {
+        if ((await listPolicies(property.id)).length >= MAX_POLICIES) throw new InputError(`A property can have up to ${MAX_POLICIES} cancellation policies. Edit an existing one instead.`, 409);
         doc = await db.insertDoc("cm_cancellation_policies", { ...input, property_id: property.id, org_id: req.scope.org_id, created_at: nowIso() });
       }
       await linkPlans("cancellation_policy_id", doc.id, input.rate_plan_ids, property.id);
-      return res.status(req.params.policyId ? 200 : 201).json({ cancellation_policy: doc });
+      const push = await pushPolicy(doc, property);
+      if (push.pushed) {
+        // Plans that use this policy now point at it on the channels too.
+        await pushProperty(property);
+        for (const room of await activeRooms(property.id)) {
+          for (const p of await db.findDocs("rate_plans", { room_id: room.id })) {
+            if (!p.deleted_at && p.cancellation_policy_id === doc.id) await pushPlan(p, room, property);
+          }
+        }
+      }
+      const { channex_id: _id, ...pushInfo } = push;
+      return res.status(req.params.policyId ? 200 : 201).json({ cancellation_policy: await db.findDoc("cm_cancellation_policies", { id: doc.id }), ...pushInfo });
     }),
 
     saveTaxSet: handle(async (req, res) => {
