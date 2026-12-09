@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { SOURCES, addDays, nowIso, occupies, roomBasePrice } from "../bookings/core.js";
+import { SOURCES, addDays, nowIso, occupies, planRestrictions, roomBasePrice } from "../bookings/core.js";
 import { notify } from "../notify.js";
 
 const PROPERTY_TYPE_MAP = {
@@ -127,7 +127,23 @@ export function buildRoomTypePayload(room, channexPropertyId) {
   };
 }
 
-export function buildRatePlanPayload(room, property, channexPropertyId, channexRoomTypeId, { isUpdate = false } = {}) {
+/**
+ * Rate plan level restrictions in Channex's shape: min stays and max stay as
+ * numbers, closed to arrival / departure and stop sell per weekday (Monday first).
+ */
+export function channexRestrictions(advanced) {
+  const r = planRestrictions(advanced ?? {});
+  return {
+    min_stay_arrival: r.min_stay_arrival,
+    min_stay_through: r.min_stay_through,
+    max_stay: r.max_stay,
+    closed_to_arrival: r.closed_to_arrival,
+    closed_to_departure: r.closed_to_departure,
+    stop_sell: r.stop_sell,
+  };
+}
+
+export function buildRatePlanPayload(room, property, channexPropertyId, channexRoomTypeId, { isUpdate = false, cancellationPolicyId } = {}) {
   const occAdults = Math.max(1, Number(room.maxAdults ?? 2));
   const price = formatRate(roomBasePrice(room, property));
   const base = {
@@ -138,6 +154,13 @@ export function buildRatePlanPayload(room, property, channexPropertyId, channexR
     meal_type: room.mealType || "none",
     options: [{ occupancy: occAdults, is_primary: true, rate: price }],
   };
+  if (room.rateAdvanced) {
+    Object.assign(base, channexRestrictions(room.rateAdvanced), {
+      children_fee: formatRate(room.rateAdvanced.children_fee ?? 0),
+      infant_fee: formatRate(room.rateAdvanced.infant_fee ?? 0),
+    });
+  }
+  if (cancellationPolicyId !== undefined) base.cancellation_policy_id = cancellationPolicyId;
   if (!isUpdate) {
     base.currency = (property.currency || "INR").toUpperCase();
     base.sell_mode = room.sellMode || "per_room";

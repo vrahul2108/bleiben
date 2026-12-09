@@ -128,11 +128,14 @@ export async function syncPropertyToChannex(db, channex, orgId, propertyId) {
       if (!channexRoomTypeId) throw new Error("Channex did not return a room_type id");
     }
 
+    // The main plan's cancellation policy, once that policy is on Channex too.
+    const policy = room.cancellationPolicyId ? await db.findDoc("cm_cancellation_policies", { id: Number(room.cancellationPolicyId) }) : null;
+    const planOpts = { cancellationPolicyId: room.cancellationPolicyId != null ? policy?.channex_cancellation_policy_id ?? undefined : room.channex_rate_plan_id ? null : undefined };
     let channexRatePlanId = room.channex_rate_plan_id || null;
     if (channexRatePlanId) {
-      await channex.updateRatePlan(channexRatePlanId, buildRatePlanPayload(room, property, channexPropertyId, channexRoomTypeId, { isUpdate: true }));
+      await channex.updateRatePlan(channexRatePlanId, buildRatePlanPayload(room, property, channexPropertyId, channexRoomTypeId, { isUpdate: true, ...planOpts }));
     } else {
-      const createdRp = await channex.createRatePlan(buildRatePlanPayload(room, property, channexPropertyId, channexRoomTypeId, { isUpdate: false }));
+      const createdRp = await channex.createRatePlan(buildRatePlanPayload(room, property, channexPropertyId, channexRoomTypeId, { isUpdate: false, ...planOpts }));
       channexRatePlanId = createdRp?.data?.id ?? createdRp?.data?.attributes?.id;
       if (!channexRatePlanId) throw new Error("Channex did not return a rate_plan id");
     }
@@ -295,7 +298,7 @@ export function createAriOutbox(db, channex, {
         // defaults so an earlier rule on the channel is cleared.
         const restrKey = (n) =>
           n.price > 0
-            ? [formatRate(n.price), n.min_stay, n.max_stay, n.stop_sell, n.closed_to_arrival, n.closed_to_departure].join("|")
+            ? [formatRate(n.price), n.min_stay, n.min_stay_through, n.max_stay, n.stop_sell, n.closed_to_arrival, n.closed_to_departure].join("|")
             : null;
         for (const r of compressRanges(snap, restrKey)) {
           const n = r.sample;
@@ -306,6 +309,7 @@ export function createAriOutbox(db, channex, {
             date_to: r.date_to,
             rate: formatRate(n.price),
             min_stay_arrival: n.min_stay,
+            min_stay_through: n.min_stay_through ?? n.min_stay,
             max_stay: n.max_stay,
             stop_sell: n.stop_sell,
             closed_to_arrival: n.closed_to_arrival,

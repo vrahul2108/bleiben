@@ -463,7 +463,7 @@ class _CatalogRoomsState extends State<_CatalogRooms> with _Loader {
     return [
       mode,
       p['sell_mode'] == 'per_person' ? 'Per person' : 'Per room',
-      if (p['rate_mode'] != 'derived') money((p['default_rate'] as num?) ?? 0),
+      money(((p['rate_mode'] == 'derived' ? p['effective_rate'] : p['default_rate']) as num?) ?? 0),
       '${p['meal_label'] ?? ''}',
       if (p['cancellation_policy'] != null) '${p['cancellation_policy']}',
       if (p['tax_set'] != null) '${p['tax_set']}',
@@ -783,6 +783,33 @@ class _RoomEditorState extends State<_RoomEditor> {
 }
 
 // ── Rate plan ──
+const _weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const _dayFlags = [('closed_to_arrival', 'Closed To Arrival'), ('closed_to_departure', 'Closed To Departure'), ('stop_sell', 'Stop Sell')];
+const _inheritKeys = [
+  ('rate', 'Rate'),
+  ('min_stay_arrival', 'Min Stay Arrival'),
+  ('min_stay_through', 'Min Stay Through'),
+  ('max_stay', 'Max Stay'),
+  ('closed_to_arrival', 'Closed To Arrival'),
+  ('closed_to_departure', 'Closed To Departure'),
+  ('stop_sell', 'Stop Sell'),
+];
+List<bool> _week(Object? v) => List.generate(7, (i) => v is List ? (i < v.length && v[i] == true) : v == true);
+
+/// Price of a derived plan from its parent's price (same maths as the server).
+double _derivedPrice(num parent, String modifier, num value) {
+  final p = parent.toDouble();
+  final v = value.toDouble();
+  final out = switch (modifier) {
+    'increase_by_percent' => p * (1 + v / 100),
+    'decrease_by_percent' => p * (1 - v / 100),
+    'increase_by_amount' => p + v,
+    'decrease_by_amount' => p - v,
+    _ => p,
+  };
+  return out < 0 ? 0 : (out * 100).round() / 100;
+}
+
 class _RatePlanEditor extends StatefulWidget {
   const _RatePlanEditor({required this.api, required this.property, required this.room, this.plan, required this.meta, required this.allPlans, required this.onMetaChanged});
   final ApiClient api;
@@ -803,10 +830,16 @@ class _RatePlanEditorState extends State<_RatePlanEditor> {
   bool _advanced = false;
   late final Map<String, dynamic> f;
   late final Map<String, dynamic> a;
+  late final Map<String, bool> _inherit;
   bool _busy = false;
   String? _err;
 
   bool get _isPrimary => widget.plan?['is_primary'] == true;
+  // Like Channex: rate mode, the plan followed, currency and sell mode are fixed once a plan exists.
+  bool get _editing => widget.plan != null;
+  bool get _derived => f['rate_mode'] == 'derived';
+  bool get _ownRate => !_derived || _inherit['rate'] == false;
+  bool _inherits(String k) => _derived && _inherit[k] != false;
   String get _currency => '${(widget.meta['property'] as Map?)?['currency'] ?? 'INR'}';
 
   @override
@@ -831,26 +864,33 @@ class _RatePlanEditorState extends State<_RatePlanEditor> {
       'lock_editing': p?['lock_editing'] == true,
     };
     a = {
-      'min_stay': _numStr(adv['min_stay'] ?? 1),
-      'max_stay': _numStr(adv['max_stay']),
+      'min_stay_arrival': _numStr(adv['min_stay_arrival'] ?? adv['min_stay'] ?? 1),
+      'min_stay_through': _numStr(adv['min_stay_through'] ?? adv['min_stay'] ?? 1),
+      'max_stay': _numStr(adv['max_stay'] ?? 0),
+      'closed_to_arrival': _week(adv['closed_to_arrival']),
+      'closed_to_departure': _week(adv['closed_to_departure']),
+      'stop_sell': _week(adv['stop_sell']),
       'children_fee': _numStr(adv['children_fee'] ?? 0),
       'infant_fee': _numStr(adv['infant_fee'] ?? 0),
     };
+    final inh = (p?['inherit'] as Map?) ?? const {};
+    _inherit = {for (final (k, _) in _inheritKeys) k: inh[k] != false};
   }
 
   String? _validate() {
     if ('${f['title']}'.trim().isEmpty) return 'Enter the rate plan title';
-    if (f['rate_mode'] == 'manual' && !((double.tryParse('${f['default_rate']}') ?? 0) > 0)) return 'Enter a default rate above 0';
-    if (f['rate_mode'] == 'derived') {
+    if (_ownRate && !((double.tryParse('${f['default_rate']}') ?? 0) > 0)) return 'Enter a default rate above 0';
+    if (_derived) {
       if ('${f['parent_id']}'.isEmpty) return 'Choose the rate plan this one follows';
       final v = double.tryParse('${f['modifier_value']}');
       if (v == null || v < 0) return 'Enter the price change';
       if ('${f['modifier']}'.endsWith('percent') && v > 100) return 'A percentage change can be 100 at most';
     }
-    final minStay = int.tryParse('${a['min_stay']}') ?? 0;
-    if (minStay < 1) return 'Minimum stay must be at least 1 night';
-    final maxStay = int.tryParse('${a['max_stay']}');
-    if (maxStay != null && maxStay < minStay) return 'Maximum stay must be at least the minimum stay';
+    final msa = int.tryParse('${a['min_stay_arrival']}') ?? 0;
+    final mst = int.tryParse('${a['min_stay_through']}') ?? 0;
+    if (msa < 1 || mst < 1) return 'Min stay must be at least 1 night';
+    final mxs = int.tryParse('${a['max_stay']}') ?? 0;
+    if (mxs > 0 && mxs < (msa > mst ? msa : mst)) return 'Max stay must be at least the min stay';
     return null;
   }
 
@@ -860,22 +900,26 @@ class _RatePlanEditorState extends State<_RatePlanEditor> {
     if (v != null) return;
     setState(() => _busy = true);
     try {
-      final manual = f['rate_mode'] == 'manual';
       final body = {
         'room_id': widget.room['id'],
         'title': f['title'],
         'rate_mode': f['rate_mode'],
-        'parent_id': manual ? null : f['parent_id'],
-        'derived': manual ? null : {'modifier': f['modifier'], 'value': double.parse('${f['modifier_value']}')},
+        'parent_id': _derived ? f['parent_id'] : null,
+        'derived': _derived ? {'modifier': f['modifier'], 'value': double.parse('${f['modifier_value']}')} : null,
+        'inherit': _derived ? _inherit : null,
         'sell_mode': f['sell_mode'],
-        'default_rate': manual ? double.parse('${f['default_rate']}') : 0,
+        'default_rate': _ownRate ? double.parse('${f['default_rate']}') : 0,
         'meal_type': f['meal_type'],
         'cancellation_policy_id': '${f['cancellation_policy_id']}'.isEmpty ? null : f['cancellation_policy_id'],
         'tax_set_id': '${f['tax_set_id']}'.isEmpty ? null : f['tax_set_id'],
         'lock_editing': f['lock_editing'],
         'advanced': {
-          'min_stay': int.parse('${a['min_stay']}'),
-          'max_stay': int.tryParse('${a['max_stay']}'),
+          'min_stay_arrival': int.parse('${a['min_stay_arrival']}'),
+          'min_stay_through': int.parse('${a['min_stay_through']}'),
+          'max_stay': int.tryParse('${a['max_stay']}') ?? 0,
+          'closed_to_arrival': a['closed_to_arrival'],
+          'closed_to_departure': a['closed_to_departure'],
+          'stop_sell': a['stop_sell'],
           'children_fee': double.tryParse('${a['children_fee']}') ?? 0,
           'infant_fee': double.tryParse('${a['infant_fee']}') ?? 0,
         },
@@ -912,11 +956,22 @@ class _RatePlanEditorState extends State<_RatePlanEditor> {
     widget.onMetaChanged();
   }
 
+  Widget _lockNote() => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text("Can't be changed after the rate plan is created.", style: AppFonts.sans(fontSize: 12, color: AppTheme.muted)),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final parents = (widget.room['rate_plans'] as List).cast<Map>().where((p) => '${p['id']}' != '${widget.plan?['id']}' && p['rate_mode'] == 'manual').toList();
+    final plans = (widget.room['rate_plans'] as List).cast<Map>();
+    final parents = plans.where((p) => '${p['id']}' != '${widget.plan?['id']}' && p['rate_mode'] == 'manual').toList();
+    final parent = plans.where((p) => '${p['id']}' == '${f['parent_id']}').firstOrNull;
     final meals = ((widget.meta['meal_types'] as List?) ?? const []).cast<Map>();
-    final derived = f['rate_mode'] == 'derived';
+    final derived = _derived;
+    final value = double.tryParse('${f['modifier_value']}');
+    final parentRate = (parent?['effective_rate'] ?? parent?['default_rate']) as num?;
+    final preview = derived && parent != null && value != null ? _derivedPrice(parentRate ?? 0, '${f['modifier']}', value) : null;
+    final cellStyle = AppFonts.sans(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.muted);
     return _Sheet(
       title: widget.plan != null ? 'Edit Rate' : 'Create Rate',
       onSave: _save,
@@ -926,13 +981,47 @@ class _RatePlanEditorState extends State<_RatePlanEditor> {
         _input('Title *', '${f['title']}', (v) => f['title'] = v, key: const Key('rate-title'), maxLength: 255),
         _input('Property', '${widget.property['title']}', (_) {}, readOnly: true),
         _input('Room type', '${widget.room['title']}', (_) {}, readOnly: true),
-        _toggle(const [('manual', 'Manual'), ('derived', 'Derived')], '${f['rate_mode']}', (v) => setState(() => f['rate_mode'] = v), disabled: _isPrimary ? const {'derived'} : const {}),
-        if (derived) ...[
-          _select<String>('Follows rate plan *', '${f['parent_id']}', [('', 'Choose…'), for (final p in parents) ('${p['id']}', '${p['title']}')], (v) => setState(() => f['parent_id'] = v ?? '')),
-          _row2(
-            _select<String>('Price change', '${f['modifier']}', _modifiers, (v) => setState(() => f['modifier'] = v)),
-            _input('Value *', '${f['modifier_value']}', (v) => f['modifier_value'] = v, formatters: [_decimalOnly]),
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          KeyedSubtree(
+            key: const Key('rate-mode'),
+            child: _toggle(const [('manual', 'Manual'), ('derived', 'Derived')], '${f['rate_mode']}', (v) => setState(() => f['rate_mode'] = v),
+                disabled: _editing ? const {'manual', 'derived'} : (_isPrimary ? const {'derived'} : const {})),
           ),
+          if (_editing) _lockNote(),
+        ]),
+        if (derived) ...[
+          IgnorePointer(
+            ignoring: _editing,
+            child: Opacity(
+              opacity: _editing ? 0.6 : 1,
+              child: _select<String>('Parent rate plan *', '${f['parent_id']}', [('', 'Choose…'), for (final p in parents) ('${p['id']}', '${p['title']}')], (v) => setState(() => f['parent_id'] = v ?? '')),
+            ),
+          ),
+          Text('Inherit from the parent', style: AppFonts.sans(fontWeight: FontWeight.w600, fontSize: 13.5)),
+          Wrap(spacing: 4, children: [
+            for (final (k, t) in _inheritKeys)
+              SizedBox(
+                width: 230,
+                child: CheckboxListTile(
+                  key: Key('rate-inherit-$k'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text('Inherit $t', style: AppFonts.sans(fontSize: 13.5)),
+                  value: _inherit[k] != false,
+                  onChanged: (v) => setState(() => _inherit[k] = v == true),
+                ),
+              ),
+          ]),
+          if (_inherit['rate'] != false) ...[
+            _row2(
+              _select<String>('Price change', '${f['modifier']}', _modifiers, (v) => setState(() => f['modifier'] = v)),
+              _input('Value *', '${f['modifier_value']}', (v) => setState(() => f['modifier_value'] = v), key: const Key('rate-derived-value'), formatters: [_decimalOnly]),
+            ),
+            if (preview != null)
+              Text('Guests pay ${money(preview)} a night (${parent?['title']}: ${money(parentRate ?? 0)}). Day-by-day prices follow the parent.',
+                  key: const Key('rate-derived-preview'), style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
+          ],
         ],
         Center(
           child: TextButton(
@@ -942,23 +1031,50 @@ class _RatePlanEditorState extends State<_RatePlanEditor> {
           ),
         ),
         if (_advanced) ...[
-          _row2(
-            _input('Min stay (nights) *', '${a['min_stay']}', (v) => a['min_stay'] = v, formatters: [_digitsOnly]),
-            _input('Max stay (nights)', '${a['max_stay']}', (v) => a['max_stay'] = v, formatters: [_digitsOnly]),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: _input('Min Stay Arrival', '${a['min_stay_arrival']}', (v) => a['min_stay_arrival'] = v, key: ValueKey('rate-msa-${_inherits('min_stay_arrival')}'), readOnly: _inherits('min_stay_arrival'), formatters: [_digitsOnly])),
+            const SizedBox(width: 10),
+            Expanded(child: _input('Min Stay Through', '${a['min_stay_through']}', (v) => a['min_stay_through'] = v, key: ValueKey('rate-mst-${_inherits('min_stay_through')}'), readOnly: _inherits('min_stay_through'), formatters: [_digitsOnly])),
+            const SizedBox(width: 10),
+            Expanded(child: _input('Max Stay', '${a['max_stay']}', (v) => a['max_stay'] = v, key: ValueKey('rate-mxs-${_inherits('max_stay')}'), readOnly: _inherits('max_stay'), formatters: [_digitsOnly], helper: '0 = no limit')),
+          ]),
+          Table(
+            key: const Key('rate-days'),
+            columnWidths: const {0: IntrinsicColumnWidth()},
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            children: [
+              TableRow(children: [const SizedBox(), for (final d in _weekdays) Center(child: Text(d.toUpperCase(), style: cellStyle))]),
+              for (final (k, t) in _dayFlags)
+                TableRow(children: [
+                  Padding(padding: const EdgeInsets.only(right: 8), child: Text(t, style: AppFonts.sans(fontWeight: FontWeight.w600, fontSize: 13))),
+                  for (var i = 0; i < 7; i++)
+                    Checkbox(
+                      key: Key('rate-$k-$i'),
+                      value: (a[k] as List<bool>)[i],
+                      onChanged: _inherits(k) ? null : (v) => setState(() => (a[k] as List<bool>)[i] = v == true),
+                    ),
+                ]),
+            ],
           ),
-          _row2(
-            _input('Children fee', '${a['children_fee']}', (v) => a['children_fee'] = v, formatters: [_decimalOnly], prefix: _currency),
-            _input('Infant fee', '${a['infant_fee']}', (v) => a['infant_fee'] = v, formatters: [_decimalOnly], prefix: _currency),
-          ),
+          Text('These are the defaults for every night. A rule set for a night in Inventory or Calendar wins.', style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)),
         ],
         _section('Price settings'),
-        _input('Currency', _currency, (_) {}, readOnly: true),
+        _input('Currency', _currency, (_) {}, key: const Key('rate-currency'), readOnly: true, helper: "The property's currency."),
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Sell mode', style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)),
           const SizedBox(height: 4),
-          _toggle(const [('per_room', 'Per Room'), ('per_person', 'Per Person')], '${f['sell_mode']}', (v) => setState(() => f['sell_mode'] = v)),
+          KeyedSubtree(
+            key: const Key('rate-sell-mode'),
+            child: _toggle(const [('per_room', 'Per Room'), ('per_person', 'Per Person')], '${f['sell_mode']}', (v) => setState(() => f['sell_mode'] = v),
+                disabled: _editing ? const {'per_room', 'per_person'} : const {}),
+          ),
+          if (_editing) _lockNote(),
         ]),
-        if (!derived) _input('Default rate *', '${f['default_rate']}', (v) => f['default_rate'] = v, key: const Key('rate-default'), formatters: [_decimalOnly], suffix: _currency),
+        if (_ownRate) _input('Default rate *', '${f['default_rate']}', (v) => f['default_rate'] = v, key: const Key('rate-default'), formatters: [_decimalOnly], suffix: _currency),
+        _row2(
+          _input('Children fee', '${a['children_fee']}', (v) => a['children_fee'] = v, key: const Key('rate-children-fee'), formatters: [_decimalOnly], suffix: _currency),
+          _input('Infant fee', '${a['infant_fee']}', (v) => a['infant_fee'] = v, key: const Key('rate-infant-fee'), formatters: [_decimalOnly], suffix: _currency),
+        ),
         _section('Additional information'),
         _select<String>('Meal type', '${f['meal_type']}', [for (final m in meals) ('${m['value']}', '${m['label']}')], (v) => setState(() => f['meal_type'] = v)),
         Row(children: [
@@ -1047,9 +1163,9 @@ class _PolicyEditor extends StatefulWidget {
 }
 
 class _PolicyEditorState extends State<_PolicyEditor> {
-  final f = <String, dynamic>{
+  late final f = <String, dynamic>{
     'title': '',
-    'currency': 'INR',
+    'currency': '${widget.property['currency'] ?? 'INR'}',
     'prepayment': 'none',
     'prepayment_percent': '',
     'cancellation_type': 'free',
@@ -1085,7 +1201,9 @@ class _PolicyEditorState extends State<_PolicyEditor> {
         'prepayment_percent': n('prepayment_percent'),
         'penalty_percent': n('penalty_percent'),
       })) as Map;
-      if (mounted) Navigator.of(context).pop(r['cancellation_policy'] as Map);
+      if (!mounted) return;
+      if (r['push_error'] != null) showSnack(context, 'Saved. Channels not updated: ${r['push_error']}');
+      Navigator.of(context).pop(r['cancellation_policy'] as Map);
     } catch (e) {
       if (mounted) setState(() => _err = errorText(e));
     } finally {

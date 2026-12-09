@@ -231,6 +231,8 @@ test("Channel Manager tabs: overview, properties, connect, channels, mapping, sy
 
     const channels = await get(`/channels?property_id=${prop.id}`);
     assert.deepEqual(channels.body.channels.map((c) => [c.name, c.active]), [["Airbnb", true], ["Booking.com", false]]);
+    // Each OTA card names the properties it sells.
+    assert.deepEqual(channels.body.channels[1].properties, [{ id: prop.id, title: prop.title }]);
     assert.equal(channels.body.offered[0].name, "Airbnb");
 
     const mapping = await get(`/mapping?property_id=${prop.id}`);

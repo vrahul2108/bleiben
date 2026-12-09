@@ -273,6 +273,8 @@ function normalizeRoom(body = {}, { partial = false } = {}) {
   if (maxAdults !== undefined || !partial) out.maxAdults = number(maxAdults ?? 2, "Adults", { min: 1, max: 50, integer: true });
   const maxChildren = body.max_children ?? body.maxChildren;
   if (maxChildren !== undefined || !partial) out.maxChildren = number(maxChildren ?? 0, "Children", { min: 0, max: 50, integer: true });
+  const maxInfants = body.max_infants ?? body.maxInfants;
+  if (maxInfants !== undefined || !partial) out.maxInfants = number(maxInfants ?? 0, "Infants", { min: 0, max: 50, integer: true });
   const units = body.unit_count ?? body.unitCount;
   if (units !== undefined || !partial) out.unitCount = number(units ?? 1, "Number of units", { min: 1, max: 500, integer: true });
   const price = body.base_price ?? body.basePrice;
@@ -301,6 +303,7 @@ function publicRoom(r, property) {
     room_type: r.roomType,
     max_adults: r.maxAdults,
     max_children: r.maxChildren,
+    max_infants: r.maxInfants ?? 0,
     max_guests: r.maxAdults + r.maxChildren,
     unit_count: r.unitCount,
     base_price: basePrice,
