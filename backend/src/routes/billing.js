@@ -5,7 +5,7 @@ import { config } from "../config.js";
 import { notify } from "../notify.js";
 import { createOrder, verifyPayment } from "../payments/gateway.js";
 import { can } from "../roles.js";
-import { CHANNEL_UNIT_PRICE, FEATURE_LABELS, GRACE_DAYS, GST_RATE, PLANS, TRIAL_CHANNEL_UNITS, TRIAL_DAYS, computeStatus, entitlement, loadPricing, priceFor, subscriptionDoc } from "../billing/subscription.js";
+import { CHANNEL_HOTEL_PRICE, CHANNEL_UNIT_PRICE, FEATURE_LABELS, GRACE_DAYS, GST_RATE, PLANS, TRIAL_CHANNEL_HOTELS, TRIAL_CHANNEL_UNITS, TRIAL_DAYS, computeStatus, entitlement, loadPricing, priceFor, subscriptionDoc } from "../billing/subscription.js";
 
 /**
  * /api/billing — the owner's Bleiben subscription (plans, trial, checkout,
@@ -86,7 +86,9 @@ export function billingRouter(db, services = {}) {
     grace_days: GRACE_DAYS,
     gst_rate: GST_RATE,
     channel_unit_price: CHANNEL_UNIT_PRICE,
+    channel_hotel_price: CHANNEL_HOTEL_PRICE,
     trial_channel_units: TRIAL_CHANNEL_UNITS,
+    trial_channel_hotels: TRIAL_CHANNEL_HOTELS,
   })));
 
   router.get("/", handle(async (req, res) => {
@@ -98,7 +100,7 @@ export function billingRouter(db, services = {}) {
 
   router.post("/quote", handle(async (req, res) => {
     try {
-      return res.json(priceFor(req.body?.plan, req.body?.interval, req.body?.units, req.body?.channel_units));
+      return res.json(priceFor(req.body?.plan, req.body?.interval, req.body?.units, req.body?.channel_units, req.body?.channel_hotels));
     } catch (err) {
       throw new InputError(err.message);
     }
@@ -109,7 +111,7 @@ export function billingRouter(db, services = {}) {
     manage(req);
     let price;
     try {
-      price = priceFor(req.body?.plan, req.body?.interval, req.body?.units, req.body?.channel_units);
+      price = priceFor(req.body?.plan, req.body?.interval, req.body?.units, req.body?.channel_units, req.body?.channel_hotels);
     } catch (err) {
       throw new InputError(err.message);
     }
@@ -117,6 +119,9 @@ export function billingRouter(db, services = {}) {
     if (price.units < ent.usage.units) throw new InputError(`You have ${ent.usage.units} units in use — buy at least that many`);
     if (price.channel_units < ent.usage.channel_units) {
       throw new InputError(`You have ${ent.usage.channel_units} units on channels — buy at least that many channel units, or disconnect a property first`);
+    }
+    if (price.channel_hotels < ent.usage.channel_hotels) {
+      throw new InputError(`You have ${ent.usage.channel_hotels} hotel properties on channels — buy at least that many channel hotels, or disconnect a property first`);
     }
     const plan = PLANS[price.plan];
     if (plan.max_properties != null && ent.usage.properties > plan.max_properties) {
@@ -165,13 +170,17 @@ export function billingRouter(db, services = {}) {
       org_id: o.org_id,
       number: await nextInvoiceNumber(db),
       issued_on: today,
-      description: `${config.appName} ${PLANS[o.plan].name} plan · ${o.interval === "year" ? "yearly" : "monthly"} · ${o.units} unit(s)${o.channel_units ? ` + ${o.channel_units} channel unit(s)` : ""}`,
+      description: `${config.appName} ${PLANS[o.plan].name} plan · ${o.interval === "year" ? "yearly" : "monthly"} · ${o.units} unit(s)${o.channel_units ? ` + ${o.channel_units} channel unit(s)` : ""}${o.channel_hotels ? ` + ${o.channel_hotels} channel hotel(s)` : ""}`,
       period_start: start,
       period_end: end,
       units: o.units,
       unit_price: o.unit_price,
       channel_units: o.channel_units ?? 0,
       channel_unit_price: o.channel_unit_price ?? 0,
+      channel_unit_subtotal: o.channel_unit_subtotal ?? o.channel_subtotal ?? 0,
+      channel_hotels: o.channel_hotels ?? 0,
+      channel_hotel_price: o.channel_hotel_price ?? 0,
+      channel_hotel_subtotal: o.channel_hotel_subtotal ?? 0,
       channel_subtotal: o.channel_subtotal ?? 0,
       subtotal: o.subtotal,
       gst: o.gst,
@@ -187,12 +196,13 @@ export function billingRouter(db, services = {}) {
       interval: o.interval,
       units: o.units,
       channel_units: o.channel_units ?? 0,
+      channel_hotels: o.channel_hotels ?? 0,
       status: "active",
       current_period_start: start,
       current_period_end: end,
       cancel_at_period_end: false,
       reminders: [],
-      history: [...sub.history, { at: nowIso(), action, detail: `${PLANS[o.plan].name} · ${o.units} unit(s)${o.channel_units ? ` + ${o.channel_units} on channels` : ""} · until ${end} · invoice ${invoice.number}` }],
+      history: [...sub.history, { at: nowIso(), action, detail: `${PLANS[o.plan].name} · ${o.units} unit(s)${o.channel_units ? ` + ${o.channel_units} on channels` : ""}${o.channel_hotels ? ` + ${o.channel_hotels} hotel(s) on channels` : ""} · until ${end} · invoice ${invoice.number}` }],
     });
     return res.json({ status: "paid", invoice_id: invoice.id, entitlement: await entitlement(db, o.org_id) });
   }));

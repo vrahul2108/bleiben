@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import express from "express";
 
 import { addDays, nowIso, todayStr } from "../bookings/core.js";
-import { PLANS, computeStatus, entitlement, loadPricing, savePricing, subscriptionDoc } from "../billing/subscription.js";
+import { PLANS, channexCostSummary, computeStatus, entitlement, loadPricing, savePricing, subscriptionDoc } from "../billing/subscription.js";
 import { config } from "../config.js";
 import { publicUser } from "../security.js";
 import { normalizeEmail, normalizePhone } from "../tokens.js";
@@ -79,6 +79,7 @@ async function subscriptionSummary(db, orgId) {
     interval: sub.interval,
     units: sub.units,
     channel_units: sub.channel_units ?? null,
+    channel_hotels: sub.channel_hotels ?? null,
     status: ent.status,
     status_ends: ent.status_ends,
     trial_ends_at: sub.trial_ends_at,
@@ -178,7 +179,7 @@ export function adminRouter(db) {
       patch.interval = b.interval;
       notes.push(`billed ${b.interval}ly`);
     }
-    for (const [k, label] of [["units", "units"], ["channel_units", "channel units"]]) {
+    for (const [k, label] of [["units", "units"], ["channel_units", "channel units"], ["channel_hotels", "channel hotels"]]) {
       if (k in b) {
         const n = Number(b[k]);
         if (!Number.isInteger(n) || n < 0 || n > 10000) throw new AdminError(400, `${label} must be a whole number 0–10000`);
@@ -401,8 +402,13 @@ export function adminRouter(db) {
   }));
 
   // ── Pricing: one monthly plan + yearly discount ──────────────────────────
-  router.get("/pricing", handle(async (_req, res) => res.json(await loadPricing(db))));
-  router.put("/pricing", handle(async (req, res) => res.json(await savePricing(db, req.body ?? {}, req.user.id))));
+  // Channel pricing has two controls, one per Channex billing track:
+  // hotel track per property, vacation-rental track per unit.
+  router.get("/pricing", handle(async (_req, res) => res.json({ ...(await loadPricing(db)), channex_cost: await channexCostSummary(db) })));
+  router.put("/pricing", handle(async (req, res) => {
+    const saved = await savePricing(db, req.body ?? {}, req.user.id);
+    return res.json({ ...saved, channex_cost: await channexCostSummary(db) });
+  }));
 
   return router;
 }

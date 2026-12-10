@@ -162,12 +162,12 @@ function SubscriptionControl({ api, orgId, onChanged }: { api: ApiClient; orgId:
         <span className="muted">{s.status_ends ? `until ${day(s.status_ends)}` : ""}</span>
       </div>
       <div className="muted" style={{ fontSize: 13.5 }}>
-        {`${s.usage.properties} properties · ${s.usage.units} units · ${s.usage.channel_units} on channels`}
+        {`${s.usage.properties} properties · ${s.usage.units} units · on channels: ${s.usage.channel_hotels ?? 0} hotel propert${s.usage.channel_hotels === 1 ? "y" : "ies"} + ${s.usage.channel_units} vacation-rental unit(s)`}
       </div>
 
       <div className="card col" style={{ padding: 14, gap: 4 }}>
         <div style={{ fontWeight: 600 }}>Subscription</div>
-        <div style={{ fontSize: 13.5 }}>{s.plan ? `${s.plan_name} · billed ${s.interval === "year" ? "yearly" : "monthly"} · ${s.units} unit(s)${s.channel_units ? ` + ${s.channel_units} on channels` : ""}` : "Free trial — the host hasn't bought a plan yet."}</div>
+        <div style={{ fontSize: 13.5 }}>{s.plan ? `${s.plan_name} · billed ${s.interval === "year" ? "yearly" : "monthly"} · ${s.units} unit(s)${s.channel_units ? ` + ${s.channel_units} channel unit(s)` : ""}${s.channel_hotels ? ` + ${s.channel_hotels} channel hotel(s)` : ""}` : "Free trial — the host hasn't bought a plan yet."}</div>
         <div className="muted" style={{ fontSize: 13 }}>{s.plan ? `Paid until ${day(s.current_period_end)}` : `Trial ends ${day(s.trial_ends_at)}`}</div>
         <div className="muted" style={{ fontSize: 12.5 }}>Prices come from the plan price above. Hosts choose monthly or yearly and their units when they pay.</div>
       </div>
@@ -562,10 +562,158 @@ function Pricing({ api }: { api: ApiClient }) {
   );
 }
 
+// ── Channel pricing: one control per Channex billing track ──────────────────
+// Channex bills Bleiben $7 per hotel-type property and $0.50 per vacation-rental
+// unit, so hosts pay a price per hotel property and a price per rental unit.
+const CHANNEL_FIELDS = ["channel_hotel_price_month", "channel_unit_price_month", "channex_hotel_cost_usd", "channex_unit_cost_usd", "channex_platform_fee_usd", "usd_inr"] as const;
+
+function TrackPriceCard(props: {
+  id: string;
+  title: string;
+  sub: string;
+  price: string;
+  cost: string;
+  priceLabel: string;
+  per: string;
+  costInr: number;
+  yearly: number;
+  onPrice: (v: string) => void;
+  onCost: (v: string) => void;
+}) {
+  const price = Number(props.price || 0);
+  const margin = Math.round((price - props.costInr) * 100) / 100;
+  return (
+    <div className="card col" id={props.id} style={{ padding: 16, gap: 10, flex: "1 1 320px", borderColor: "var(--line)" }}>
+      <div style={{ fontWeight: 600, fontSize: 15.5 }}>{props.title}</div>
+      <div className="muted" style={{ fontSize: 12.5 }}>{props.sub}</div>
+      <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+        <div style={{ width: 240 }}>
+          <TextField id={`${props.id}-price`} label={props.priceLabel} value={props.price} onChange={props.onPrice} inputMode="decimal" dense />
+        </div>
+        <div style={{ width: 160 }}>
+          <TextField id={`${props.id}-cost`} label="Channex cost ($)" value={props.cost} onChange={props.onCost} inputMode="decimal" dense />
+        </div>
+      </div>
+      <div className="row" style={{ gap: 18, flexWrap: "wrap", fontSize: 13 }}>
+        <span>{`Yearly: ${money(props.yearly)} ${props.per.replace("/ month", "/ year")}`}</span>
+        <span className="muted">{`Channex cost ≈ ${money(Math.round(props.costInr * 100) / 100)} ${props.per}`}</span>
+        <span style={{ fontWeight: 600, color: margin < 0 ? "var(--danger)" : "var(--success)" }}>{`Margin ${money(margin)} ${props.per}`}</span>
+      </div>
+    </div>
+  );
+}
+
+function ChannelPricing({ api }: { api: ApiClient }) {
+  const app = useApp();
+  const { data, error, load } = useLoad(() => api.get("/api/admin/pricing"), [api]);
+  const [form, setForm] = useState<Record<string, string> | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (data) setForm(Object.fromEntries(CHANNEL_FIELDS.map((k) => [k, String(data[k] ?? "")])));
+  }, [data]);
+  if (error) return <ErrorBox message={error} onRetry={load} />;
+  if (!data || !form) return <Loading />;
+  const set = (k: string) => (v: string) => setForm({ ...form, [k]: v.replace(/[^\d.]/g, "") });
+  const n = (k: string) => Number(form[k] || 0);
+  const pct = Number(data.yearly_discount_percent ?? 0);
+  const yearly = (m: number) => Math.round(m * 12 * (1 - pct / 100));
+  const hotelCost = n("channex_hotel_cost_usd") * n("usd_inr");
+  const unitCost = n("channex_unit_cost_usd") * n("usd_inr");
+  const breakEven = unitCost > 0 ? Math.ceil(hotelCost / unitCost) : 0;
+  const valid = n("usd_inr") >= 1 && CHANNEL_FIELDS.every((k) => form[k] !== "" && Number.isFinite(Number(form[k])));
+  const cost = (data.channex_cost ?? {}) as Json;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put("/api/admin/pricing", Object.fromEntries(CHANNEL_FIELDS.map((k) => [k, n(k)])));
+      app.snack("Channel pricing saved — applies to new purchases and renewals");
+      await load();
+    } catch (e) {
+      app.snack(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  return (
+    <div className="card col" id="admin-channel-pricing" style={{ padding: 20, gap: 12 }}>
+      <div style={{ fontWeight: 600, fontSize: 17 }}>Channel pricing</div>
+      <div className="muted" style={{ fontSize: 13.5 }}>
+        {`Channex bills each connected property on one of two tracks, set by its property type. Hotels, B&Bs, lodges and resorts are billed per property; homes, villas, apartments and cottages per unit. The two tracks cost Bleiben the same at ${breakEven || "—"} units. Prices exclude GST; the plan's yearly discount (${pct}%) applies.`}
+      </div>
+      <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "stretch" }}>
+        <TrackPriceCard
+          id="admin-price-hotel"
+          title="Hotel track · per property"
+          sub="One price per connected hotel-type property, whatever its number of rooms."
+          price={form.channel_hotel_price_month}
+          cost={form.channex_hotel_cost_usd}
+          priceLabel="Price per property / month (₹)"
+          per="/ property / month"
+          costInr={hotelCost}
+          yearly={yearly(n("channel_hotel_price_month"))}
+          onPrice={set("channel_hotel_price_month")}
+          onCost={set("channex_hotel_cost_usd")}
+        />
+        <TrackPriceCard
+          id="admin-price-rental"
+          title="Vacation-rental track · per unit"
+          sub="One price per connected unit of a home, villa, apartment or cottage."
+          price={form.channel_unit_price_month}
+          cost={form.channex_unit_cost_usd}
+          priceLabel="Price per unit / month (₹)"
+          per="/ unit / month"
+          costInr={unitCost}
+          yearly={yearly(n("channel_unit_price_month"))}
+          onPrice={set("channel_unit_price_month")}
+          onCost={set("channex_unit_cost_usd")}
+        />
+      </div>
+      <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+        <div style={{ width: 210 }}>
+          <TextField id="admin-channex-fee" label="Channex platform fee ($ / month)" value={form.channex_platform_fee_usd} onChange={set("channex_platform_fee_usd")} inputMode="decimal" dense />
+        </div>
+        <div style={{ width: 150 }}>
+          <TextField id="admin-usd-inr" label="₹ per $1" value={form.usd_inr} onChange={set("usd_inr")} inputMode="decimal" dense />
+        </div>
+      </div>
+      <div id="admin-channex-cost" className="row" style={{ gap: 24, flexWrap: "wrap", padding: 14, background: "var(--mist, #f1f3ec)", borderRadius: 12, fontSize: 13.5 }}>
+        <div>
+          <div className="muted" style={{ fontSize: 12.5 }}>Hotel track on channels</div>
+          <div style={{ fontWeight: 700 }}>{plural(Number(cost.hotel?.properties ?? 0), "property", "properties")}</div>
+          <div className="muted">{`Cost ${money(cost.hotel?.cost_inr_month ?? 0)} · earns ${money(cost.hotel?.revenue_inr_month ?? 0)}`}</div>
+        </div>
+        <div>
+          <div className="muted" style={{ fontSize: 12.5 }}>Vacation-rental track on channels</div>
+          <div style={{ fontWeight: 700 }}>{`${plural(Number(cost.vacation_rental?.units ?? 0), "unit", "units")} in ${plural(Number(cost.vacation_rental?.properties ?? 0), "property", "properties")}`}</div>
+          <div className="muted">{`Cost ${money(cost.vacation_rental?.cost_inr_month ?? 0)} · earns ${money(cost.vacation_rental?.revenue_inr_month ?? 0)}`}</div>
+        </div>
+        <div>
+          <div className="muted" style={{ fontSize: 12.5 }}>Expected Channex bill / month</div>
+          <div style={{ fontWeight: 700 }}>{`$${cost.channex_usd_month ?? 0} ≈ ${money(cost.channex_inr_month ?? 0)}`}</div>
+          <div className="muted">{`incl. platform fee ${money(cost.platform_fee_inr_month ?? 0)}`}</div>
+        </div>
+        <div>
+          <div className="muted" style={{ fontSize: 12.5 }}>Channel margin / month</div>
+          <div style={{ fontWeight: 700, color: Number(cost.margin_inr_month ?? 0) < 0 ? "var(--danger)" : "var(--success)" }}>{money(cost.margin_inr_month ?? 0)}</div>
+          {cost.track_mismatches ? <div style={{ color: "var(--danger)" }}>{`${plural(Number(cost.track_mismatches), "property", "properties")} billed on a different track by Channex`}</div> : null}
+        </div>
+      </div>
+      <div className="muted" style={{ fontSize: 12 }}>The totals use the saved prices; save to update them.</div>
+      <div>
+        <Button id="admin-channel-pricing-save" busy={busy} disabled={!valid} onClick={save}>
+          Save channel pricing
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Subscriptions({ api }: { api: ApiClient }) {
   return (
     <div className="col" style={{ gap: 18 }}>
       <Pricing api={api} />
+      <ChannelPricing api={api} />
       <div style={{ fontWeight: 600, fontSize: 17 }}>Hosts</div>
       <Hosts api={api} />
     </div>

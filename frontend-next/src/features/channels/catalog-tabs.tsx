@@ -13,6 +13,7 @@ import { mediaUrl } from "@/lib/config";
 import { fileToBase64 } from "@/lib/geo";
 import { money } from "../bookings/api";
 import { errorText } from "../bookings/dialogs";
+import { groupByTrack, trackOf } from "../properties/model";
 
 const BASE = "/api/channels/channex/catalog";
 
@@ -115,12 +116,21 @@ export function PropertiesTab({ api, canWrite, onChanged }: { api: ApiClient; ca
                 <th>Location</th>
                 <th>Currency</th>
                 <th>Rooms</th>
+                <th>Channex type</th>
                 <th>Channels</th>
                 <th style={{ textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((p) => (
+              {groupByTrack(rows, trackOf).map((sec) => (
+                <React.Fragment key={sec.track}>
+                  <tr className="cm-track-head" id={`cm-track-${sec.track}`}>
+                    <td colSpan={7} style={{ background: "var(--mist)", fontWeight: 700 }}>
+                      {`${sec.title} (${sec.items.length})`}
+                      <span className="muted" style={{ fontWeight: 400, fontSize: 12.5, marginLeft: 8 }}>{sec.subtitle}</span>
+                    </td>
+                  </tr>
+                  {sec.items.map((p) => (
                 <tr key={p.id}>
                   <td>
                     <div style={{ fontWeight: 600 }}>{p.title}</div>
@@ -129,6 +139,7 @@ export function PropertiesTab({ api, canWrite, onChanged }: { api: ApiClient; ca
                   <td>{[p.city, p.state, p.country].filter(Boolean).join(", ") || "—"}</td>
                   <td>{p.currency}</td>
                   <td>{`${p.rooms} room${p.rooms === 1 ? "" : "s"} · ${p.units} unit${p.units === 1 ? "" : "s"}`}</td>
+                  <td>{label(String(p.channex_property_type ?? p.property_type ?? ""))}</td>
                   <td>{p.connected ? <span style={{ color: "var(--success)", fontWeight: 600 }}>Connected</span> : <span className="muted">Not connected</span>}</td>
                   <td style={{ textAlign: "right" }}>
                     <Button small kind="text" icon="edit" onClick={() => edit(p)} disabled={!canWrite}>
@@ -136,6 +147,8 @@ export function PropertiesTab({ api, canWrite, onChanged }: { api: ApiClient; ca
                     </Button>
                   </td>
                 </tr>
+                  ))}
+                </React.Fragment>
               ))}
             </tbody>
           </table>
@@ -189,7 +202,13 @@ function PropertyEditor({ api, property, meta, close }: { api: ApiClient; proper
       {tab === 0 ? (
         <>
           <TextField id="prop-title" label="Title *" value={f.title ?? ""} onChange={set("title")} maxLength={255} />
-          <SelectField label="Property type" value={f.property_type ?? ""} options={[{ value: "", label: "Not set" }, ...((meta.property_types as string[]) ?? []).map((t) => ({ value: t, label: label(t) }))]} onChange={set("property_type")} />
+          <SelectField label="Property type" value={f.property_type ?? ""} options={[
+            { value: "", label: "From the listing type" },
+            ...(((meta.property_type_options as Json[]) ?? ((meta.property_types as string[]) ?? []).map((t) => ({ value: t, label: label(t) }))) as Json[]).map((o) => ({
+              value: String(o.value),
+              label: o.track ? `${o.label} · ${o.track === "hotel" ? "hotel, billed per property" : "vacation rental, billed per unit"}` : String(o.label),
+            })),
+          ]} onChange={set("property_type")} />
           <div className="row" style={{ gap: 12 }}>
             <SelectField label="Currency *" value={f.currency} options={CURRENCIES} onChange={set("currency")} style={{ flex: 1 }} />
             <SelectField label="Timezone *" value={f.timezone} options={TIMEZONES} onChange={set("timezone")} style={{ flex: 1 }} />
