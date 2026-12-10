@@ -691,8 +691,11 @@ export function AdminScreen() {
   const subs = (stats?.subscriptions ?? {}) as Record<string, number>;
   const current = SECTIONS.find((s) => s.key === section)!;
   return (
-    <div className="row" style={{ minHeight: "100vh", alignItems: "stretch" }}>
-      <nav className="sidebar" aria-label="Admin navigation" style={{ position: "sticky", top: 0, height: "100vh" }}>
+    // The shell is exactly one screen tall and only <main> scrolls, so the
+    // sidebar always fills the full height (sticky doesn't work here because
+    // html/body set overflow-x: hidden).
+    <div className="row" style={{ height: "100dvh", alignItems: "stretch", overflow: "hidden" }}>
+      <nav className="sidebar" aria-label="Admin navigation" style={{ height: "100%" }}>
         <div className="side-brand" style={{ cursor: "default" }}>
           <BleibenWordmark dark />
         </div>
@@ -710,7 +713,7 @@ export function AdminScreen() {
           <span className="side-label">Sign out</span>
         </button>
       </nav>
-      <main className="grow" style={{ padding: "24px 32px", minWidth: 0 }}>
+      <main className="grow" id="admin-main" style={{ padding: "24px 32px", minWidth: 0, height: "100%", overflowY: "auto" }}>
         <div style={{ fontFamily: "var(--font-display)", fontSize: 28, fontWeight: 600 }}>{current.label}</div>
         <div className="row muted" id="admin-stats" style={{ gap: 18, margin: "4px 0 16px", flexWrap: "wrap", fontSize: 14 }}>
           <span>{`${stats?.hosts ?? 0} hosts`}</span>
