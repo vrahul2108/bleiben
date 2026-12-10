@@ -484,88 +484,10 @@ function Users({ api }: { api: ApiClient }) {
   );
 }
 
-// ── Subscription: one price (monthly + yearly discount) and every host's status ──
-function Pricing({ api }: { api: ApiClient }) {
-  const app = useApp();
-  const { data, error, load } = useLoad(() => api.get("/api/admin/pricing"), [api]);
-  const [form, setForm] = useState<Json | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (data) setForm({ unit: String(data.unit_price_month), pct: String(data.yearly_discount_percent) });
-  }, [data]);
-  if (error) return <ErrorBox message={error} onRetry={load} />;
-  if (!data || !form) return <Loading />;
-  const set = (k: string) => (v: string) => setForm({ ...form, [k]: v.replace(/[^\d.]/g, "") });
-  const monthly = Number(form.unit || 0);
-  const pct = Math.min(90, Number(form.pct || 0));
-  const full = monthly * 12;
-  const yearly = Math.round(full * (1 - pct / 100));
-  const valid = monthly > 0 && Number(form.pct || 0) >= 0 && Number(form.pct || 0) <= 90;
-  const save = async () => {
-    if (!valid) {
-      app.snack("Enter a monthly price above 0 and a discount between 0 and 90%");
-      return;
-    }
-    setBusy(true);
-    try {
-      await api.put("/api/admin/pricing", { unit_price_month: monthly, yearly_discount_percent: Number(form.pct || 0) });
-      app.snack("Pricing saved — applies to new purchases and renewals");
-      await load();
-    } catch (e) {
-      app.snack(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="card col" id="admin-pricing" style={{ padding: 20, gap: 12 }}>
-      <div style={{ fontWeight: 600, fontSize: 17 }}>Plan price</div>
-      <div className="muted" style={{ fontSize: 13.5 }}>Set the monthly price per unit and the yearly discount. The yearly price is worked out from these. Prices exclude GST.</div>
-      <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
-        <div style={{ width: 220 }}>
-          <TextField id="admin-price-month" label="Monthly price per unit (₹) *" value={form.unit} onChange={set("unit")} inputMode="decimal" dense />
-        </div>
-        <div style={{ width: 180 }}>
-          <TextField id="admin-price-pct" label="Yearly discount (%) *" value={form.pct} onChange={set("pct")} inputMode="decimal" dense helper="0–90" />
-        </div>
-      </div>
-      <div id="admin-pricing-preview" className="row" style={{ gap: 24, flexWrap: "wrap", padding: 14, background: "var(--mist, #f1f3ec)", borderRadius: 12 }}>
-        <div>
-          <div className="muted" style={{ fontSize: 12.5 }}>Monthly</div>
-          <div style={{ fontWeight: 700, fontSize: 18 }}>{`${money(monthly)} / unit`}</div>
-        </div>
-        <div>
-          <div className="muted" style={{ fontSize: 12.5 }}>Yearly (costs)</div>
-          <div style={{ fontWeight: 700, fontSize: 18 }}>{`${money(yearly)} / unit`}</div>
-          <div className="muted" style={{ fontSize: 12.5 }}>
-            {pct > 0 ? (
-              <>
-                <s>{money(full)}</s>
-                {` · save ${money(full - yearly)} (${pct}%)`}
-              </>
-            ) : (
-              "No yearly discount"
-            )}
-          </div>
-        </div>
-        <div>
-          <div className="muted" style={{ fontSize: 12.5 }}>Yearly works out to</div>
-          <div style={{ fontWeight: 700, fontSize: 18 }}>{`${money(Math.round((yearly / 12) * 100) / 100)} / unit / month`}</div>
-        </div>
-      </div>
-      <div>
-        <Button id="admin-pricing-save" busy={busy} disabled={!valid} onClick={save}>
-          Save pricing
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 // ── Channel pricing: one control per Channex billing track ──────────────────
 // Channex bills Bleiben $7 per hotel-type property and $0.50 per vacation-rental
 // unit, so hosts pay a price per hotel property and a price per rental unit.
-const CHANNEL_FIELDS = ["channel_hotel_price_month", "channel_unit_price_month", "channex_hotel_cost_usd", "channex_unit_cost_usd", "channex_platform_fee_usd", "usd_inr"] as const;
+const CHANNEL_FIELDS = ["channel_hotel_price_month", "channel_unit_price_month", "yearly_discount_percent", "channex_hotel_cost_usd", "channex_unit_cost_usd", "channex_platform_fee_usd", "usd_inr"] as const;
 
 function TrackPriceCard(props: {
   id: string;
@@ -615,12 +537,12 @@ function ChannelPricing({ api }: { api: ApiClient }) {
   if (!data || !form) return <Loading />;
   const set = (k: string) => (v: string) => setForm({ ...form, [k]: v.replace(/[^\d.]/g, "") });
   const n = (k: string) => Number(form[k] || 0);
-  const pct = Number(data.yearly_discount_percent ?? 0);
+  const pct = Math.min(90, n("yearly_discount_percent"));
   const yearly = (m: number) => Math.round(m * 12 * (1 - pct / 100));
   const hotelCost = n("channex_hotel_cost_usd") * n("usd_inr");
   const unitCost = n("channex_unit_cost_usd") * n("usd_inr");
   const breakEven = unitCost > 0 ? Math.ceil(hotelCost / unitCost) : 0;
-  const valid = n("usd_inr") >= 1 && CHANNEL_FIELDS.every((k) => form[k] !== "" && Number.isFinite(Number(form[k])));
+  const valid = n("usd_inr") >= 1 && n("yearly_discount_percent") <= 90 && CHANNEL_FIELDS.every((k) => form[k] !== "" && Number.isFinite(Number(form[k])));
   const cost = (data.channex_cost ?? {}) as Json;
   const save = async () => {
     setBusy(true);
@@ -639,7 +561,7 @@ function ChannelPricing({ api }: { api: ApiClient }) {
     <div className="card col" id="admin-channel-pricing" style={{ padding: 20, gap: 12 }}>
       <div style={{ fontWeight: 600, fontSize: 17 }}>Channel pricing</div>
       <div className="muted" style={{ fontSize: 13.5 }}>
-        {`Channex bills each connected property on one of two tracks, set by its property type. Hotels, B&Bs, lodges and resorts are billed per property; homes, villas, apartments and cottages per unit. The two tracks cost Bleiben the same at ${breakEven || "—"} units. Prices exclude GST; the plan's yearly discount (${pct}%) applies.`}
+        {`Channex bills each connected property on one of two tracks, set by its property type. Hotels, B&Bs, lodges and resorts are billed per property; homes, villas, apartments and cottages per unit. The two tracks cost Bleiben the same at ${breakEven || "—"} units. Prices exclude GST; yearly billing gets the discount below (${pct}%).`}
       </div>
       <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "stretch" }}>
         <TrackPriceCard
@@ -670,6 +592,9 @@ function ChannelPricing({ api }: { api: ApiClient }) {
         />
       </div>
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+        <div style={{ width: 170 }}>
+          <TextField id="admin-price-pct" label="Yearly discount (%)" value={form.yearly_discount_percent} onChange={set("yearly_discount_percent")} inputMode="decimal" dense helper="0–90" />
+        </div>
         <div style={{ width: 210 }}>
           <TextField id="admin-channex-fee" label="Channex platform fee ($ / month)" value={form.channex_platform_fee_usd} onChange={set("channex_platform_fee_usd")} inputMode="decimal" dense />
         </div>
@@ -712,7 +637,6 @@ function ChannelPricing({ api }: { api: ApiClient }) {
 function Subscriptions({ api }: { api: ApiClient }) {
   return (
     <div className="col" style={{ gap: 18 }}>
-      <Pricing api={api} />
       <ChannelPricing api={api} />
       <div style={{ fontWeight: 600, fontSize: 17 }}>Hosts</div>
       <Hosts api={api} />
