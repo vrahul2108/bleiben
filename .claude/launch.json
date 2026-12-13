@@ -57,7 +57,7 @@
       "runtimeExecutable": "cmd",
       "runtimeArgs": [
         "/c",
-        "cd backend && set USE_LOCAL_STORE=1&& set DATA_FILE=./data/tracks-demo.json&& set SMTP_HOST=none.invalid&& set PORT=8791&& set CORS_ORIGINS=http://localhost:3011&& set PLATFORM_ADMIN_EMAILS=admin@example.com&& set ADMIN_PASSWORD=demo-admin-1&& node src/index.js"
+        "cd backend && set USE_LOCAL_STORE=1&& set DATA_FILE=./data/tracks-demo.json&& set SMTP_HOST=none.invalid&& set PORT=8791&& set CORS_ORIGINS=http://localhost:3011&& set PLATFORM_ADMIN_EMAILS=admin@example.com&& set ADMIN_PASSWORD=demo-admin-1&& set BILLING_TEST_MODE=1&& node src/index.js"
       ],
       "port": 8791,
       "url": "http://127.0.0.1:8791",

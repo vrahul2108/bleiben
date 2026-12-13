@@ -25,6 +25,7 @@ const handle = (fn) => async (req, res, next) => {
 };
 
 export function platformGateway() {
+  if (config.billing.forceTestMode && !config.isProduction) return { provider: "test" };
   if (config.billing.razorpayKeyId && config.billing.razorpayKeySecret) {
     return { provider: "razorpay", keyId: config.billing.razorpayKeyId, keySecret: config.billing.razorpayKeySecret };
   }
@@ -52,6 +53,26 @@ function publicInvoice(i) {
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+/** Invoice rows: the per-unit base (older plans), hotel properties and rental units. */
+function invoiceLines(i) {
+  const rows = [];
+  if (Number(i.unit_price) > 0) rows.push([i.description, i.units, i.unit_price, Number(i.unit_price) * Number(i.units)]);
+  if (Number(i.channel_hotels) > 0) rows.push([`Hotel properties${rows.length ? "" : ` · ${i.description}`}`, i.channel_hotels, i.channel_hotel_price, i.channel_hotel_subtotal]);
+  if (Number(i.channel_units) > 0) rows.push([`Rental units${rows.length ? "" : ` · ${i.description}`}`, i.channel_units, i.channel_unit_price, i.channel_unit_subtotal]);
+  return rows.length ? rows : [[i.description, i.units, i.unit_price, i.subtotal]];
+}
+
+/** "2 hotel properties + 4 rental units" for the per-listing plan, else units + channel extras. */
+function quantityText(o) {
+  if (PLANS[o.plan]?.track_pricing) {
+    const parts = [];
+    if (o.channel_hotels) parts.push(`${o.channel_hotels} hotel propert${o.channel_hotels === 1 ? "y" : "ies"}`);
+    if (o.channel_units) parts.push(`${o.channel_units} rental unit${o.channel_units === 1 ? "" : "s"}`);
+    return parts.join(" + ");
+  }
+  return `${o.units} unit(s)${o.channel_units ? ` + ${o.channel_units} channel unit(s)` : ""}${o.channel_hotels ? ` + ${o.channel_hotels} channel hotel(s)` : ""}`;
+}
+
 function invoiceHtml(i) {
   const r = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(i.number)}</title>
@@ -59,7 +80,7 @@ function invoiceHtml(i) {
 <body><h1>${esc(config.appName)}</h1><p class="muted">Tax invoice</p>
 <p><b>Invoice</b> ${esc(i.number)}<br><b>Date</b> ${esc(i.issued_on)}<br><b>Billed to</b> ${esc(i.billed_to?.name)}${i.billed_to?.gstin ? `<br>GSTIN ${esc(i.billed_to.gstin)}` : ""}${i.billed_to?.address ? `<br>${esc(i.billed_to.address)}` : ""}</p>
 <table><tr><th>Description</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>
-<tr><td>${esc(i.description)}<br><span class="muted">${esc(i.period_start)} – ${esc(i.period_end)}</span></td><td class="r">${i.units}</td><td class="r">${r(i.unit_price)}</td><td class="r">${r(i.subtotal)}</td></tr>
+${invoiceLines(i).map(([label, qty, rate, amount], k) => `<tr><td>${esc(label)}${k === 0 ? `<br><span class="muted">${esc(i.period_start)} – ${esc(i.period_end)}</span>` : ""}</td><td class="r">${qty}</td><td class="r">${r(rate)}</td><td class="r">${r(amount)}</td></tr>`).join("")}
 <tr><td colspan="3" class="r">GST (${Math.round(GST_RATE * 100)}%)</td><td class="r">${r(i.gst)}</td></tr>
 <tr><td colspan="3" class="r"><b>Total paid</b></td><td class="r"><b>${r(i.total)}</b></td></tr></table>
 <p class="muted">Payment ${esc(i.payment_id)} · ${esc(i.provider)}</p></body></html>`;
@@ -89,13 +110,14 @@ export function billingRouter(db, services = {}) {
     channel_hotel_price: CHANNEL_HOTEL_PRICE,
     trial_channel_units: TRIAL_CHANNEL_UNITS,
     trial_channel_hotels: TRIAL_CHANNEL_HOTELS,
+    new_host_trial_days: (await loadPricing(db)).new_host_trial_days,
   })));
 
   router.get("/", handle(async (req, res) => {
     const sub = await subscriptionDoc(db, req.scope.org_id);
     const ent = await entitlement(db, req.scope.org_id);
     const gw = platformGateway();
-    return res.json({ ...ent, plan_name: sub.plan ? PLANS[sub.plan].name : "Free trial", history: [...(sub.history ?? [])].reverse(), payment_provider: gw?.provider ?? null });
+    return res.json({ ...ent, plan_name: sub.plan ? PLANS[sub.plan].name : ent.status === "trialing" ? "Free trial" : "Not subscribed yet", history: [...(sub.history ?? [])].reverse(), payment_provider: gw?.provider ?? null });
   }));
 
   router.post("/quote", handle(async (req, res) => {
@@ -116,7 +138,14 @@ export function billingRouter(db, services = {}) {
       throw new InputError(err.message);
     }
     const ent = await entitlement(db, req.scope.org_id);
-    if (price.units < ent.usage.units) throw new InputError(`You have ${ent.usage.units} units in use — buy at least that many`);
+    const perListing = PLANS[price.plan].track_pricing;
+    if (perListing && price.channel_hotels < ent.usage.hotel_properties) {
+      throw new InputError(`You've listed ${ent.usage.hotel_properties} hotel-type propert${ent.usage.hotel_properties === 1 ? "y" : "ies"} — pay for at least that many`);
+    }
+    if (perListing && price.channel_units < ent.usage.rental_units) {
+      throw new InputError(`Your rentals have ${ent.usage.rental_units} unit(s) — pay for at least that many`);
+    }
+    if (!perListing && price.units < ent.usage.units) throw new InputError(`You have ${ent.usage.units} units in use — buy at least that many`);
     if (price.channel_units < ent.usage.channel_units) {
       throw new InputError(`You have ${ent.usage.channel_units} units on channels — buy at least that many channel units, or disconnect a property first`);
     }
@@ -163,14 +192,14 @@ export function billingRouter(db, services = {}) {
     const renewing = ["active", "cancelling"].includes(s.status) && sub.plan === o.plan && sub.interval === o.interval;
     const start = renewing ? sub.current_period_end : today;
     const end = o.interval === "year" ? addMonths(start, 12) : addMonths(start, 1);
-    const action = !sub.plan ? "subscribed" : renewing ? "renewed" : sub.plan !== o.plan ? (PLANS[o.plan].unit_price.month > PLANS[sub.plan].unit_price.month ? "upgraded" : "downgraded") : "changed";
+    const action = !sub.plan ? "subscribed" : renewing ? "renewed" : sub.plan !== o.plan ? "switched_plan" : "changed";
     const org = await db.findDoc("organizations", { id: o.org_id });
     const settings = await db.findDoc("org_settings", { org_id: o.org_id });
     const invoice = await db.insertDoc("invoices", {
       org_id: o.org_id,
       number: await nextInvoiceNumber(db),
       issued_on: today,
-      description: `${config.appName} ${PLANS[o.plan].name} plan · ${o.interval === "year" ? "yearly" : "monthly"} · ${o.units} unit(s)${o.channel_units ? ` + ${o.channel_units} channel unit(s)` : ""}${o.channel_hotels ? ` + ${o.channel_hotels} channel hotel(s)` : ""}`,
+      description: `${config.appName} ${PLANS[o.plan].track_pricing ? "subscription" : `${PLANS[o.plan].name} plan`} · ${o.interval === "year" ? "yearly" : "monthly"} · ${quantityText(o)}`,
       period_start: start,
       period_end: end,
       units: o.units,
@@ -202,7 +231,7 @@ export function billingRouter(db, services = {}) {
       current_period_end: end,
       cancel_at_period_end: false,
       reminders: [],
-      history: [...sub.history, { at: nowIso(), action, detail: `${PLANS[o.plan].name} · ${o.units} unit(s)${o.channel_units ? ` + ${o.channel_units} on channels` : ""}${o.channel_hotels ? ` + ${o.channel_hotels} hotel(s) on channels` : ""} · until ${end} · invoice ${invoice.number}` }],
+      history: [...sub.history, { at: nowIso(), action, detail: `${PLANS[o.plan].name} · ${quantityText(o)} · until ${end} · invoice ${invoice.number}` }],
     });
     return res.json({ status: "paid", invoice_id: invoice.id, entitlement: await entitlement(db, o.org_id) });
   }));

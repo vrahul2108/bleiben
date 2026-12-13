@@ -120,10 +120,11 @@ test("platform admin: hosts, subscriptions, users, pricing", async (t) => {
     const ext = await call(admin, "PATCH", `/api/admin/hosts/${host.orgId}/subscription`, { extend_days: 10 });
     assert.equal(ext.status, 200, JSON.stringify(ext.body));
     assert.equal(ext.body.trial_ends_at, addDays(todayStr(), 24));
-    const act = await call(admin, "PATCH", `/api/admin/hosts/${host.orgId}/subscription`, { plan: "standard", interval: "year", units: 5, channel_units: 2 });
+    const act = await call(admin, "PATCH", `/api/admin/hosts/${host.orgId}/subscription`, { plan: "listing", interval: "year", channel_units: 5, channel_hotels: 1 });
     assert.equal(act.body.status, "active");
     assert.equal(act.body.current_period_end, addDays(todayStr(), 365));
-    assert.equal(act.body.limits.max_units, 5);
+    assert.equal(act.body.limits.max_channel_units, 5);
+    assert.equal(act.body.limits.max_channel_hotels, 1);
     assert.equal((await call(host, "GET", "/api/billing")).body.status, "active", "host sees the change");
     assert.equal((await call(admin, "PATCH", `/api/admin/hosts/${host.orgId}/subscription`, { plan: "nope" })).status, 400);
     const ended = await call(admin, "PATCH", `/api/admin/hosts/${host.orgId}/subscription`, { end_now: true });
@@ -139,7 +140,7 @@ test("platform admin: hosts, subscriptions, users, pricing", async (t) => {
     assert.equal(reset.body.trial_ends_at, addDays(todayStr(), 7));
     assert.equal((await call(host, "GET", "/api/billing")).body.status, "trialing", "host can work again");
     assert.equal((await call(admin, "PATCH", `/api/admin/hosts/${host.orgId}/subscription`, { reset_trial: true, trial_days: 0 })).status, 400);
-    assert.ok((await call(admin, "GET", `/api/admin/hosts/${host.orgId}`)).body.plans.some((p) => p.id === "standard"));
+    assert.ok((await call(admin, "GET", `/api/admin/hosts/${host.orgId}`)).body.plans.some((p) => p.id === "listing"));
 
     // Users: edit name/email/phone/metadata, uniqueness, disable
     const users = await call(admin, "GET", `/api/admin/users?q=host-${tag}`);
@@ -179,15 +180,18 @@ test("platform admin: hosts, subscriptions, users, pricing", async (t) => {
     assert.equal((await call(admin, "GET", `/api/admin/hosts?q=new-${tag}`)).body.items.length, 0);
     const host2 = await signUp(base, mail, `host2-${tag}@example.com`);
 
-    // Pricing: one monthly price + yearly discount, reflected in host plans
-    const pr = await call(admin, "PUT", "/api/admin/pricing", { unit_price_month: 400, yearly_discount_percent: 25 });
+    // Pricing: the two track prices + yearly discount, reflected in host plans
+    const pr = await call(admin, "PUT", "/api/admin/pricing", { channel_hotel_price_month: 1000, yearly_discount_percent: 25, new_host_trial_days: 7 });
     assert.equal(pr.status, 200, JSON.stringify(pr.body));
-    assert.equal(pr.body.unit_price.year, 3600);
+    assert.equal(pr.body.channel_hotel_price.year, 9000);
+    assert.equal(pr.body.new_host_trial_days, 7);
     assert.equal((await call(admin, "PUT", "/api/admin/pricing", { yearly_discount_percent: 95 })).status, 400);
+    assert.equal((await call(admin, "PUT", "/api/admin/pricing", { new_host_trial_days: 400 })).status, 400);
     const plans = await call(host2, "GET", "/api/billing/plans");
-    assert.equal(plans.body.plans[0].unit_price.month, 400);
+    assert.deepEqual(plans.body.plans.map((p) => p.id), ["listing"]);
+    assert.equal(plans.body.channel_hotel_price.month, 1000);
     assert.equal(plans.body.yearly_discount_percent, 25);
     // Restore defaults so other tests in this process see the stock prices.
-    await call(admin, "PUT", "/api/admin/pricing", { unit_price_month: 349, channel_unit_price_month: 99, yearly_discount_percent: 17 });
+    await call(admin, "PUT", "/api/admin/pricing", { unit_price_month: 349, channel_unit_price_month: 99, channel_hotel_price_month: 699, yearly_discount_percent: 17, new_host_trial_days: 14 });
   });
 });

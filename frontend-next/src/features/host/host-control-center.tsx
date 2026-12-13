@@ -24,9 +24,14 @@ import { openWizardRoute } from "../stays/wizard-route";
 /** Every module uses the same centred content width (the calendar keeps the full width). */
 const CONTENT_MAX_WIDTH = 1440;
 
+/** Open before the host pays: listing properties, paying, and help. */
+const OPEN_WHEN_LOCKED = new Set(["properties", "billing", "support"]);
+
 function planLabel(p: Json): string {
   const ends = p.status_ends == null ? null : Math.floor((new Date(p.status_ends).getTime() - Date.now()) / 86400000) + 1;
   switch (p.status) {
+    case "unpaid":
+      return "Not subscribed · unlock";
     case "trialing":
       return `Trial · ${ends ?? 0} day${ends === 1 ? "" : "s"} left`;
     case "grace":
@@ -124,6 +129,9 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
   };
 
   const allowed = (s: HostSection) => s.permission == null || (m?.can(s.permission) ?? false);
+  /** Until the host pays, everything but Properties, Billing and Help is locked. */
+  const locked = plan?.locked === true;
+  const isLocked = (key: string) => locked && !OPEN_WHEN_LOCKED.has(key);
   const current = hostSections.find((s) => s.key === section)!;
   const wide = width >= 1000;
   const [drawer, setDrawer] = useState(false);
@@ -183,14 +191,15 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
   if (!auth.ready || !auth.isSignedIn) return <Loading style={{ height: "100vh" }} />;
 
   const navItem = (s: HostSection) => {
-    const badge = s.key === "inbox" ? unread : 0;
+    const badge = s.key === "inbox" && !isLocked(s.key) ? unread : 0;
+    const lockedItem = isLocked(s.key);
     return (
       <button
         key={s.key}
-        id={s.key === "settings" ? "open-settings" : undefined}
-        className={`side-item${s.key === section ? " active" : ""}`}
-        title={mini ? s.label : undefined}
-        aria-label={s.label}
+        id={s.key === "settings" ? "open-settings" : `nav-${s.key}`}
+        className={`side-item${s.key === section ? " active" : ""}${lockedItem ? " locked" : ""}`}
+        title={lockedItem ? `${s.label} · subscribe to unlock` : mini ? s.label : undefined}
+        aria-label={lockedItem ? `${s.label} (locked)` : s.label}
         onClick={() => {
           setSection(s.key);
           setDrawer(false);
@@ -199,6 +208,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
         <Icon name={s.icon} size={20} fill={s.key === section} />
         <span className="side-label">{s.label}</span>
         {badge > 0 ? <span className="badge">{badge}</span> : null}
+        {lockedItem ? <Icon name="lock" size={16} className="side-lock" /> : null}
       </button>
     );
   };
@@ -253,7 +263,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
           </div>
           <button className="icon-btn" title="Inbox" onClick={() => setSection("inbox")} style={{ position: "relative", color: section === "inbox" ? "var(--forest)" : undefined }}>
             <Icon name="notifications" />
-            {unread > 0 ? <span className="badge" style={{ position: "absolute", top: 2, right: 0, fontSize: 10, height: 16, minWidth: 16, padding: "0 4px" }}>{unread}</span> : null}
+            {unread > 0 && !locked ? <span className="badge" style={{ position: "absolute", top: 2, right: 0, fontSize: 10, height: 16, minWidth: 16, padding: "0 4px" }}>{unread}</span> : null}
           </button>
           <button className="icon-btn" title="Help" onClick={() => setSection("support")} style={{ color: section === "support" ? "var(--forest)" : undefined }}>
             <Icon name="help" />
@@ -261,7 +271,23 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
           <div style={{ width: 4 }} />
           <AccountMenuButton onPressed={openMenu} initial={initial} />
         </header>
-        {plan != null && ["grace", "expired"].includes(plan.status) ? (
+        {locked ? (
+          <div id="plan-banner" className="row" style={{ background: "var(--warning-soft)", padding: "10px 24px", gap: 10, flexWrap: "wrap" }}>
+            <Icon name="lock" color="var(--warning-ink)" />
+            <span className="grow" style={{ fontWeight: 500, color: "var(--warning-ink)", minWidth: 200 }}>
+              {plan.status === "expired"
+                ? "Your subscription has expired. Renew to unlock Bleiben again and reopen your booking page."
+                : plan.reason === "trial_ended"
+                  ? "Your free trial has ended. Subscribe to unlock your calendar, reservations, channel manager and booking page."
+                  : "List your properties, then subscribe to unlock your dashboard, calendar, reservations, channel manager and booking page."}
+            </span>
+            {section !== "billing" ? (
+              <Button kind="text" id="plan-banner-subscribe" onClick={() => setSection("billing")}>
+                {plan.status === "expired" ? "Renew" : "Subscribe"}
+              </Button>
+            ) : null}
+          </div>
+        ) : plan != null && ["grace", "expired"].includes(plan.status) ? (
           <div id="plan-banner" className="row" style={{ background: plan.status === "expired" ? "var(--danger-soft)" : "var(--warning-soft)", padding: "10px 24px", gap: 10 }}>
             <Icon name="lock_clock" color={plan.status === "expired" ? "var(--danger)" : "var(--warning-ink)"} />
             <span className="grow" style={{ fontWeight: 500, color: plan.status === "expired" ? "var(--danger)" : "var(--warning-ink)" }}>
@@ -281,6 +307,8 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
             <div className="center muted" style={{ height: "100%", textAlign: "center", padding: 24 }}>
               Your role doesn&apos;t include this section. Ask an owner or manager for access.
             </div>
+          ) : isLocked(current.key) ? (
+            <LockedSection section={current} expired={plan?.status === "expired"} onSubscribe={() => setSection("billing")} onProperties={() => setSection("properties")} />
           ) : current.built ? (
             section === "calendar" ? (
               buildSection(section)
@@ -291,6 +319,33 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
             <ComingNext section={current} />
           )}
         </main>
+      </div>
+    </div>
+  );
+}
+
+/** A section the host hasn't paid for yet. */
+function LockedSection({ section, expired, onSubscribe, onProperties }: { section: HostSection; expired: boolean; onSubscribe: () => void; onProperties: () => void }) {
+  return (
+    <div className="center" id="locked-section" style={{ height: "100%", padding: 24 }}>
+      <div className="col" style={{ maxWidth: 480, alignItems: "center", textAlign: "center", gap: 10 }}>
+        <div className="center" style={{ width: 64, height: 64, borderRadius: 32, background: "var(--sage)" }}>
+          <Icon name="lock" size={30} color="var(--forest)" />
+        </div>
+        <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 24, fontWeight: 600 }}>{`${section.label} is locked`}</div>
+        <div className="muted" style={{ fontSize: 15 }}>
+          {expired
+            ? "Your subscription has expired. Renew to open it again."
+            : "Subscribe to unlock it. You pay only for what you list: hotel-type properties per property, homes and villas per unit."}
+        </div>
+        <div className="row" style={{ gap: 10, marginTop: 8, flexWrap: "wrap", justifyContent: "center" }}>
+          <Button id="locked-subscribe" icon="workspace_premium" onClick={onSubscribe}>
+            {expired ? "Renew subscription" : "See my price & subscribe"}
+          </Button>
+          <Button kind="outline" onClick={onProperties}>
+            Go to Properties
+          </Button>
+        </div>
       </div>
     </div>
   );

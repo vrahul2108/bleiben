@@ -15,7 +15,7 @@ import { expensesRouter } from "./routes/expenses.js";
 import { messagesRouter } from "./routes/messages.js";
 import { propertiesRouter } from "./routes/properties.js";
 import { auditTrail } from "./audit.js";
-import { requireFeature, requireWritable } from "./billing/subscription.js";
+import { requireFeature, requireWritable, requirePaid } from "./billing/subscription.js";
 import { billingRouter } from "./routes/billing.js";
 import { createChannexClient } from "./channex/client.js";
 import { channexRouter, channexWebhookRouter } from "./channex/routes.js";
@@ -101,16 +101,18 @@ export function createApp(db, services = {}) {
   const mod = (path, perms, router, ...extra) =>
     app.use(path, requireUser(db), notPlatformAdmin, orgScope(db, perms), ...extra, auditTrail(db), router);
   const writable = requireWritable(db);
+  // Until the host pays, only Properties (and Billing) can change anything.
+  const paid = requirePaid(db);
   mod("/api/properties", { read: "properties.read", write: "properties.write" }, propertiesRouter(db, svc), writable);
-  mod("/api/calendar", { read: "calendar.read", write: "calendar.write" }, calendarRouter(db, svc), writable);
-  mod("/api/bookings", { read: "bookings.read", write: "bookings.write" }, bookingsRouter(db, svc), writable);
-  mod("/api/expenses", { read: "expenses.read", write: "expenses.write" }, expensesRouter(db), requireFeature(db, "expenses"), writable);
+  mod("/api/calendar", { read: "calendar.read", write: "calendar.write" }, calendarRouter(db, svc), paid, writable);
+  mod("/api/bookings", { read: "bookings.read", write: "bookings.write" }, bookingsRouter(db, svc), paid, writable);
+  mod("/api/expenses", { read: "expenses.read", write: "expenses.write" }, expensesRouter(db), requireFeature(db, "expenses"), paid, writable);
   mod("/api/dashboard", { read: "dashboard.read", write: "dashboard.read" }, dashboardRouter(db));
-  mod("/api/messages", { read: "messages.read", write: "messages.write" }, messagesRouter(db), requireFeature(db, "inbox"), writable);
-  mod("/api/channels/channex", { read: "channels.read", write: "channels.write" }, channexRouter(db, svc), writable);
-  mod("/api/channels", { read: "channels.read", write: "channels.write" }, channelsRouter(db, svc), writable);
+  mod("/api/messages", { read: "messages.read", write: "messages.write" }, messagesRouter(db), requireFeature(db, "inbox"), paid, writable);
+  mod("/api/channels/channex", { read: "channels.read", write: "channels.write" }, channexRouter(db, svc), paid, writable);
+  mod("/api/channels", { read: "channels.read", write: "channels.write" }, channelsRouter(db, svc), paid, writable);
   mod("/api/notifications", { read: "notifications.read", write: "notifications.read" }, notificationsRouter(db));
-  mod("/api/settings", { read: "org.read", write: "org.read" }, settingsRouter(db, svc), writable);
+  mod("/api/settings", { read: "org.read", write: "org.read" }, settingsRouter(db, svc), paid, writable);
   mod("/api/billing", { read: "org.read", write: "org.read" }, billingRouter(db, svc));
 
   app.use((err, _req, res, _next) => {

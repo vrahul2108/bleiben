@@ -1224,6 +1224,23 @@ table.data th {
 .side-item .badge {
   margin-left: auto;
 }
+/* Sections locked until the host subscribes: dimmed, with a padlock. */
+.side-item.locked {
+  color: rgba(228, 235, 226, 0.42);
+}
+.side-item.locked:hover {
+  color: rgba(228, 235, 226, 0.7);
+}
+.side-item .side-lock {
+  margin-left: auto;
+  opacity: 0.8;
+}
+.sidebar.collapsed .side-item .side-lock {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: 12px !important;
+}
 .side-plan {
   margin-top: auto;
   padding: 12px;

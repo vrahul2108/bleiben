@@ -366,33 +366,37 @@ test("subscription: trial, plans, checkout + invoice, limits, cancel, read-only 
     const plans = await h.as("GET", "/api/billing/plans");
     assert.equal(plans.body.trial_days, 14);
 
-    // One plan: 2 units × ₹349 + 18% GST; yearly = 12 × monthly − 17%.
-    assert.deepEqual(plans.body.plans.map((p) => p.id), ["standard"]);
-    assert.equal(plans.body.plans[0].unit_price.year, Math.round(349 * 12 * 0.83));
-    const q = await h.as("POST", "/api/billing/quote", { plan: "standard", interval: "month", units: 2 });
-    assert.equal(q.body.total, 823.64);
-    assert.equal((await h.as("POST", "/api/billing/quote", { plan: "starter", interval: "month", units: 2 })).status, 400, "legacy plans can't be bought");
-    assert.equal((await h.as("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 1 })).status, 400, "fewer units than in use");
+    // One plan, priced per listing: this cottage is a vacation rental, so 2 units × ₹99 + 18% GST.
+    assert.deepEqual(plans.body.plans.map((p) => p.id), ["listing"]);
+    assert.equal(sub.body.usage.rental_units, 2);
+    assert.equal(sub.body.usage.hotel_properties, 0);
+    assert.equal(plans.body.channel_unit_price.year, Math.round(99 * 12 * 0.83));
+    const q = await h.as("POST", "/api/billing/quote", { plan: "listing", interval: "month", channel_units: 2 });
+    assert.equal(q.body.total, 233.64);
+    assert.equal((await h.as("POST", "/api/billing/quote", { plan: "standard", interval: "month", units: 2 })).status, 400, "the old per-unit plan can't be bought");
+    assert.equal((await h.as("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 1 })).status, 400, "fewer units than listed");
 
-    const co = await h.as("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 3 });
+    const co = await h.as("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 3 });
     assert.equal(co.status, 201, JSON.stringify(co.body));
     assert.equal((await h.as("POST", `/api/billing/checkout/${co.body.id}/verify`, { test_outcome: "failure" })).status, 402);
-    const co2 = await h.as("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 3 });
+    const co2 = await h.as("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 3 });
     const paid = await h.as("POST", `/api/billing/checkout/${co2.body.id}/verify`, { test_outcome: "success" });
     assert.equal(paid.status, 200, JSON.stringify(paid.body));
     assert.equal(paid.body.entitlement.status, "active");
-    assert.equal(paid.body.entitlement.limits.max_units, 3);
+    assert.equal(paid.body.entitlement.locked, false);
+    assert.deepEqual(paid.body.entitlement.paid_for, { hotel_properties: 0, rental_units: 3 });
     const inv = await h.as("GET", "/api/billing/invoices");
     assert.equal(inv.body.length, 1);
     assert.match(inv.body[0].number, /^BLB-\d{4}-00001$/);
+    assert.match(inv.body[0].description, /3 rental units/);
     const html = await h.as("GET", `/api/billing/invoices/${inv.body[0].id}?format=html`);
     assert.match(html.body, /Tax invoice/);
+    assert.match(html.body, /Rental units/);
 
-    // The plan has every feature; the unit limit is enforced.
+    // Every feature is in; listing more than was paid for is flagged, not blocked.
     assert.equal((await h.as("GET", "/api/expenses")).status, 200);
-    const big = await h.as("POST", `/api/properties/${h.prop.id}/rooms`, { name: "Suite", max_adults: 2, unit_count: 2 });
-    assert.equal(big.status, 402);
-    assert.equal((await h.as("POST", `/api/properties/${h.prop.id}/rooms`, { name: "Suite", max_adults: 2, unit_count: 1 })).status, 201);
+    assert.equal((await h.as("POST", `/api/properties/${h.prop.id}/rooms`, { name: "Suite", max_adults: 2, unit_count: 2 })).status, 201);
+    assert.equal((await h.as("GET", "/api/billing")).body.listing_over_paid, true);
 
     // Cancel → active until period end → resume.
     const cancel = await h.as("POST", "/api/billing/cancel");
@@ -420,7 +424,7 @@ test("subscription: trial, plans, checkout + invoice, limits, cancel, read-only 
     assert.equal((await call("POST", `/api/public/stays/${h.slug}/book`, { body: { room_id: h.room.id, check_in: D(3), check_out: D(4), guest: { name: "X Y", phone: "+91 98111 11111" } } })).status, 403);
 
     // Renewing reactivates.
-    const co3 = await h.as("POST", "/api/billing/checkout", { plan: "standard", interval: "year", units: 3 });
+    const co3 = await h.as("POST", "/api/billing/checkout", { plan: "listing", interval: "year", channel_units: 4 });
     const re = await h.as("POST", `/api/billing/checkout/${co3.body.id}/verify`, { test_outcome: "success" });
     assert.equal(re.body.entitlement.status, "active");
     assert.equal((await h.as("GET", "/api/expenses")).status, 200);

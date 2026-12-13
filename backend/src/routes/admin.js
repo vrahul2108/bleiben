@@ -75,7 +75,7 @@ async function subscriptionSummary(db, orgId) {
   const ent = await entitlement(db, orgId);
   return {
     plan: sub.plan,
-    plan_name: sub.plan ? PLANS[sub.plan]?.name ?? sub.plan : "Free trial",
+    plan_name: sub.plan ? PLANS[sub.plan]?.name ?? sub.plan : ent.status === "trialing" ? "Free trial" : "Not subscribed",
     interval: sub.interval,
     units: sub.units,
     channel_units: sub.channel_units ?? null,
@@ -135,7 +135,7 @@ export function adminRouter(db) {
         created_at: o.created_at,
         owner: owner ? { id: owner.id, name: owner.name, email: owner.email, phone: owner.phone } : null,
         plan: sub.plan,
-        plan_name: sub.plan ? PLANS[sub.plan]?.name ?? sub.plan : "Free trial",
+        plan_name: sub.plan ? PLANS[sub.plan]?.name ?? sub.plan : s.status === "trialing" ? "Free trial" : "Not subscribed",
         interval: sub.interval,
         units: sub.units,
         status: s.status,

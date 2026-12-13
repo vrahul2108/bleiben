@@ -98,16 +98,16 @@ test("the Channel Manager type wins over the wizard type, and only Channex types
 });
 
 test("channel hotels and channel units are priced separately", () => {
-  const p = priceFor("standard", "month", 10, 4, 2);
+  const p = priceFor("listing", "month", 0, 4, 2);
   assert.equal(p.channel_units, 4);
   assert.equal(p.channel_hotels, 2);
   assert.equal(p.channel_unit_subtotal, 4 * CHANNEL_UNIT_PRICE.month);
   assert.equal(p.channel_hotel_subtotal, 2 * CHANNEL_HOTEL_PRICE.month);
   assert.equal(p.channel_subtotal, p.channel_unit_subtotal + p.channel_hotel_subtotal);
-  assert.equal(p.subtotal, 10 * p.unit_price + p.channel_subtotal);
-  const y = priceFor("standard", "year", 10, 0, 1);
+  assert.equal(p.subtotal, p.channel_subtotal);
+  const y = priceFor("listing", "year", 0, 0, 1);
   assert.equal(y.channel_hotel_price, CHANNEL_HOTEL_PRICE.year);
-  assert.throws(() => priceFor("standard", "month", 10, 0, -1), /channel hotels/);
+  assert.throws(() => priceFor("listing", "month", 0, 0, -1), /hotel properties/);
 });
 
 // ── End to end ────────────────────────────────────────────────────────────────
@@ -283,10 +283,10 @@ test("hotel-track and vacation-rental properties: lists, Channex sync, limits, a
     assert.equal((await db.findDoc("rooms", { id: suite.id })).channex_room_type_id, null);
 
     // 6. Checkout must cover both: channel hotels in use and channel units in use.
-    const noHotels = await call("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 60, channel_units: 4, channel_hotels: 0 });
+    const noHotels = await call("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 60, channel_hotels: 0 });
     assert.equal(noHotels.status, 400);
-    assert.match(noHotels.body.detail, /1 hotel properties on channels/);
-    const quote = await call("POST", "/api/billing/quote", { plan: "standard", interval: "month", units: 60, channel_units: 4, channel_hotels: 2 });
+    assert.match(noHotels.body.detail, /hotel-type propert/);
+    const quote = await call("POST", "/api/billing/quote", { plan: "listing", interval: "month", channel_units: 4, channel_hotels: 2 });
     assert.equal(quote.status, 200);
     assert.equal(quote.body.channel_hotel_subtotal, 2 * quote.body.channel_hotel_price);
     assert.equal((await call("GET", "/api/billing/plans")).body.channel_hotel_price.month, CHANNEL_HOTEL_PRICE.month);

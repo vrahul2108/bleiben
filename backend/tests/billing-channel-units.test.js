@@ -55,13 +55,13 @@ async function signUp(base, mail) {
   return { orgId, headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, "X-Org-Id": String(orgId) } };
 }
 
-test("channel units are priced as an add-on and can't exceed units", () => {
-  const p = priceFor("standard", "month", 4, 3);
+test("rental units are priced per unit; the old per-unit plan can't be bought", () => {
+  const p = priceFor("listing", "month", 0, 3);
   assert.equal(p.channel_units, 3);
-  assert.equal(p.channel_subtotal, 3 * CHANNEL_UNIT_PRICE.month);
-  assert.equal(p.subtotal, 4 * p.unit_price + 3 * CHANNEL_UNIT_PRICE.month);
-  assert.equal(priceFor("standard", "month", 4).channel_units, 0);
-  assert.throws(() => priceFor("standard", "month", 2, 3), /more than your units/);
+  assert.equal(p.unit_price, 0);
+  assert.equal(p.subtotal, 3 * CHANNEL_UNIT_PRICE.month);
+  assert.throws(() => priceFor("listing", "month", 0, 0, 0), /List a property first/);
+  assert.throws(() => priceFor("standard", "month", 4, 3), /no longer offered/);
 });
 
 test("connecting channels and adding units on connected properties respect channel units", async (t) => {
@@ -116,21 +116,23 @@ test("connecting channels and adding units on connected properties respect chann
     for (const r of await db.findDocs("rooms", { property_id: copied.id })) assert.equal(r.channex_room_type_id, undefined);
     assert.equal((await entitlement(db, orgId)).usage.channel_units, 5);
 
-    // Checkout must cover the channel units in use.
-    const low = await call("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 14, channel_units: 2 });
+    // Checkout must cover every listed rental unit (A 5 + B 4 + copy of A 5).
+    const low = await call("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 9 });
     assert.equal(low.status, 400);
-    assert.match(low.body.detail, /5 units on channels/);
-    const order = await call("POST", "/api/billing/checkout", { plan: "standard", interval: "month", units: 14, channel_units: 9 });
+    assert.match(low.body.detail, /14 unit\(s\)/);
+    const order = await call("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 14 });
     assert.equal(order.status, 201, JSON.stringify(order.body));
-    assert.equal((await call("POST", `/api/billing/checkout/${order.body.id}/verify`, { test_outcome: "success" })).status, 200);
+    const vr = await call("POST", `/api/billing/checkout/${order.body.id}/verify`, { test_outcome: "success" });
+    assert.equal(vr.status, 200, JSON.stringify(vr.body));
     const ent = await entitlement(db, orgId);
-    assert.equal(ent.limits.max_channel_units, 9);
-    assert.equal(ent.channel_units, 9);
+    assert.equal(ent.limits.max_channel_units, 14);
+    assert.equal(ent.channel_units, 14);
+    assert.equal(ent.locked, false);
     const [invoice] = await db.findDocs("invoices", { org_id: orgId });
-    assert.equal(invoice.channel_units, 9);
-    assert.match(invoice.description, /\+ 9 channel unit\(s\)/);
+    assert.equal(invoice.channel_units, 14);
+    assert.match(invoice.description, /14 rental units/);
 
-    // Now B fits (5 + 4 = 9).
+    // Now B fits (5 + 4 ≤ 14).
     assert.equal((await call("POST", "/api/channels/channex/connect-session", { property_id: b.id })).status, 200);
 
     // A plan bought before channel units existed keeps working (no limit) until renewal.
@@ -143,6 +145,6 @@ test("connecting channels and adding units on connected properties respect chann
     // Downgraded below what's in use: over the limit, but sync keeps going.
     await db.updateDoc("subscriptions", { id: sub.id }, { channel_units: 4 });
     const over = await call("GET", "/api/channels/channex/overview");
-    assert.deepEqual(over.body.channel_units, { used: 9, limit: 4, over: true, trial: false });
+    assert.deepEqual(over.body.channel_units, { used: 9, limit: 4, hotels_used: 0, hotels_limit: 0, over: true, trial: false });
   });
 });

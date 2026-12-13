@@ -81,6 +81,8 @@ export const config = {
   billing: {
     razorpayKeyId: process.env.BILLING_RAZORPAY_KEY_ID || "",
     razorpayKeySecret: process.env.BILLING_RAZORPAY_KEY_SECRET || "",
+    // Development only: pay subscriptions in test mode even when Razorpay keys are set.
+    forceTestMode: process.env.BILLING_TEST_MODE === "1",
   },
 
   // Public URL of this API, used in iCal export links and webhook URLs.

@@ -13,8 +13,8 @@ import { type Json, ApiClient, errorText } from "@/lib/api";
  * access comes from PLATFORM_ADMIN_EMAILS on the server.
  */
 
-const STATUS_LABEL: Record<string, string> = { trialing: "Trial", active: "Active", cancelling: "Cancelling", grace: "Grace (read-only)", expired: "Expired" };
-const STATUS_TONE: Record<string, string> = { trialing: "var(--forest)", active: "var(--success, #2f8f6b)", cancelling: "var(--warning-ink)", grace: "var(--warning-ink)", expired: "var(--danger)" };
+const STATUS_LABEL: Record<string, string> = { unpaid: "Not subscribed", trialing: "Trial", active: "Active", cancelling: "Cancelling", grace: "Grace (read-only)", expired: "Expired" };
+const STATUS_TONE: Record<string, string> = { unpaid: "var(--muted)", trialing: "var(--forest)", active: "var(--success, #2f8f6b)", cancelling: "var(--warning-ink)", grace: "var(--warning-ink)", expired: "var(--danger)" };
 const money = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const day = (iso?: string | null) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
 
@@ -164,12 +164,12 @@ function SubscriptionControl({ api, orgId, onChanged, embedded }: { api: ApiClie
   const s = data.subscription;
   const set = (k: string) => (v: string) => setForm({ ...form, [k]: v });
   const plans = ((data.plans as Json[]) ?? []).filter((p) => !p.legacy || p.id === s.plan);
-  const planOptions = [{ value: "", label: "Free trial (no plan)" }, ...plans.map((p) => ({ value: String(p.id), label: `${p.name}${p.legacy ? " (old plan)" : ""}` }))];
+  const planOptions = [{ value: "", label: "No plan (trial or not subscribed)" }, ...plans.map((p) => ({ value: String(p.id), label: `${p.name}${p.legacy ? " (old plan)" : ""}` }))];
   const savePlan = () => {
     const body: Json = { plan: form.plan || null };
     if (form.plan) {
       body.interval = form.interval;
-      body.units = Number(form.units);
+      if (form.plan !== "listing") body.units = Number(form.units);
       body.channel_units = Number(form.channel_units);
       body.channel_hotels = Number(form.channel_hotels);
     }
@@ -188,7 +188,11 @@ function SubscriptionControl({ api, orgId, onChanged, embedded }: { api: ApiClie
         {`${s.usage.properties} properties · ${s.usage.units} units · on channels: ${s.usage.channel_hotels ?? 0} hotel propert${s.usage.channel_hotels === 1 ? "y" : "ies"} + ${s.usage.channel_units} vacation-rental unit(s)`}
       </div>
       <div style={{ fontSize: 13.5 }}>
-        {s.plan ? `${s.plan_name} · billed ${s.interval === "year" ? "yearly" : "monthly"} · ${s.units} unit(s)${s.channel_units ? ` + ${s.channel_units} channel unit(s)` : ""}${s.channel_hotels ? ` + ${s.channel_hotels} channel hotel(s)` : ""} · paid until ${day(s.current_period_end)}${s.cancel_at_period_end ? " · cancels then" : ""}` : `Free trial — ends ${day(s.trial_ends_at)}`}
+        {s.plan
+          ? `${s.plan_name} · billed ${s.interval === "year" ? "yearly" : "monthly"} · ${s.plan === "listing" ? `${s.channel_hotels ?? 0} hotel propert${s.channel_hotels === 1 ? "y" : "ies"} + ${s.channel_units ?? 0} rental unit(s)` : `${s.units} unit(s)${s.channel_units ? ` + ${s.channel_units} channel unit(s)` : ""}${s.channel_hotels ? ` + ${s.channel_hotels} channel hotel(s)` : ""}`} · paid until ${day(s.current_period_end)}${s.cancel_at_period_end ? " · cancels then" : ""}`
+          : s.status === "trialing"
+            ? `Free trial — ends ${day(s.trial_ends_at)}`
+            : `Not subscribed — locked to Properties until they pay. Listed: ${s.usage.hotel_properties ?? 0} hotel propert${s.usage.hotel_properties === 1 ? "y" : "ies"}, ${s.usage.rental_units ?? 0} rental unit(s).`}
       </div>
 
       <div className="card col" style={{ padding: 14, gap: 10 }}>
@@ -197,11 +201,18 @@ function SubscriptionControl({ api, orgId, onChanged, embedded }: { api: ApiClie
         {form.plan ? (
           <>
             <SelectField label="Billing" dense value={form.interval} options={[{ value: "month", label: "Monthly" }, { value: "year", label: "Yearly" }]} onChange={set("interval")} />
-            <div className="row" style={{ gap: 8 }}>
-              <TextField label="Units" value={form.units} onChange={set("units")} inputMode="numeric" dense />
-              <TextField label="Channel units" value={form.channel_units} onChange={set("channel_units")} inputMode="numeric" dense />
-              <TextField label="Channel hotels" value={form.channel_hotels} onChange={set("channel_hotels")} inputMode="numeric" dense />
-            </div>
+            {form.plan === "listing" ? (
+              <div className="row" style={{ gap: 8 }}>
+                <TextField label="Hotel properties" value={form.channel_hotels} onChange={set("channel_hotels")} inputMode="numeric" dense helper={`${s.usage.hotel_properties ?? 0} listed`} />
+                <TextField label="Rental units" value={form.channel_units} onChange={set("channel_units")} inputMode="numeric" dense helper={`${s.usage.rental_units ?? 0} listed`} />
+              </div>
+            ) : (
+              <div className="row" style={{ gap: 8 }}>
+                <TextField label="Units" value={form.units} onChange={set("units")} inputMode="numeric" dense />
+                <TextField label="Channel units" value={form.channel_units} onChange={set("channel_units")} inputMode="numeric" dense />
+                <TextField label="Channel hotels" value={form.channel_hotels} onChange={set("channel_hotels")} inputMode="numeric" dense />
+              </div>
+            )}
           </>
         ) : null}
         <Button kind="outline" id={`admin-sub-save-plan-${orgId}`} disabled={busy} onClick={savePlan}>
@@ -579,7 +590,7 @@ function Users({ api }: { api: ApiClient }) {
 // ── Channel pricing: one control per Channex billing track ──────────────────
 // Channex bills Bleiben $7 per hotel-type property and $0.50 per vacation-rental
 // unit, so hosts pay a price per hotel property and a price per rental unit.
-const CHANNEL_FIELDS = ["channel_hotel_price_month", "channel_unit_price_month", "yearly_discount_percent", "channex_hotel_cost_usd", "channex_unit_cost_usd", "channex_platform_fee_usd", "usd_inr"] as const;
+const CHANNEL_FIELDS = ["channel_hotel_price_month", "channel_unit_price_month", "yearly_discount_percent", "channex_hotel_cost_usd", "channex_unit_cost_usd", "channex_platform_fee_usd", "usd_inr", "new_host_trial_days"] as const;
 
 function TrackPriceCard(props: {
   id: string;
@@ -634,13 +645,13 @@ function ChannelPricing({ api }: { api: ApiClient }) {
   const hotelCost = n("channex_hotel_cost_usd") * n("usd_inr");
   const unitCost = n("channex_unit_cost_usd") * n("usd_inr");
   const breakEven = unitCost > 0 ? Math.ceil(hotelCost / unitCost) : 0;
-  const valid = n("usd_inr") >= 1 && n("yearly_discount_percent") <= 90 && CHANNEL_FIELDS.every((k) => form[k] !== "" && Number.isFinite(Number(form[k])));
+  const valid = n("usd_inr") >= 1 && n("yearly_discount_percent") <= 90 && n("new_host_trial_days") <= 365 && CHANNEL_FIELDS.every((k) => form[k] !== "" && Number.isFinite(Number(form[k])));
   const cost = (data.channex_cost ?? {}) as Json;
   const save = async () => {
     setBusy(true);
     try {
       await api.put("/api/admin/pricing", Object.fromEntries(CHANNEL_FIELDS.map((k) => [k, n(k)])));
-      app.snack("Channel pricing saved — applies to new purchases and renewals");
+      app.snack("Subscription pricing saved — applies to new purchases and renewals");
       await load();
     } catch (e) {
       app.snack(errorText(e));
@@ -651,15 +662,15 @@ function ChannelPricing({ api }: { api: ApiClient }) {
   const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   return (
     <div className="card col" id="admin-channel-pricing" style={{ padding: 20, gap: 12 }}>
-      <div style={{ fontWeight: 600, fontSize: 17 }}>Channel pricing</div>
+      <div style={{ fontWeight: 600, fontSize: 17 }}>Subscription pricing</div>
       <div className="muted" style={{ fontSize: 13.5 }}>
-        {`Channex bills each connected property on one of two tracks, set by its property type. Hotels, B&Bs, lodges and resorts are billed per property; homes, villas, apartments and cottages per unit. The two tracks cost Bleiben the same at ${breakEven || "—"} units. Prices exclude GST; yearly billing gets the discount below (${pct}%).`}
+        {`Hosts subscribe by paying for every property they list, on the property's track. Hotels, B&Bs, lodges and resorts are priced per property; homes, villas, apartments and cottages per unit. Until they pay, only Properties and Billing are open. Channex costs Bleiben the same on both tracks at ${breakEven || "—"} units. Prices exclude GST; yearly billing gets the discount below (${pct}%).`}
       </div>
       <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "stretch" }}>
         <TrackPriceCard
           id="admin-price-hotel"
-          title="Hotel track · per property"
-          sub="One price per connected hotel-type property, whatever its number of rooms."
+          title="Hotel · per property"
+          sub="One price per listed hotel-type property, whatever its number of rooms."
           price={form.channel_hotel_price_month}
           cost={form.channex_hotel_cost_usd}
           priceLabel="Price per property / month (₹)"
@@ -671,8 +682,8 @@ function ChannelPricing({ api }: { api: ApiClient }) {
         />
         <TrackPriceCard
           id="admin-price-rental"
-          title="Vacation-rental track · per unit"
-          sub="One price per connected unit of a home, villa, apartment or cottage."
+          title="Vacation rental · per unit"
+          sub="One price per listed unit of a home, villa, apartment or cottage."
           price={form.channel_unit_price_month}
           cost={form.channex_unit_cost_usd}
           priceLabel="Price per unit / month (₹)"
@@ -686,6 +697,9 @@ function ChannelPricing({ api }: { api: ApiClient }) {
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
         <div style={{ width: 170 }}>
           <TextField id="admin-price-pct" label="Yearly discount (%)" value={form.yearly_discount_percent} onChange={set("yearly_discount_percent")} inputMode="decimal" dense helper="0–90" />
+        </div>
+        <div style={{ width: 230 }}>
+          <TextField id="admin-new-host-trial" label="Free trial for new hosts (days)" value={form.new_host_trial_days} onChange={set("new_host_trial_days")} inputMode="numeric" dense helper="0 = pay first. Give one host a trial from Users." />
         </div>
         <div style={{ width: 210 }}>
           <TextField id="admin-channex-fee" label="Channex platform fee ($ / month)" value={form.channex_platform_fee_usd} onChange={set("channex_platform_fee_usd")} inputMode="decimal" dense />
@@ -719,7 +733,7 @@ function ChannelPricing({ api }: { api: ApiClient }) {
       <div className="muted" style={{ fontSize: 12 }}>The totals use the saved prices; save to update them.</div>
       <div>
         <Button id="admin-channel-pricing-save" busy={busy} disabled={!valid} onClick={save}>
-          Save channel pricing
+          Save subscription pricing
         </Button>
       </div>
     </div>
