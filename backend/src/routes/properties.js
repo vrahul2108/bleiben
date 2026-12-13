@@ -72,6 +72,22 @@ function number(value, label, { min = 0, max = Number.MAX_SAFE_INTEGER, integer 
 }
 
 /** Validated canonical updates from a create/update payload (snake or camel case). */
+/**
+ * Caretaker phone: Indian mobile numbers only (10 digits starting 6–9, written
+ * with or without +91 / 0). Stored as +91XXXXXXXXXX; empty stays empty (drafts).
+ */
+function indianMobile(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text) return "";
+  let d = text.replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  if (/[^\d\s+()-]/.test(text) || !/^[6-9]\d{9}$/.test(d)) {
+    throw new InputError("Caretaker phone must be a valid 10-digit Indian mobile number (+91)");
+  }
+  return `+91${d}`;
+}
+
 function normalizeInput(body = {}) {
   const out = {};
   for (const [key, names] of Object.entries(FIELDS)) {
@@ -93,7 +109,7 @@ function normalizeInput(body = {}) {
   const ctName = body.caretaker?.name ?? body.caretaker_name ?? body.caretakerName;
   const ctPhone = body.caretaker?.phone ?? body.caretaker_phone ?? body.caretakerPhone;
   if (ctName !== undefined || ctPhone !== undefined) {
-    out.caretaker = { name: String(ctName ?? "").slice(0, 80), phone: String(ctPhone ?? "").slice(0, 20) };
+    out.caretaker = { name: String(ctName ?? "").slice(0, 80), phone: indianMobile(ctPhone) };
   }
 
   if (out.title !== undefined) {
@@ -767,6 +783,51 @@ export function propertiesRouter(db, services = {}) {
     }),
   );
 
+  /**
+   * Room photos (list-property wizard → Rooms & rates: every room type needs its
+   * own photos). Each one is also kept in the property's photos, so listing
+   * cards, the booking page and channels show them without changes.
+   */
+  async function withPropertyPhotos(property, { add = [], remove = [] }) {
+    const drop = new Set(remove);
+    const photos = [...(property.photos || []).filter((u) => !drop.has(u))];
+    for (const u of add) if (!photos.includes(u)) photos.push(u);
+    const cover = property.coverPhoto && photos.includes(property.coverPhoto) ? property.coverPhoto : photos[0] ?? null;
+    return db.updateDoc("properties", { id: property.id }, { photos, coverPhoto: cover, updated_at: nowIso() });
+  }
+
+  router.post(
+    "/:id/rooms/:roomId/photos",
+    handle(async (req, res) => {
+      const property = await findScopedProperty(req.params.id, req);
+      if (!property) return res.status(404).json({ detail: "Property not found" });
+      const room = await db.findDoc("rooms", { id: Number(req.params.roomId), property_id: property.id });
+      if (!room || room.status === "archived") return res.status(404).json({ detail: "Room not found" });
+      if ((room.photos || []).length >= 100) return res.status(400).json({ detail: "A room can have up to 100 photos" });
+      const result = await savePhoto(`properties/${property.id}/rooms/${room.id}`, req.body);
+      if (result.error) return res.status(400).json({ detail: result.error });
+      const updated = await db.updateDoc("rooms", { id: room.id }, { photos: [...(room.photos || []), result.url], updated_at: nowIso() });
+      const p = await withPropertyPhotos(property, { add: [result.url] });
+      await log(property, req, "room_photo_added", { fields: [room.name] });
+      return res.status(201).json({ url: result.url, room: publicRoom(updated, p) });
+    }),
+  );
+
+  router.delete(
+    "/:id/rooms/:roomId/photos",
+    handle(async (req, res) => {
+      const property = await findScopedProperty(req.params.id, req);
+      if (!property) return res.status(404).json({ detail: "Property not found" });
+      const room = await db.findDoc("rooms", { id: Number(req.params.roomId), property_id: property.id });
+      if (!room) return res.status(404).json({ detail: "Room not found" });
+      const url = String(req.query.url ?? req.body?.url ?? "");
+      if (!(room.photos || []).includes(url)) return res.status(404).json({ detail: "Photo not found on this room" });
+      const updated = await db.updateDoc("rooms", { id: room.id }, { photos: room.photos.filter((u) => u !== url), updated_at: nowIso() });
+      const p = await withPropertyPhotos(property, { remove: [url] });
+      return res.json({ room: publicRoom(updated, p) });
+    }),
+  );
+
   // Archive a room (kept for booking history; MVP plan: "add/edit/archive rooms").
   router.delete(
     "/:id/rooms/:roomId",
@@ -779,6 +840,8 @@ export function propertiesRouter(db, services = {}) {
         return res.status(409).json({ detail: "A live property needs at least one room. Unpublish it first or add another room." });
       }
       await db.updateDoc("rooms", { id: room.id }, { status: "archived", updated_at: nowIso() });
+      // Its photos leave the listing with it.
+      if ((room.photos || []).length) await withPropertyPhotos(property, { remove: room.photos });
       await log(property, req, "room_archived", { fields: [room.name] });
       // Takes the room type off Channex so its units stop being billed.
       await syncLinked(property);

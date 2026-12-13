@@ -21,6 +21,13 @@ export const filters = {
   phone: ((next: string) => next.replace(/[^0-9+\- ]/g, "").slice(0, 16)) as InputFilter,
   /** People's names: letters (any language), spaces, dot, apostrophe, hyphen. */
   name: ((next: string) => next.replace(/[^\p{L}\p{M} .'-]/gu, "").slice(0, 80)) as InputFilter,
+  /** Letters (any language) and single spaces only: room names. */
+  letters: ((next: string) => next.replace(/[^\p{L}\p{M} ]/gu, "").replace(/ {2,}/g, " ").replace(/^ /, "").slice(0, 60)) as InputFilter,
+  /** Indian mobile (shown after a fixed +91): 10 digits starting 6–9; a pasted +91 / 0 prefix is dropped. */
+  indianMobile: ((next: string, old: string) => {
+    const d = toIndianMobile(next);
+    return d === "" || /^[6-9]\d{0,9}$/.test(d) ? d : old;
+  }) as InputFilter,
   /** Upper-case letters and digits only (IFSC, PAN, GSTIN). */
   code:
     (max: number): InputFilter =>
@@ -55,3 +62,13 @@ export const optionalPhone = (v: string) => ((v ?? "").trim() === "" ? null : re
 export const requiredEmail = (v: string) =>
   (v ?? "").trim() === "" ? "Enter an email address" : isEmail(v) ? null : "Enter a valid email address (name@example.com)";
 export const optionalEmail = (v: string) => ((v ?? "").trim() === "" ? null : requiredEmail(v));
+
+/** The 10-digit part of an Indian mobile number from any typed / stored form (+91 98765 43210, 098765…, 9876543210). */
+export function toIndianMobile(v: string | null | undefined): string {
+  let d = String(v ?? "").replace(/\D/g, "");
+  if (d.length > 10 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length > 10 && d.startsWith("0")) d = d.replace(/^0+/, "");
+  return d.slice(0, 10);
+}
+/** A valid Indian mobile number: 10 digits starting 6–9 (optionally written with +91 / 0). */
+export const isIndianMobile = (v: string | null | undefined) => /^[6-9]\d{9}$/.test(toIndianMobile(v)) && String(v ?? "").replace(/\D/g, "").length <= 12;

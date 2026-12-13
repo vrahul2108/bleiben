@@ -2,7 +2,7 @@
 
 import React, { useEffect } from "react";
 import L from "leaflet";
-import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
 export interface MapPin {
   lat: number;
@@ -12,11 +12,19 @@ export interface MapPin {
   onClick?: () => void;
 }
 
-function Fit({ pins }: { pins: MapPin[] }) {
+function Fit({ pins, center, zoom }: { pins: MapPin[]; center: [number, number]; zoom: number }) {
   const map = useMap();
+  const key = pins.map((p) => `${p.lat},${p.lng}`).join("|");
   useEffect(() => {
     if (pins.length > 1) map.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng] as [number, number])), { padding: [60, 60], maxZoom: 13 });
-  }, [map, pins]);
+    else map.setView(center, zoom);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, key, center[0], center[1], zoom]);
+  return null;
+}
+
+function Picker({ onPick }: { onPick: (lat: number, lng: number) => void }) {
+  useMapEvents({ click: (e) => onPick(e.latlng.lat, e.latlng.lng) });
   return null;
 }
 
@@ -36,16 +44,26 @@ const placeIcon = L.divIcon({
 });
 
 /** OpenStreetMap (flutter_map equivalent) with price pins or a location marker. */
-export default function LeafletMap({ pins, center, zoom, style }: { pins: MapPin[]; center?: [number, number]; zoom?: number; style?: React.CSSProperties }) {
+export default function LeafletMap({ pins, center, zoom, style, onPick }: { pins: MapPin[]; center?: [number, number]; zoom?: number; style?: React.CSSProperties; onPick?: (lat: number, lng: number) => void }) {
   const c: [number, number] = center ?? (pins.length ? [pins[0].lat, pins[0].lng] : [22.5, 79.0]);
   const z = zoom ?? (pins.length ? 11 : 4.3);
   return (
     <MapContainer center={c} zoom={z} style={{ width: "100%", height: "100%", ...style }} scrollWheelZoom>
       <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" />
       {pins.map((p, i) => (
-        <Marker key={i} position={[p.lat, p.lng]} icon={p.label ? priceIcon(p.label) : placeIcon} eventHandlers={p.onClick ? { click: p.onClick } : undefined} />
+        <Marker
+          key={i}
+          position={[p.lat, p.lng]}
+          icon={p.label ? priceIcon(p.label) : placeIcon}
+          draggable={Boolean(onPick) && !p.label && pins.length === 1}
+          eventHandlers={{
+            ...(p.onClick ? { click: p.onClick } : {}),
+            ...(onPick ? { dragend: (e: L.DragEndEvent) => { const ll = (e.target as L.Marker).getLatLng(); onPick(ll.lat, ll.lng); } } : {}),
+          }}
+        />
       ))}
-      <Fit pins={pins} />
+      <Fit pins={pins} center={c} zoom={z} />
+      {onPick ? <Picker onPick={onPick} /> : null}
     </MapContainer>
   );
 }

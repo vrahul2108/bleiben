@@ -220,8 +220,10 @@ export function createCatalogController(db, services = {}) {
 
   // ── Rate plans ─────────────────────────────────────────────────────────────
   /** The room's own (primary) plan always exists; extra plans live in `rate_plans`. */
-  async function plansFor(room, property) {
-    const extra = (await db.findDocs("rate_plans", { room_id: room.id })).filter((p) => !p.deleted_at).sort((a, b) => a.id - b.id);
+  /** [propertyPlans]: the property's rate plans fetched once by the caller (saves a query per room). */
+  async function plansFor(room, property, propertyPlans = null) {
+    const mine = propertyPlans ? propertyPlans.filter((p) => p.room_id === room.id) : await db.findDocs("rate_plans", { room_id: room.id });
+    const extra = mine.filter((p) => !p.deleted_at).sort((a, b) => a.id - b.id);
     const primary = {
       id: `primary-${room.id}`,
       room_id: room.id,
@@ -400,8 +402,8 @@ export function createCatalogController(db, services = {}) {
     };
   }
 
-  async function publicRoomType(room, property, policies, taxSets) {
-    const plans = await plansFor(room, property);
+  async function publicRoomType(room, property, policies, taxSets, propertyPlans = null) {
+    const plans = await plansFor(room, property, propertyPlans);
     const byId = new Map(plans.map((p) => [String(p.id), p]));
     const rateOf = (p, depth = 0) =>
       p.rate_mode === "derived" && p.inherit?.rate !== false && byId.has(String(p.parent_id)) && depth < 5 ? derivedRate(rateOf(byId.get(String(p.parent_id)), depth + 1), p.derived) : Number(p.default_rate) || 0;
@@ -561,8 +563,7 @@ export function createCatalogController(db, services = {}) {
     // Properties tab
     listCatalogProperties: handle(async (req, res) => {
       const properties = (await db.findDocs("properties", { org_id: req.scope.org_id })).filter((p) => p.status !== "deleted").sort((a, b) => a.id - b.id);
-      const out = [];
-      for (const p of properties) out.push(publicProperty(p, await activeRooms(p.id)));
+      const out = await Promise.all(properties.map(async (p) => publicProperty(p, await activeRooms(p.id))));
       const types = PROPERTY_TYPES.map((value) => ({ value, label: PROPERTY_TYPE_LABELS[value] ?? value, track: trackOfType(value) }));
       // Hotel-track ($/property) first, then vacation-rental ($/unit).
       out.sort((a, b) => (a.billing_track === b.billing_track ? 0 : a.billing_track === TRACK_HOTEL ? -1 : 1));
@@ -581,10 +582,9 @@ export function createCatalogController(db, services = {}) {
     // Rooms & rates tab
     listRoomTypes: handle(async (req, res) => {
       const property = await ownProperty(req, req.query.property_id);
-      const policies = await listPolicies(property.id);
-      const taxSets = await listTaxSets(property.id);
-      const rooms = [];
-      for (const r of await activeRooms(property.id)) rooms.push(await publicRoomType(r, property, policies, taxSets));
+      // Everything in parallel, rate plans in one query for all rooms.
+      const [policies, taxSets, active, plans] = await Promise.all([listPolicies(property.id), listTaxSets(property.id), activeRooms(property.id), db.findDocs("rate_plans", { property_id: property.id })]);
+      const rooms = await Promise.all(active.map((r) => publicRoomType(r, property, policies, taxSets, plans)));
       return res.json({
         configured: Boolean(channex?.configured),
         property: { id: property.id, title: property.title, currency: currencyOf(property), connected: Boolean(property.channex_property_id), full_sync_at: property.channex_full_sync_at ?? null },
@@ -616,7 +616,8 @@ export function createCatalogController(db, services = {}) {
       }
       const updated = await db.updateDoc("rooms", { id: room.id }, { ...input, updated_at: nowIso() });
       const push = await pushProperty(property, { ari: input.unitCount !== room.unitCount });
-      return res.json({ room: await publicRoomType(updated, property, await listPolicies(property.id), await listTaxSets(property.id)), ...push });
+      const [policies, taxSets] = await Promise.all([listPolicies(property.id), listTaxSets(property.id)]);
+      return res.json({ room: await publicRoomType(updated, property, policies, taxSets), ...push });
     }),
 
     removeRoomType: handle(async (req, res) => {

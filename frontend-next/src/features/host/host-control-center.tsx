@@ -151,6 +151,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
             hostName={auth.displayName}
             onCreateProperty={() => openWizard()}
             onOpenSection={setSection}
+            onNotificationsChanged={refreshUnread}
             onAddExpense={() => {
               setAddExpenseOnOpen(true);
               setExpenseOpens((x) => x + 1);

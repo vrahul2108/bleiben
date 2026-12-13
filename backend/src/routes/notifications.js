@@ -39,7 +39,11 @@ export function notificationsRouter(db) {
 
   router.get("/", handle(async (req, res) => {
     let list = await mine(req);
-    if (req.query.kind && req.query.kind !== "all") list = list.filter((n) => n.kind === req.query.kind);
+    // kind accepts one kind or a comma-separated list (e.g. the dashboard's new-booking panel).
+    if (req.query.kind && req.query.kind !== "all") {
+      const kinds = new Set(String(req.query.kind).split(",").map((k) => k.trim()).filter(Boolean));
+      list = list.filter((n) => kinds.has(n.kind));
+    }
     if (req.query.unread === "true") list = list.filter((n) => !(n.read_by ?? []).includes(req.user.id));
     if (req.query.failed === "true") list = list.filter((n) => (n.deliveries ?? []).some((d) => d.status === "failed"));
     const page = Math.max(1, Number(req.query.page) || 1);

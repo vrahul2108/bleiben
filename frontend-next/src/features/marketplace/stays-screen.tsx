@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/components/app-provider";
+import { MapView } from "@/components/map-view";
 import { BleibenWordmark } from "@/components/brand";
 import { AccountMenu } from "@/components/account-menu";
 import { pickDateRange } from "@/components/date-picker";
@@ -15,7 +15,6 @@ import { filters as inputFilters } from "@/lib/inputRules";
 import { money, prettyDate } from "../bookings/api";
 import { GuestCount, guestLabel, guestQuery, guestsFromQuery, guestTotal, pickGuests } from "./guests";
 
-const LeafletMap = dynamic(() => import("@/components/leaflet-map"), { ssr: false, loading: () => <div style={{ width: "100%", height: "100%", background: "var(--sage)" }} /> });
 
 const SORTS: Record<string, string> = { recommended: "Top picks", price_asc: "Price: low to high", price_desc: "Price: high to low", newest: "Newest" };
 
@@ -413,7 +412,7 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
         </div>
         {wide && showMap ? (
           <div style={{ width: width * 0.36, flexShrink: 0, borderLeft: "1px solid var(--border)", position: "relative" }}>
-            <LeafletMap key={items.map((e) => e.slug).join(",")} pins={pinned.map((s) => ({ lat: s.lat, lng: s.lng, label: money(Number(s.price_per_night)), onClick: () => open(s) }))} />
+            <MapView key={items.map((e) => e.slug).join(",")} pins={pinned.map((s) => ({ lat: s.lat, lng: s.lng, label: money(Number(s.price_per_night)), onClick: () => open(s) }))} />
             {pinned.length === 0 ? (
               <div style={{ position: "absolute", left: 12, right: 12, top: 12, padding: 10, background: "#fff", borderRadius: 10, fontSize: 12.5, color: "var(--muted)", zIndex: 500 }}>These stays have no map pin yet.</div>
             ) : null}

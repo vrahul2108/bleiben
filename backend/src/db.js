@@ -122,6 +122,22 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
     db.collection("memberships").createIndex({ org_id: 1, user_id: 1 }),
     db.collection("organizations").createIndex({ id: 1 }, { unique: true }),
     users.createIndex({ id: 1 }, { unique: true }),
+    // Hot lookups: every request (sessions), Rooms & rates / wizard (properties,
+    // rooms, rate plans, policies, tax sets) and bookings. Without these each
+    // lookup scans the whole collection.
+    db.collection("sessions").createIndex({ sid: 1 }),
+    db.collection("properties").createIndex({ id: 1 }),
+    db.collection("properties").createIndex({ org_id: 1 }),
+    db.collection("rooms").createIndex({ id: 1 }),
+    db.collection("rooms").createIndex({ property_id: 1 }),
+    db.collection("rate_plans").createIndex({ id: 1 }),
+    db.collection("rate_plans").createIndex({ room_id: 1 }),
+    db.collection("rate_plans").createIndex({ property_id: 1 }),
+    db.collection("cm_cancellation_policies").createIndex({ property_id: 1 }),
+    db.collection("cm_tax_sets").createIndex({ property_id: 1 }),
+    db.collection("bookings").createIndex({ id: 1 }),
+    db.collection("bookings").createIndex({ org_id: 1 }),
+    db.collection("bookings").createIndex({ property_id: 1 }),
   ]);
   for (const r of indexResults) {
     if (r.status === "rejected") {
