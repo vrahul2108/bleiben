@@ -239,12 +239,15 @@ async function usage(db, orgId) {
     const n = await propertyUnits(db, p.id);
     units += n;
     const track = billingTrack(p);
-    if (track === TRACK_HOTEL) hotelProperties += 1;
-    else {
-      rentalProperties += 1;
-      rentalUnits += n;
+    // Charged once it has rooms: an empty draft isn't a listing yet.
+    if (n > 0) {
+      if (track === TRACK_HOTEL) hotelProperties += 1;
+      else {
+        rentalProperties += 1;
+        rentalUnits += n;
+      }
+      listed.push({ id: p.id, title: p.title || "Untitled property", status: p.status, track, units: n });
     }
-    listed.push({ id: p.id, title: p.title || "Untitled property", status: p.status, track, units: n });
     if (!p.channex_property_id) continue;
     channelProperties += 1;
     if (billingTrack(p) === TRACK_HOTEL) {

@@ -68,6 +68,9 @@ test("a new host lists properties, is locked until paying for each listing on it
     };
     const hotel = await listProperty("Hill Hotel", "Boutique Hotels", 6);
     const villa = await listProperty("Sea Villa", "Villa", 3);
+    // A draft without rooms isn't a listing yet: not charged.
+    const draft = await call("POST", "/api/properties", { title: "Empty Lodge", propertyType: "Lodge" });
+    for (const r of await db.findDocs("rooms", { property_id: draft.body.id })) await db.deleteDocs("rooms", { id: r.id });
 
     // Everything else is locked: writes get 402 subscription_required, reads still work.
     const blocked = await call("POST", "/api/calendar/blocks", { room_ids: [villa.roomId], from: addDays(todayStr(), 3), to: addDays(todayStr(), 3) });
@@ -88,13 +91,11 @@ test("a new host lists properties, is locked until paying for each listing on it
     assert.deepEqual(plans.body.plans.map((p) => p.id), ["listing"]);
     assert.equal(plans.body.new_host_trial_days, 0);
 
-    // Paying for less than is listed is refused.
-    const short = await call("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_hotels: 0, channel_units: 3 });
-    assert.equal(short.status, 400);
-    assert.match(short.body.detail, /1 hotel-type property/);
-
-    const order = await call("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_hotels: 1, channel_units: 3 });
+    // The host doesn't pick quantities: checkout charges exactly what's listed.
+    const order = await call("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_hotels: 0, channel_units: 99 });
     assert.equal(order.status, 201, JSON.stringify(order.body));
+    assert.equal(order.body.price.channel_hotels, 1);
+    assert.equal(order.body.price.channel_units, 3);
     const subtotal = CHANNEL_HOTEL_PRICE.month + 3 * CHANNEL_UNIT_PRICE.month;
     assert.equal(order.body.price.subtotal, subtotal);
     assert.equal(order.body.amount, Math.round(subtotal * 1.18 * 100) / 100);

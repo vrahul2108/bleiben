@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/app-provider";
-import { Button, Icon, IconButton, useWidth } from "@/components/ui";
+import { Button, Icon, useWidth } from "@/components/ui";
 import type { ApiClient, Json } from "@/lib/api";
 import type { Membership } from "@/lib/auth";
 import { downloadText } from "@/lib/download";
@@ -51,10 +51,9 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
       setSub(s);
       setPlans(p);
       setInvoices(i as Json[]);
-      // Start from what's listed (or what was bought, if more).
-      const perListing = s.paid_for != null;
-      setChannelUnits(Math.max(Number(s.usage.rental_units ?? 0), perListing ? Number(s.channel_units ?? 0) : 0));
-      setChannelHotels(Math.max(Number(s.usage.hotel_properties ?? 0), perListing ? Number(s.channel_hotels ?? 0) : 0));
+      // The price follows the listings exactly; hosts don't pick quantities.
+      setChannelUnits(Number(s.usage.rental_units ?? 0));
+      setChannelHotels(Number(s.usage.hotel_properties ?? 0));
       if (s.interval != null) setIntervalV(s.interval);
     } catch (e) {
       setError(errorText(e));
@@ -165,8 +164,6 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
   const listed = ((usage.listed as Json[]) ?? []).filter((l) => l.status !== "deleted");
   const hotels = listed.filter((l) => l.track === "hotel");
   const rentals = listed.filter((l) => l.track !== "hotel");
-  const minHotels = Number(usage.hotel_properties ?? 0);
-  const minRentalUnits = Number(usage.rental_units ?? 0);
   const hotelPrice = Number((p.channel_hotel_price as Json)?.[interval] ?? 0);
   const unitPrice = Number((p.channel_unit_price as Json)?.[interval] ?? 0);
   const hotelMonth = Number((p.channel_hotel_price as Json)?.month ?? 0);
@@ -179,14 +176,7 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
   const renewing = s.paid_for != null && ["active", "cancelling"].includes(status) && s.interval === interval;
   const nothingListed = channelHotels + channelUnits === 0;
 
-  const stepper = (id: string, value: number, min: number, set: (n: number) => void, max: number, what: string) => (
-    <div className="row" style={{ gap: 4 }}>
-      <IconButton icon="remove_circle" title={`Fewer ${what}`} disabled={value <= min} onClick={() => set(value - 1)} />
-      <b id={id} style={{ minWidth: 22, textAlign: "center" }}>{value}</b>
-      <IconButton icon="add_circle" title={`More ${what}`} disabled={value >= max} onClick={() => set(value + 1)} />
-    </div>
-  );
-  const modelCard = (o: { id: string; title: string; sub: string; price: number; monthPrice: number; unitWord: string; rows: Json[]; rowText: (l: Json) => string; count: number; min: number; set: (n: number) => void; max: number; countLabel: string; empty: string }) => {
+  const modelCard = (o: { id: string; title: string; sub: string; price: number; monthPrice: number; unitWord: string; rows: Json[]; rowText: (l: Json) => string; count: number; countLabel: string; empty: string }) => {
     const active = o.rows.length > 0 || o.count > 0;
     return (
       <div id={o.id} className="col" style={{ flex: "1 1 320px", padding: 18, gap: 8, background: "#fff", border: `${active ? 2 : 1}px solid ${active ? "var(--forest)" : "var(--border)"}`, borderRadius: "var(--r-card)", opacity: active ? 1 : 0.75 }}>
@@ -214,7 +204,7 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
         <div className="grow" style={{ minHeight: 6 }} />
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <span className="grow" style={{ fontSize: 14 }}>{o.countLabel}</span>
-          {stepper(`${o.id}-count`, o.count, o.min, o.set, o.max, o.unitWord === "property" ? "properties" : "units")}
+          <b id={`${o.id}-count`}>{o.count}</b>
         </div>
         <div style={{ fontSize: 13.5, textAlign: "right" }}>{`${o.count} × ${money(o.price)} = `}<b>{money(o.count * o.price)}</b></div>
       </div>
@@ -264,7 +254,7 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
         />
       </div>
       <div className="muted" style={{ marginTop: 4, fontSize: 13.5 }}>
-        You pay for what you list. The type you chose for each property decides how it&apos;s priced.
+        You pay for what you list. The type you chose for each property decides how it&apos;s priced; add or remove properties and rooms in Properties to change your price.
       </div>
       {s.listing_over_paid ? (
         <div id="billing-over-paid" style={{ marginTop: 8, color: "var(--warning-ink)", fontWeight: 600 }}>
@@ -282,11 +272,8 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
           rows: hotels,
           rowText: (l) => `${l.units} room${Number(l.units) === 1 ? "" : "s"} · 1 property`,
           count: channelHotels,
-          min: minHotels,
-          set: setChannelHotels,
-          max: 1000,
-          countLabel: "Hotel properties",
-          empty: "No hotel-type properties listed.",
+          countLabel: "Hotel properties you've listed",
+          empty: "No hotel-type properties with rooms listed.",
         })}
         {modelCard({
           id: "billing-model-rental",
@@ -298,11 +285,8 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
           rows: rentals,
           rowText: (l) => `${l.units} unit${Number(l.units) === 1 ? "" : "s"}`,
           count: channelUnits,
-          min: minRentalUnits,
-          set: setChannelUnits,
-          max: 10000,
-          countLabel: "Rental units",
-          empty: "No homes, villas or apartments listed.",
+          countLabel: "Rental units you've listed",
+          empty: "No homes, villas or apartments with rooms listed.",
         })}
       </div>
       <div id="billing-summary" className="col" style={{ marginTop: 14, padding: 18, gap: 6, background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)", maxWidth: 520 }}>
@@ -313,7 +297,7 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
           <span className="grow">{`Total per ${per}`}</span>
           <span id="billing-total">{money(total)}</span>
         </div>
-        {nothingListed ? <div className="muted" style={{ fontSize: 13 }}>List a property first — your price follows what you list.</div> : null}
+        {nothingListed ? <div className="muted" style={{ fontSize: 13 }}>List a property with at least one room first — your price follows what you list.</div> : null}
         <Button id="billing-pay" block disabled={!owner || busy || nothingListed || !plan} onClick={() => buy(String(plan.id))}>
           {renewing ? `Pay ${money(total)} to renew` : `Pay ${money(total)} & unlock Bleiben`}
         </Button>

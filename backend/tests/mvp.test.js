@@ -374,7 +374,6 @@ test("subscription: trial, plans, checkout + invoice, limits, cancel, read-only 
     const q = await h.as("POST", "/api/billing/quote", { plan: "listing", interval: "month", channel_units: 2 });
     assert.equal(q.body.total, 233.64);
     assert.equal((await h.as("POST", "/api/billing/quote", { plan: "standard", interval: "month", units: 2 })).status, 400, "the old per-unit plan can't be bought");
-    assert.equal((await h.as("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 1 })).status, 400, "fewer units than listed");
 
     const co = await h.as("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 3 });
     assert.equal(co.status, 201, JSON.stringify(co.body));
@@ -384,11 +383,11 @@ test("subscription: trial, plans, checkout + invoice, limits, cancel, read-only 
     assert.equal(paid.status, 200, JSON.stringify(paid.body));
     assert.equal(paid.body.entitlement.status, "active");
     assert.equal(paid.body.entitlement.locked, false);
-    assert.deepEqual(paid.body.entitlement.paid_for, { hotel_properties: 0, rental_units: 3 });
+    assert.deepEqual(paid.body.entitlement.paid_for, { hotel_properties: 0, rental_units: 2 }, "charged for what's listed");
     const inv = await h.as("GET", "/api/billing/invoices");
     assert.equal(inv.body.length, 1);
     assert.match(inv.body[0].number, /^BLB-\d{4}-00001$/);
-    assert.match(inv.body[0].description, /3 rental units/);
+    assert.match(inv.body[0].description, /2 rental units/);
     const html = await h.as("GET", `/api/billing/invoices/${inv.body[0].id}?format=html`);
     assert.match(html.body, /Tax invoice/);
     assert.match(html.body, /Rental units/);

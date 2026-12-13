@@ -117,10 +117,8 @@ test("connecting channels and adding units on connected properties respect chann
     assert.equal((await entitlement(db, orgId)).usage.channel_units, 5);
 
     // Checkout must cover every listed rental unit (A 5 + B 4 + copy of A 5).
-    const low = await call("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 9 });
-    assert.equal(low.status, 400);
-    assert.match(low.body.detail, /14 unit\(s\)/);
-    const order = await call("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 14 });
+    const order = await call("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 9 });
+    assert.equal(order.body.price?.channel_units, 14, "charged for what's listed, not what was asked");
     assert.equal(order.status, 201, JSON.stringify(order.body));
     const vr = await call("POST", `/api/billing/checkout/${order.body.id}/verify`, { test_outcome: "success" });
     assert.equal(vr.status, 200, JSON.stringify(vr.body));

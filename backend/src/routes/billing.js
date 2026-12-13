@@ -131,13 +131,16 @@ export function billingRouter(db, services = {}) {
   // Start a plan purchase / renewal / upgrade.
   router.post("/checkout", handle(async (req, res) => {
     manage(req);
+    const ent = await entitlement(db, req.scope.org_id);
     let price;
     try {
-      price = priceFor(req.body?.plan, req.body?.interval, req.body?.units, req.body?.channel_units, req.body?.channel_hotels);
+      // The per-listing plan charges exactly what's listed; the host doesn't pick quantities.
+      price = PLANS[req.body?.plan]?.track_pricing
+        ? priceFor(req.body.plan, req.body?.interval, 0, ent.usage.rental_units, ent.usage.hotel_properties)
+        : priceFor(req.body?.plan, req.body?.interval, req.body?.units, req.body?.channel_units, req.body?.channel_hotels);
     } catch (err) {
       throw new InputError(err.message);
     }
-    const ent = await entitlement(db, req.scope.org_id);
     const perListing = PLANS[price.plan].track_pricing;
     if (perListing && price.channel_hotels < ent.usage.hotel_properties) {
       throw new InputError(`You've listed ${ent.usage.hotel_properties} hotel-type propert${ent.usage.hotel_properties === 1 ? "y" : "ies"} — pay for at least that many`);
