@@ -28,6 +28,7 @@ export function channexRouter(db, services = {}) {
   router.post("/catalog/tax-sets", cat.saveTaxSet);
   router.put("/catalog/tax-sets/:taxSetId", cat.saveTaxSet);
   router.post("/properties/:propertyId/sync", ctrl.syncProperty);
+  router.post("/properties/:propertyId/sync-all", ctrl.syncAll);
   router.get("/outbox", ctrl.listOutbox);
   router.post("/outbox/flush", ctrl.flushOutbox);
   router.post("/bookings/pull", ctrl.pullBookings);

@@ -411,6 +411,10 @@ p {
   top: -9px;
   left: 8px;
   font-size: 12px;
+  line-height: 16px;
+  padding: 0 4px;
+  background: var(--field-fill, #fff);
+  border-radius: 4px;
 }
 
 /* ── Cards & surfaces ── */
