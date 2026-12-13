@@ -43,6 +43,9 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
   const [instant, setInstant] = useState(initialQuery.get("instant") === "true");
   const [sort, setSort] = useState(initialQuery.get("sort") ?? "recommended");
   const [showMap, setShowMap] = useState(true);
+  // Like Homeyhuts: the landing page is a plain grid; the map only appears
+  // beside the results once a place is searched (typed place or city chip).
+  const [searchedPlace, setSearchedPlace] = useState(() => initialQuery.get("city") ?? initialQuery.get("q") ?? "");
   const [filters, setFilters] = useState<Json | null>(null);
   const [items, setItems] = useState<Json[]>([]);
   const [total, setTotal] = useState(0);
@@ -90,6 +93,7 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
         setItems([]);
         // Keeps the address bar at /stays?… so a search can be shared or refreshed.
         const q = query();
+        setSearchedPlace(q.city ?? q.q ?? "");
         delete q.guests;
         const s = new URLSearchParams(q).toString();
         window.history.replaceState(null, "", s ? `/stays?${s}` : "/stays");
@@ -298,6 +302,10 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
   );
 
   const place = city || where.trim();
+  const pinned = items.filter((s) => typeof s.lat === "number" && typeof s.lng === "number");
+  // No result has a map pin yet: an empty map adds nothing, so leave it out.
+  const mapAllowed = wide && searchedPlace !== "" && pinned.length > 0;
+  const mapOn = mapAllowed && showMap;
   const resultHeader = (
     <div className="row" style={{ gap: 8 }}>
       <div id="stays-count" className="grow">
@@ -310,7 +318,7 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
           {`Sort by: ${SORTS[sort]}`}
         </button>
       </PopupMenu>
-      {width >= 1100 ? (
+      {mapAllowed ? (
         <Button id="toggle-map" kind="text" icon="map" small onClick={() => setShowMap(!showMap)}>
           {showMap ? "Hide map" : "Show map"}
         </Button>
@@ -319,10 +327,9 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
   );
 
   // SliverGridDelegateWithMaxCrossAxisExtent(330, spacing 18): as many columns as needed to keep cards ≤ 330 px.
-  const listWidth = width - (wide && showMap ? width * 0.36 : 0) - pad * 2;
+  const listWidth = width - (mapOn ? width * 0.36 : 0) - pad * 2;
   const gridCols = Math.max(1, Math.ceil((listWidth + 18) / (330 + 18)));
 
-  const pinned = items.filter((s) => typeof s.lat === "number" && typeof s.lng === "number");
 
   return (
     <div className="col" style={{ height: "100vh", background: "#fff" }}>
@@ -411,7 +418,7 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
             ) : null}
           </div>
         </div>
-        {wide && showMap ? (
+        {mapOn ? (
           <div style={{ width: width * 0.36, flexShrink: 0, borderLeft: "1px solid var(--border)", position: "relative" }}>
             <LeafletMap key={items.map((e) => e.slug).join(",")} pins={pinned.map((s) => ({ lat: s.lat, lng: s.lng, label: money(Number(s.price_per_night)), onClick: () => open(s) }))} />
             {pinned.length === 0 ? (
