@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { taxedQuote } from "../gst.js";
 
 import {
   InputError,
@@ -12,7 +13,6 @@ import {
   findRoom,
   nowIso,
   occupies,
-  quote,
   requireRange,
   todayStr,
   toDate,
@@ -235,7 +235,7 @@ export function bookingsRouter(db, services = {}) {
       const guests = (Number(req.body?.adults) || 1) + (Number(req.body?.children) || 0);
       try {
         const snapshot = await assertAvailable(db, found.room, found.property, checkIn, checkOut);
-        return res.json({ available: true, ...quote(found.room, found.property, snapshot, guests) });
+        return res.json({ available: true, ...(await taxedQuote(db, found.room, found.property, snapshot, guests)) });
       } catch (err) {
         if (err instanceof InputError && err.status === 409) return res.json({ available: false, detail: err.message, ...err.extra });
         throw err;
@@ -265,7 +265,7 @@ export function bookingsRouter(db, services = {}) {
         const snapshot = isInquiry
           ? await roomNights(db, room, property, body.check_in, body.check_out)
           : await assertAvailable(db, room, property, body.check_in, body.check_out);
-        const q = quote(room, property, snapshot, adults + children);
+        const q = await taxedQuote(db, room, property, snapshot, adults + children);
         let total = q.total;
         if (body.total !== undefined && body.total !== null && body.total !== "") {
           total = Number(body.total);
@@ -437,7 +437,7 @@ export function bookingsRouter(db, services = {}) {
           const snapshot = await assertAvailable(db, found.room, found.property, checkIn, checkOut, b.id);
           Object.assign(set, { room_id: roomId, property_id: found.property.id, check_in: checkIn, check_out: checkOut });
           if (body.total === undefined) {
-            set.quote = quote(found.room, found.property, snapshot, (set.adults ?? b.adults) + (set.children ?? b.children ?? 0));
+            set.quote = await taxedQuote(db, found.room, found.property, snapshot, (set.adults ?? b.adults) + (set.children ?? b.children ?? 0));
             set.total = set.quote.total;
           }
           changes.push("stay dates/room");

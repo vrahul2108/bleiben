@@ -725,8 +725,10 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
             <hr className="divider" style={{ margin: "13px 0" }} />
             {line(`${money(Number(q.stay) / Number(q.nights))} × ${q.nights} night${q.nights === 1 ? "" : "s"}`, money(Number(q.stay)))}
             {Number(q.extra_guest_charge) > 0 ? line("Extra guests", money(Number(q.extra_guest_charge))) : null}
+            {q.tax != null && (q.tax as Json).inclusive !== true ? line(`${(q.tax as Json).label}`, money(Number((q.tax as Json).amount))) : null}
             <hr className="divider" style={{ margin: "9px 0" }} />
             {line("Total Price", money(Number(q.total)), true)}
+            {q.tax != null && (q.tax as Json).inclusive === true ? <div style={{ fontSize: 13, color: "var(--muted)" }}>{`Includes ${money(Number((q.tax as Json).amount))} ${`${(q.tax as Json).label}`.replace(" (included)", "")}`}</div> : null}
             {mode === "instant" && adv > 0 && adv < 100 ? <div style={{ fontSize: 13, color: "var(--muted)" }}>{`Pay ${adv}% now (${money(Math.ceil((Number(q.total) * adv) / 100))}), the rest at the property.`}</div> : null}
           </>
         ) : null}

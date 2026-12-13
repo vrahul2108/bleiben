@@ -1,4 +1,5 @@
-import { addDays, assertAvailable, assertStayRules, nights, quote, roomBasePrice, roomNights, todayStr } from "./bookings/core.js";
+import { addDays, assertAvailable, assertStayRules, nights, roomBasePrice, roomNights, todayStr } from "./bookings/core.js";
+import { taxedQuote } from "./gst.js";
 import { entitlement } from "./billing/subscription.js";
 
 /**
@@ -82,7 +83,7 @@ async function bestQuote(db, p, rooms, checkIn, checkOut, guestCount) {
     try {
       const snap = await assertAvailable(db, r, p, checkIn, checkOut);
       await assertStayRules(db, r, checkIn, checkOut);
-      const q = quote(r, p, snap, guestCount);
+      const q = await taxedQuote(db, r, p, snap, guestCount);
       if (!best || q.total < best.total) best = { room_id: r.id, nights: q.nights, total: q.total, per_night: Math.round(q.total / Math.max(1, q.nights)) };
     } catch {
       // not free

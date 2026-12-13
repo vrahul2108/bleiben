@@ -10,12 +10,27 @@ if (fs.existsSync(envPath)) {
   dotenv.config({ path: envPath, quiet: true });
 }
 
+function parseTrustProxy(raw) {
+  const v = String(raw ?? "").trim();
+  if (!v) return "loopback, linklocal, uniquelocal";
+  if (v === "true") return true;
+  if (v === "false") return false;
+  if (/^\d+$/.test(v)) return Number(v);
+  return v;
+}
+
 const nodeEnv = process.env.NODE_ENV || "development";
 
 export const config = {
   nodeEnv,
   isProduction: nodeEnv === "production",
   port: Number(process.env.PORT || 8000),
+  // Which proxies may set X-Forwarded-For, so req.ip is the visitor's real
+  // address (sessions, sign-in history, activity log) and not the proxy's
+  // 127.0.0.1. Default trusts proxies on the same machine or private network
+  // (nginx, a load balancer). Set TRUST_PROXY=false when the API faces the
+  // internet directly, or a hop count such as 1 behind one cloud proxy.
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   appName: process.env.APP_NAME || "Bleiben",
   secretKey: process.env.SECRET_KEY || "bleiben-dev-secret-change-me",
   tokenExpireMinutes: Number(process.env.ACCESS_TOKEN_EXPIRE_MINUTES || 60 * 24 * 7),
@@ -42,6 +57,15 @@ export const config = {
   // production, returned to the client as `dev_code` so local testing works.
   sms: {
     provider: process.env.SMS_PROVIDER || "",
+  },
+
+  // Meta WhatsApp Cloud API for guest and owner alerts (Settings → Notifications).
+  whatsapp: {
+    token: process.env.WHATSAPP_TOKEN || "",
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || "",
+    template: process.env.WHATSAPP_TEMPLATE || "",
+    language: process.env.WHATSAPP_TEMPLATE_LANG || "en",
+    apiVersion: process.env.WHATSAPP_API_VERSION || "v21.0",
   },
 
   otp: {

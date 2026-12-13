@@ -16,7 +16,8 @@ import { TeamPanel } from "../team/team-panel";
 import { BankTaxInfoSection } from "./bank-tax-info";
 
 type App = ReturnType<typeof useApp>;
-type Section = "personal" | "verification" | "bank" | "team";
+const SECTIONS = ["personal", "verification", "bank", "team"] as const;
+type Section = (typeof SECTIONS)[number];
 
 /** Account settings actions (`/api/account`); every change refreshes the user everywhere. Returns an error message or null. */
 async function userCall(auth: AuthController, call: () => Promise<Json>): Promise<string | null> {
@@ -38,7 +39,11 @@ export function AccountSettingsScreen() {
   const router = useRouter();
   const wide = useWidth() >= 900;
   const topWide = useWidth() >= 600;
-  const [section, setSection] = useState<Section>("personal");
+  // /account?section=bank opens a section directly (Settings → Payments links here).
+  const [section, setSection] = useState<Section>(() => {
+    const want = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("section");
+    return (SECTIONS as readonly string[]).includes(want ?? "") ? (want as Section) : "personal";
+  });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {

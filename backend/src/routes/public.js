@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { taxedQuote } from "../gst.js";
 
 import { Router } from "express";
 
@@ -8,7 +9,6 @@ import {
   assertStayRules,
   bookingCode,
   nowIso,
-  quote,
   requireRange,
   roomBasePrice,
   withLocks,
@@ -268,7 +268,7 @@ export function publicRouter(db, services = {}) {
         try {
           const snap = await assertAvailable(db, r, p, checkIn, checkOut);
           await assertStayRules(db, r, checkIn, checkOut);
-          const q = quote(r, p, snap, guests);
+          const q = await taxedQuote(db, r, p, snap, guests);
           const fits = guests <= (r.maxAdults ?? 2) + (r.maxChildren ?? 0);
           out.push({ room_id: r.id, available: fits, reason: fits ? null : "Too many guests for this room", ...q });
         } catch (err) {
@@ -302,7 +302,7 @@ export function publicRouter(db, services = {}) {
       const booking = await withLocks([`room:${room.id}`], async () => {
         const snap = await assertAvailable(db, room, p, body.check_in, body.check_out);
         await assertStayRules(db, room, body.check_in, body.check_out);
-        const q = quote(room, p, snap, adults + children);
+        const q = await taxedQuote(db, room, p, snap, adults + children);
         const pct = Math.min(100, Math.max(0, Number(p.advancePercent ?? 0)));
         const due = gw ? (pct > 0 && pct < 100 ? Math.ceil((q.total * pct) / 100) : q.total) : 0;
         return db.insertDoc("bookings", {
