@@ -31,8 +31,10 @@ export const NOTIFICATION_KINDS = {
 /** Defaults: everything on. Orgs override in Settings → Notifications. */
 export const DEFAULT_NOTIFICATION_PREFS = {
   guest_email: true,
+  guest_whatsapp: false,
   guest_sms: true,
   owner_email: true,
+  owner_whatsapp: false,
   events: Object.fromEntries(Object.keys(NOTIFICATION_KINDS).map((k) => [k, true])),
 };
 
@@ -102,13 +104,13 @@ function compose(kind, { booking, property, room, extra = {} }) {
   return lines[kind] ?? { title: extra.title ?? NOTIFICATION_KINDS[kind] ?? kind, body: extra.body ?? "" };
 }
 
-async function ownerEmails(db, orgId) {
+async function ownerContacts(db, orgId, field) {
   const members = await db.findDocs("memberships", { org_id: orgId, status: "active" });
   const out = [];
   for (const m of members) {
     if (!["owner", "manager"].includes(m.role)) continue;
     const u = await db.findUserById(m.user_id);
-    if (u?.email) out.push(u.email);
+    if (u?.[field]) out.push(u[field]);
   }
   return out;
 }
@@ -138,21 +140,31 @@ export async function notify(db, services, { orgId, kind, booking = null, extra 
     const deliveries = [];
     const mailer = services?.mailer;
     const sms = services?.sms;
+    const whatsapp = services?.whatsapp;
 
     if (enabled && guest && text.guestText && booking?.guest) {
       if (prefs.guest_email && booking.guest.email && mailer) {
         deliveries.push(await deliver("email", booking.guest.email, () =>
           mailer.send({ to: booking.guest.email, subject: text.guestSubject, text: text.guestText })));
       }
+      if (prefs.guest_whatsapp && booking.guest.phone && whatsapp) {
+        deliveries.push(await deliver("whatsapp", booking.guest.phone, () => whatsapp.send({ to: booking.guest.phone, text: text.sms ?? text.guestText })));
+      }
       const emailFailed = !booking.guest.email || deliveries.some((d) => d.channel === "email" && d.status === "failed");
-      if (prefs.guest_sms && emailFailed && booking.guest.phone && sms) {
+      const whatsappSent = deliveries.some((d) => d.channel === "whatsapp" && d.status === "sent");
+      if (prefs.guest_sms && emailFailed && !whatsappSent && booking.guest.phone && sms) {
         deliveries.push(await deliver("sms", booking.guest.phone, () => sms.send({ to: booking.guest.phone, text: text.sms })));
       }
     }
     if (enabled && owner && prefs.owner_email && mailer) {
-      for (const to of await ownerEmails(db, orgId)) {
+      for (const to of await ownerContacts(db, orgId, "email")) {
         deliveries.push(await deliver("owner_email", to, () =>
           mailer.send({ to, subject: `[${config.appName}] ${text.title}`, text: `${text.title}\n${text.body}\n\nOpen the Host Control Center: ${config.appBaseUrl}` })));
+      }
+    }
+    if (enabled && owner && prefs.owner_whatsapp && whatsapp) {
+      for (const to of await ownerContacts(db, orgId, "phone")) {
+        deliveries.push(await deliver("owner_whatsapp", to, () => whatsapp.send({ to, text: `${config.appName}: ${text.title}. ${text.body}` })));
       }
     }
     return await db.insertDoc("notifications", {

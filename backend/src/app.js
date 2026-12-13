@@ -2,7 +2,7 @@ import cors from "cors";
 import express from "express";
 
 import { config, corsOriginList } from "./config.js";
-import { EmailDeliveryError, createMailer, createSmsSender } from "./messaging.js";
+import { EmailDeliveryError, createMailer, createSmsSender, createWhatsAppSender } from "./messaging.js";
 import { requireUser, orgScope } from "./middleware/auth.js";
 import { accountRouter } from "./routes/account.js";
 import { adminRouter, isPlatformAdmin } from "./routes/admin.js";
@@ -35,12 +35,14 @@ import { membershipsFor } from "./session.js";
 export function createApp(db, services = {}) {
   const mailer = services.mailer ?? createMailer();
   const sms = services.sms ?? createSmsSender();
+  const whatsapp = services.whatsapp ?? createWhatsAppSender(undefined, services.fetch ?? fetch);
   const channex = services.channex ?? createChannexClient({ fetchImpl: services.fetch ?? fetch });
-  const channexOutbox = services.channexOutbox ?? createAriOutbox(db, channex, { services: { mailer, sms }, ...services.channexOutboxOptions });
+  const channexOutbox = services.channexOutbox ?? createAriOutbox(db, channex, { services: { mailer, sms, whatsapp }, ...services.channexOutboxOptions });
   // Shared with modules that send notifications / call gateways (tests inject fakes).
-  const svc = { mailer, sms, fetch: services.fetch, channex, channexOutbox, channexWebhookSecret: services.channexWebhookSecret };
+  const svc = { mailer, sms, whatsapp, fetch: services.fetch, channex, channexOutbox, channexWebhookSecret: services.channexWebhookSecret };
 
   const app = express();
+  app.set("trust proxy", config.trustProxy);
   app.use(cors({ origin: corsOriginList(), allowedHeaders: ["Content-Type", "Authorization", "X-Org-Id"] }));
   // Profile photos arrive as base64 JSON (up to 5 MB); everything else is small.
   app.use("/api/account/avatar", express.json({ limit: "8mb" }));
@@ -63,6 +65,7 @@ export function createApp(db, services = {}) {
         db: db.kind || "json",
         email: mailer.configured ? "smtp" : "console",
         sms: sms.configured ? "provider" : "console",
+        whatsapp: whatsapp.configured ? "cloud_api" : "console",
       });
     } catch (err) {
       return next(err);

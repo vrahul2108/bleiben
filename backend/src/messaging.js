@@ -62,6 +62,9 @@ export function createMailer(smtp = config.smtp) {
 export function createSmsSender(sms = config.sms) {
   return {
     configured: Boolean(sms.provider),
+    // No provider is wired, so nothing actually reaches a phone yet. Settings
+    // shows this so hosts don't think guests are getting texts.
+    live: false,
     async send({ to, text }) {
       // TODO(sms): plug in an SMS/WhatsApp provider (e.g. MSG91, Twilio) here.
       console.log(`[sms:dev] to=${to} ${text}`);
@@ -116,5 +119,50 @@ export function inviteEmail({ url, orgName, inviterName, role, days }) {
       `${who} invited you to join <b>${escapeHtml(orgName)}</b> as <b>${escapeHtml(role)}</b>. The invite expires in ${days} days.`,
       { url, label: "Accept invite" },
     ),
+  };
+}
+
+/** "+91 98765 43210", "09876543210", "9876543210" → "919876543210" (WhatsApp wants digits only). */
+export function waNumber(phone) {
+  const d = String(phone ?? "").replace(/\D/g, "");
+  if (d.length === 10) return `91${d}`;
+  if (d.length === 11 && d.startsWith("0")) return `91${d.slice(1)}`;
+  return d.length >= 11 && d.length <= 15 ? d : null;
+}
+
+/**
+ * WhatsApp sender (Meta WhatsApp Cloud API). Business-initiated messages
+ * must use a template Meta has approved, so every message goes out as the
+ * template WHATSAPP_TEMPLATE with the text as its single {{1}} parameter,
+ * e.g. a Utility template "booking_update" whose body is just "{{1}}".
+ * Without WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID messages are logged.
+ */
+export function createWhatsAppSender(wa = config.whatsapp, fetchImpl = fetch) {
+  const configured = Boolean(wa?.token && wa?.phoneNumberId && wa?.template);
+  return {
+    configured,
+    live: configured,
+    async send({ to, text }) {
+      const number = waNumber(to);
+      if (!number) throw new Error("Not a valid phone number for WhatsApp");
+      const clean = String(text ?? "").replace(/\s*\n+\s*/g, " ").slice(0, 1000);
+      if (!configured) {
+        console.log(`[whatsapp:dev] to=${number} ${clean}`);
+        return { delivered: false };
+      }
+      const res = await fetchImpl(`https://graph.facebook.com/${wa.apiVersion}/${wa.phoneNumberId}/messages`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${wa.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to: number,
+          type: "template",
+          template: { name: wa.template, language: { code: wa.language }, components: [{ type: "body", parameters: [{ type: "text", text: clean }] }] },
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error?.message ?? `WhatsApp error ${res.status}`);
+      return { delivered: true, id: body?.messages?.[0]?.id ?? null };
+    },
   };
 }

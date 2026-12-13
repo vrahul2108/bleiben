@@ -77,10 +77,10 @@ export function SettingsScreen({ api, membership, initialTab = 0 }: { api: ApiCl
       </div>
     );
   const tabs: [string, ReactNode][] = [
-    ["Organisation", <OrgTab key={`o${version}`} data={s.organization} canEdit={canEdit} api={api} onSave={(b) => save("/api/settings/organization", b, "Organisation saved")} onReload={load} />],
-    ["Property defaults", <PrefsTab key={`p${version}`} data={s.preferences} canEdit={canEdit} onSave={(b) => save("/api/settings/preferences", b, "Defaults saved")} />],
-    ["Notifications", <NotifTab key="n" data={s.notifications} kinds={s.notification_kinds} canEdit={canEdit} onSave={(b) => save("/api/settings/notifications", b, "Notification settings saved")} />],
-    ["Payments", <GatewayTab key={`g${version}`} data={s.payment_gateway} canEdit={isOwner} onSave={(b) => save("/api/settings/payment-gateway", b, "Payment settings saved", true)} />],
+    ["Organisation", <OrgTab key={`o${version}`} data={s.organization} completeness={s.profile_completeness} canEdit={canEdit} api={api} onSave={(b) => save("/api/settings/organization", b, "Organisation saved")} onReload={load} />],
+    ["Property defaults", <PrefsTab key={`p${version}`} data={s.preferences} policies={(s.policy_details ?? []) as Json[]} canEdit={canEdit} onSave={(b) => save("/api/settings/preferences", b, "Defaults saved")} />],
+    ["Notifications", <NotifTab key="n" data={s.notifications} kinds={s.notification_kinds} status={s.channel_status ?? {}} canEdit={canEdit} onSave={(b) => save("/api/settings/notifications", b, "Notification settings saved")} />],
+    ["Payments", <GatewayTab key={`g${version}`} data={s.payment_gateway} direct={s.direct_payments ?? {}} canEdit={isOwner} canEditPayout={canEdit} onOpenPayout={() => router.push("/account?section=bank")} onSave={(b) => save("/api/settings/payment-gateway", b, "Payment settings saved", true)} />],
     ["Security", <SecurityTab key="s" api={api} />],
     ["Activity log", <ActivityTab key="a" api={api} />],
     [
@@ -108,7 +108,7 @@ export function SettingsScreen({ api, membership, initialTab = 0 }: { api: ApiCl
   );
 }
 
-function OrgTab({ data, canEdit, api, onSave, onReload }: { data: Json; canEdit: boolean; api: ApiClient; onSave: (b: Record<string, Json>) => void; onReload: () => void }) {
+function OrgTab({ data, completeness, canEdit, api, onSave, onReload }: { data: Json; completeness?: Json; canEdit: boolean; api: ApiClient; onSave: (b: Record<string, Json>) => void; onReload: () => void }) {
   const app = useApp();
   const keys = ["name", "legal_name", "contact_email", "contact_phone", "website", "gstin", "description"];
   const addr = ["line", "city", "state", "postal_code", "country"];
@@ -117,9 +117,28 @@ function OrgTab({ data, canEdit, api, onSave, onReload }: { data: Json; canEdit:
     ...Object.fromEntries(addr.map((k) => [`a_${k}`, `${data.address_parts?.[k] ?? (k === "country" ? "India" : "")}`])),
   }));
   const fileRef = useRef<HTMLInputElement>(null);
-  const f = (k: string, label: string, lines = 1) => (
-    <TextField id={`org-${k}`} label={label} value={c[k]} onChange={(v) => setC((x) => ({ ...x, [k]: v }))} disabled={!canEdit} multiline={lines > 1} rows={lines} style={{ marginBottom: 10 }} />
+  const f = (k: string, label: string, lines = 1, helper?: string) => (
+    <TextField id={`org-${k}`} label={label} value={c[k]} onChange={(v) => setC((x) => ({ ...x, [k]: v }))} disabled={!canEdit} multiline={lines > 1} rows={lines} helper={helper} style={{ marginBottom: 10 }} />
   );
+  // A 6-digit PIN fills in city and state when they're empty (India Post lookup; failures are ignored).
+  const pin = c.a_postal_code.trim();
+  useEffect(() => {
+    if (!/^[1-9][0-9]{5}$/.test(pin) || (c.a_city && c.a_state)) return;
+    let gone = false;
+    fetch(`https://api.postalpincode.in/pincode/${pin}`)
+      .then((r) => r.json())
+      .then((j) => {
+        const po = j?.[0]?.Status === "Success" ? j[0].PostOffice?.[0] : null;
+        if (!gone && po) setC((x) => ({ ...x, a_city: x.a_city || po.District || "", a_state: x.a_state || po.State || "" }));
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pin]);
+  const missing = ((completeness?.missing as Json[]) ?? []).map((m) => `${m.label}`);
+  const percent = Number(completeness?.percent ?? 100);
   const logo = data.logo_url as string | null;
   const upload = async (file: File | undefined) => {
     if (!file) return;
@@ -132,6 +151,17 @@ function OrgTab({ data, canEdit, api, onSave, onReload }: { data: Json; canEdit:
   };
   return (
     <Pane>
+      {percent < 100 ? (
+        <div style={{ background: "var(--warning-soft)", color: "var(--warning-ink)", borderRadius: 12, padding: "12px 14px", marginBottom: 18 }}>
+          <div className="row" style={{ justifyContent: "space-between", fontWeight: 700, fontSize: 14 }}>
+            <span>Your business profile is {percent}% complete</span>
+          </div>
+          <div style={{ height: 6, background: "rgba(0,0,0,0.08)", borderRadius: 6, margin: "8px 0" }}>
+            <div style={{ width: `${percent}%`, height: "100%", background: "var(--forest)", borderRadius: 6 }} />
+          </div>
+          <div style={{ fontSize: 13 }}>Guests see these on your booking page and invoices. Still missing: {missing.join(", ")}.</div>
+        </div>
+      ) : null}
       <Section title="Logo">
         <div className="row" style={{ gap: 12 }}>
           <div className="center" style={{ width: 72, height: 72, background: "var(--sage)", borderRadius: 12, overflow: "hidden" }}>
@@ -147,21 +177,21 @@ function OrgTab({ data, canEdit, api, onSave, onReload }: { data: Json; canEdit:
         </div>
       </Section>
       <Section title="Business">
-        {f("name", "Business name")}
-        {f("legal_name", "Legal name (for invoices)")}
-        {f("gstin", "GSTIN (optional)")}
+        {f("name", "Business name *", 1, "Shown to guests, e.g. your homestay's name")}
+        {f("legal_name", "Legal name (for invoices) *")}
+        {f("gstin", "GSTIN (optional)", 1, data.gstin_state ? `Registered in ${data.gstin_state}` : "15 characters, e.g. 05ABCDE1234F1Z5")}
         {f("description", "About the business", 3)}
       </Section>
       <Section title="Contact">
-        {f("contact_email", "Contact email")}
-        {f("contact_phone", "Contact phone")}
+        {f("contact_email", "Contact email *")}
+        {f("contact_phone", "Contact phone *", 1, "With country code, e.g. +91 98765 43210")}
         {f("website", "Website")}
       </Section>
       <Section title="Address">
-        {f("a_line", "Street address")}
-        {f("a_city", "City")}
-        {f("a_state", "State")}
-        {f("a_postal_code", "PIN code")}
+        {f("a_postal_code", "PIN code *", 1, "Fills in city and state")}
+        {f("a_line", "Street address *")}
+        {f("a_city", "City *")}
+        {f("a_state", "State *")}
         {f("a_country", "Country")}
       </Section>
       {canEdit ? (
@@ -173,7 +203,22 @@ function OrgTab({ data, canEdit, api, onSave, onReload }: { data: Json; canEdit:
   );
 }
 
-function PrefsTab({ data, canEdit, onSave }: { data: Json; canEdit: boolean; onSave: (b: Record<string, Json>) => void }) {
+const gstModes: { value: string; label: string }[] = [
+  { value: "off", label: "Don't add GST" },
+  { value: "auto", label: "Automatic: 5% up to ₹7,500 a night, 18% above" },
+  { value: "fixed", label: "A fixed rate I choose" },
+];
+const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
+/** What a guest pays for one night at `price` with these settings (mirrors backend/src/gst.js). */
+function gstExample(price: number, mode: string, fixed: number, inclusive: boolean) {
+  if (mode === "off") return `${inr(price)} — no GST added`;
+  const rate = mode === "fixed" ? fixed : (inclusive ? price / 1.05 : price) <= 7500 ? 5 : 18;
+  if (inclusive) return `${inr(price)} — includes ${inr(price - price / (1 + rate / 100))} GST at ${rate}%`;
+  return `${inr(price)} + ${inr((price * rate) / 100)} GST at ${rate}% = ${inr(price * (1 + rate / 100))}`;
+}
+
+function PrefsTab({ data, policies, canEdit, onSave }: { data: Json; policies: Json[]; canEdit: boolean; onSave: (b: Record<string, Json>) => void }) {
   const app = useApp();
   const [inT, setIn] = useState(`${data.check_in_time}`);
   const [outT, setOut] = useState(`${data.check_out_time}`);
@@ -181,6 +226,8 @@ function PrefsTab({ data, canEdit, onSave }: { data: Json; canEdit: boolean; onS
   const [incl, setIncl] = useState(data.prices_include_tax === true);
   const [tax, setTax] = useState(`${data.tax_percent}`);
   const [adv, setAdv] = useState(`${data.default_advance_percent}`);
+  const [gstMode, setGstMode] = useState(`${data.gst_mode ?? "off"}`);
+  const policyText = `${policies.find((p) => p.key === policy)?.text ?? ""}`;
   const time = async (checkIn: boolean) => {
     const v = await app.openDialog<string>((close) => <TimePicker initial={checkIn ? inT : outT} close={close} />, { width: 320, white: true });
     if (v) (checkIn ? setIn : setOut)(v);
@@ -195,17 +242,31 @@ function PrefsTab({ data, canEdit, onSave }: { data: Json; canEdit: boolean; onS
       </Section>
       <Section title="Cancellation policy">
         <SelectField value={policyLabels[policy] ? policy : "flexible"} options={Object.entries(policyLabels).map(([v, l]) => ({ value: v, label: l }))} onChange={setPolicy} disabled={!canEdit} />
+        {policyText ? (
+          <div className="row" style={{ gap: 8, marginTop: 8, fontSize: 13.5, color: "var(--muted)", alignItems: "flex-start" }}>
+            <Icon name="info" size={18} />
+            <span>{`Guests will see: ${policyText}`}</span>
+          </div>
+        ) : null}
       </Section>
       <Section title="Tax and pricing">
-        <TextField id="pref-tax" label="GST on room tariff (%)" value={tax} onChange={setTax} filter={filters.amount} inputMode="decimal" disabled={!canEdit} helper="e.g. 0, 5, 12 or 18 depending on your tariff slab" />
-        <SwitchTile title="Prices already include tax" checked={incl} onChange={setIncl} disabled={!canEdit} />
+        <SelectField label="GST on room tariff" value={gstMode} options={gstModes} onChange={setGstMode} disabled={!canEdit} />
+        {gstMode === "fixed" ? (
+          <TextField id="pref-tax" label="GST rate (%)" value={tax} onChange={setTax} filter={filters.amount} inputMode="decimal" disabled={!canEdit} helper="Only if your accountant gave you a rate. Rooms are 5% (up to ₹7,500 a night) or 18% (above)." style={{ marginTop: 10 }} />
+        ) : null}
+        {gstMode !== "off" ? <SwitchTile title="Prices already include GST" subtitle={incl ? "GST is shown inside the price" : "GST is added on top at checkout"} checked={incl} onChange={setIncl} disabled={!canEdit} /> : null}
+        <div style={{ fontSize: 13, color: "var(--muted)", margin: "4px 0 12px" }}>
+          <div>{`Example, ₹4,000 a night: ${gstExample(4000, gstMode, parseFloat(tax) || 0, incl)}`}</div>
+          <div>{`Example, ₹9,000 a night: ${gstExample(9000, gstMode, parseFloat(tax) || 0, incl)}`}</div>
+          {gstMode === "off" ? <div>{"Choose Automatic once you're registered for GST."}</div> : null}
+        </div>
         <TextField label="Default advance for new properties (%)" value={adv} onChange={setAdv} filter={filters.digits} inputMode="numeric" disabled={!canEdit} />
       </Section>
       {canEdit ? (
         <Button
           id="save-prefs"
           style={{ width: 180 }}
-          onClick={() => onSave({ check_in_time: inT, check_out_time: outT, cancellation_policy: policy, tax_percent: parseFloat(tax) || 0, prices_include_tax: incl, default_advance_percent: parseInt(adv) || 0 })}
+          onClick={() => onSave({ check_in_time: inT, check_out_time: outT, cancellation_policy: policy, gst_mode: gstMode, tax_percent: parseFloat(tax) || 0, prices_include_tax: incl, default_advance_percent: parseInt(adv) || 0 })}
         >
           Save
         </Button>
@@ -236,15 +297,23 @@ function TimePicker({ initial, close }: { initial: string; close: (v?: string) =
   );
 }
 
-function NotifTab({ data, kinds, canEdit, onSave }: { data: Json; kinds: Record<string, string>; canEdit: boolean; onSave: (b: Record<string, Json>) => void }) {
+function NotifTab({ data, kinds, status, canEdit, onSave }: { data: Json; kinds: Record<string, string>; status: Json; canEdit: boolean; onSave: (b: Record<string, Json>) => void }) {
   const events = (data.events ?? {}) as Record<string, boolean>;
   const sw = (label: string, sub: string, key: string) => <SwitchTile key={key} title={label} subtitle={sub} checked={data[key] === true} onChange={(v) => onSave({ [key]: v })} disabled={!canEdit} />;
   return (
     <Pane>
       <Section title="Channels">
         {sw("Email guests", "Confirmations, payment receipts and cancellations", "guest_email")}
-        {sw("SMS guests without email", "Fallback when a guest has no email or it fails", "guest_sms")}
+        {sw("WhatsApp guests", "Same messages on the guest's phone number", "guest_whatsapp")}
+        {sw("SMS guests without email", "Fallback when a guest has no email and WhatsApp wasn't sent", "guest_sms")}
         {sw("Email the owner and managers", "Alerts for new bookings, payments and calendar problems", "owner_email")}
+        {sw("WhatsApp the owner and managers", "The same alerts on the phone number in their profile", "owner_whatsapp")}
+        {status.whatsapp !== true || status.sms !== true ? (
+          <div style={{ background: "var(--warning-soft)", color: "var(--warning-ink)", borderRadius: 12, padding: "10px 14px", marginTop: 8, fontSize: 13 }}>
+            {[status.whatsapp !== true ? "WhatsApp" : null, status.sms !== true ? "SMS" : null].filter(Boolean).join(" and ")}
+            {" isn't connected yet, so those messages are saved in Inbox → Notifications but not sent. Email works as normal."}
+          </div>
+        ) : null}
       </Section>
       <Section title="Events" help="Turned-off events still appear in Inbox → Notifications, but nothing is sent.">
         {Object.entries(kinds).map(([k, v]) => (
@@ -255,7 +324,7 @@ function NotifTab({ data, kinds, canEdit, onSave }: { data: Json; kinds: Record<
   );
 }
 
-function GatewayTab({ data, canEdit, onSave }: { data: Json; canEdit: boolean; onSave: (b: Record<string, Json>) => void }) {
+function GatewayTab({ data, direct, canEdit, canEditPayout, onOpenPayout, onSave }: { data: Json; direct: Json; canEdit: boolean; canEditPayout: boolean; onOpenPayout: () => void; onSave: (b: Record<string, Json>) => void }) {
   const [provider, setProvider] = useState(`${data.provider}`);
   const [keyId, setKeyId] = useState(`${data.key_id ?? ""}`);
   const [secret, setSecret] = useState("");
@@ -288,6 +357,24 @@ function GatewayTab({ data, canEdit, onSave }: { data: Json; canEdit: boolean; o
           </div>
         </Section>
       ) : null}
+      <Section title="Guests paying you directly" help="With online payments off, guests who send a booking request see these details to pay the advance by UPI or bank transfer. You confirm the booking once the money arrives.">
+        <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: "12px 14px" }}>
+          <div className="row" style={{ gap: 10 }}>
+            <Icon name="qr_code_2" color="var(--forest)" />
+            <div className="grow">
+              <div style={{ fontSize: 15 }}>{direct.upi_id ? `UPI: ${direct.upi_id}` : "No UPI ID added"}</div>
+              <div className="muted" style={{ fontSize: 13 }}>
+                {`${direct.has_bank === true ? "Bank account added" : "No bank account added"} · ${direct.shared_with_guests === true ? "shown to guests" : "not shown to guests"}`}
+              </div>
+            </div>
+            {canEditPayout ? (
+              <Button kind="outline" onClick={onOpenPayout}>
+                {direct.upi_id || direct.has_bank === true ? "Edit" : "Add UPI or bank"}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </Section>
       {!canEdit ? <div className="muted">Only the owner can change payment settings.</div> : null}
       {canEdit ? (
         <Button
@@ -396,7 +483,13 @@ function ActivityTab({ api }: { api: ApiClient }) {
         <div key={i} className="row" style={{ gap: 16, padding: "6px 0" }}>
           <Icon name="history" size={18} />
           <div>
-            <div style={{ fontSize: 14 }}>{`${a.action}`}</div>
+            <div style={{ fontSize: 14 }}>
+              {`${a.action}`}
+              {a.target_label ? <strong>{` · ${a.target_label}`}</strong> : null}
+            </div>
+            {Array.isArray(a.fields) && a.fields.length ? (
+              <div style={{ fontSize: 12.5 }}>{`Changed: ${(a.fields as string[]).map((x) => x.replace(/[._]/g, " ")).join(", ")}`}</div>
+            ) : null}
             <div className="muted" style={{ fontSize: 12.5 }}>{`${a.user_name} · ${when(a.at)}`}</div>
           </div>
         </div>

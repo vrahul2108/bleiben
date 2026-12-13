@@ -2,6 +2,9 @@ import { Router } from "express";
 
 import { InputError, nowIso } from "../bookings/core.js";
 import { config } from "../config.js";
+import { GST_HIGH, GST_LOW, GST_MODES, GST_THRESHOLD } from "../gst.js";
+import { gstinState, profileCompleteness } from "../gstin.js";
+import { POLICY_TEXT } from "../marketplace.js";
 import { DEFAULT_NOTIFICATION_PREFS, NOTIFICATION_KINDS, orgPrefs } from "../notify.js";
 import { PROVIDERS, checkRazorpayKeys, mask, openSecret, sealSecret, testModeAllowed } from "../payments/gateway.js";
 import { can } from "../roles.js";
@@ -27,12 +30,15 @@ const handle = (fn) => async (req, res, next) => {
 const POLICIES = ["flexible", "moderate", "strict", "non_refundable"];
 const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d$/;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$/;
+const PIN_RE = /^[1-9][0-9]{5}$/;
+const POLICY_LABELS = { flexible: "Flexible", moderate: "Moderate", strict: "Strict", non_refundable: "Non-refundable" };
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 const DEFAULT_PREFERENCES = {
   check_in_time: "13:00",
   check_out_time: "11:00",
   cancellation_policy: "flexible",
+  gst_mode: "off",
   tax_percent: 0,
   prices_include_tax: true,
   default_advance_percent: 0,
@@ -59,6 +65,12 @@ async function gatewayView(db, orgId) {
 
 export function settingsRouter(db, services = {}) {
   const router = Router();
+  // What actually reaches people today (console stubs don't).
+  const channelStatus = () => ({
+    email: Boolean(services.mailer?.configured),
+    sms: Boolean(services.sms?.live),
+    whatsapp: Boolean(services.whatsapp?.live),
+  });
   const fetchImpl = services.fetch ?? fetch;
   const need = (req, permission) => {
     if (!can(req.membership?.role, permission)) throw new InputError("Your role can't change these settings", 403);
@@ -67,13 +79,23 @@ export function settingsRouter(db, services = {}) {
   router.get("/", handle(async (req, res) => {
     const org = await db.findDoc("organizations", { id: req.scope.org_id });
     const s = await settingsDoc(db, req.scope.org_id);
+    const payout = await payoutDoc(db, req.scope.org_id);
     return res.json({
-      organization: { name: org.name, ...s.profile },
+      organization: { name: org.name, ...s.profile, gstin_state: gstinState(s.profile?.gstin) },
+      profile_completeness: profileCompleteness(s.profile, org),
       preferences: { ...DEFAULT_PREFERENCES, ...s.preferences },
       policies: POLICIES,
+      policy_details: POLICIES.map((key) => ({ key, label: POLICY_LABELS[key], text: POLICY_TEXT[key] ?? "" })),
+      gst: { modes: GST_MODES, threshold: GST_THRESHOLD, low: GST_LOW, high: GST_HIGH },
       notifications: await orgPrefs(db, req.scope.org_id),
       notification_kinds: NOTIFICATION_KINDS,
+      channel_status: channelStatus(),
       payment_gateway: await gatewayView(db, req.scope.org_id),
+      direct_payments: {
+        upi_id: payout?.upi_id || null,
+        has_bank: Boolean(payout?.account_number),
+        shared_with_guests: Boolean(payout) && payout.share_with_guests !== false,
+      },
     });
   }));
 
@@ -87,7 +109,13 @@ export function settingsRouter(db, services = {}) {
       if (name.length < 2) throw new InputError("Business name must be at least 2 characters");
       await db.updateDoc("organizations", { id: req.scope.org_id }, { name });
     }
-    for (const k of ["legal_name", "contact_phone", "website", "description"]) {
+    if (b.contact_phone !== undefined) {
+      const ph = String(b.contact_phone).trim();
+      const digits = ph.replace(/\D/g, "");
+      if (ph && (digits.length < 10 || digits.length > 13)) throw new InputError("Enter a valid phone number, e.g. +91 98765 43210");
+      profile.contact_phone = ph.slice(0, 20);
+    }
+    for (const k of ["legal_name", "website", "description"]) {
       if (b[k] !== undefined) profile[k] = String(b[k]).trim().slice(0, k === "description" ? 500 : 120);
     }
     if (b.contact_email !== undefined) {
@@ -102,6 +130,8 @@ export function settingsRouter(db, services = {}) {
     }
     if (b.address !== undefined) {
       const a = b.address ?? {};
+      const pin = String(a.postal_code ?? "").trim();
+      if (pin && String(a.country ?? "India").trim().toLowerCase() === "india" && !PIN_RE.test(pin)) throw new InputError("PIN code should be 6 digits");
       profile.address_parts = {
         line: String(a.line ?? "").trim().slice(0, 200),
         city: String(a.city ?? "").trim().slice(0, 80),
@@ -109,6 +139,8 @@ export function settingsRouter(db, services = {}) {
         postal_code: String(a.postal_code ?? "").trim().slice(0, 12),
         country: String(a.country ?? "India").trim().slice(0, 60),
       };
+      // A GSTIN already tells us the state.
+      if (!profile.address_parts.state && gstinState(profile.gstin)) profile.address_parts.state = gstinState(profile.gstin);
       profile.address = Object.values(profile.address_parts).filter(Boolean).join(", ");
     }
     await db.updateDoc("org_settings", { id: s.id }, { profile, updated_at: nowIso() });
@@ -140,6 +172,10 @@ export function settingsRouter(db, services = {}) {
       if (!POLICIES.includes(b.cancellation_policy)) throw new InputError("Choose a cancellation policy");
       p.cancellation_policy = b.cancellation_policy;
     }
+    if (b.gst_mode !== undefined) {
+      if (!GST_MODES.includes(b.gst_mode)) throw new InputError("Choose how GST is charged");
+      p.gst_mode = b.gst_mode;
+    }
     if (b.tax_percent !== undefined) {
       const t = Number(b.tax_percent);
       if (!Number.isFinite(t) || t < 0 || t > 28) throw new InputError("Tax must be between 0 and 28%");
@@ -161,7 +197,7 @@ export function settingsRouter(db, services = {}) {
     const s = await settingsDoc(db, req.scope.org_id);
     const cur = await orgPrefs(db, req.scope.org_id);
     const next = { ...cur };
-    for (const k of ["guest_email", "guest_sms", "owner_email"]) if (typeof b[k] === "boolean") next[k] = b[k];
+    for (const k of ["guest_email", "guest_whatsapp", "guest_sms", "owner_email", "owner_whatsapp"]) if (typeof b[k] === "boolean") next[k] = b[k];
     if (b.events && typeof b.events === "object") {
       for (const [k, v] of Object.entries(b.events)) if (k in DEFAULT_NOTIFICATION_PREFS.events && typeof v === "boolean") next.events[k] = v;
     }
@@ -221,7 +257,7 @@ export function settingsRouter(db, services = {}) {
     let list = await db.findDocs("audit_logs", { org_id: req.scope.org_id });
     if (req.query.user_id) list = list.filter((l) => l.user_id === Number(req.query.user_id));
     const q = String(req.query.q ?? "").trim().toLowerCase();
-    if (q) list = list.filter((l) => `${l.action} ${l.user_name}`.toLowerCase().includes(q));
+    if (q) list = list.filter((l) => `${l.action} ${l.user_name} ${l.target_label ?? ""}`.toLowerCase().includes(q));
     list.sort((a, b) => (a.at < b.at ? 1 : -1));
     const page = Math.max(1, Number(req.query.page) || 1);
     const size = 50;
