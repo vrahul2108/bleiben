@@ -39,7 +39,33 @@ const WIZARD = {
   Tent: ["holiday_home", "vacation_rental"],
   Cabin: ["chalet", "vacation_rental"],
   Castle: ["country_house", "vacation_rental"],
+  // Current wizard tiles — hotel track.
+  "Hotel / Boutique Hotel": ["hotel", "hotel"],
+  Resort: ["resort", "hotel"],
+  "Guest House": ["guest_house", "hotel"],
+  Hostel: ["hostel", "hotel"],
+  Inn: ["inn", "hotel"],
+  Motel: ["motel", "hotel"],
+  "Apart-hotel": ["apart_hotel", "hotel"],
+  "Capsule Hotel": ["capsule_hotel", "hotel"],
+  Riad: ["riad", "hotel"],
+  Ryokan: ["ryokan", "hotel"],
+  // Current wizard tiles — vacation-rental track.
+  "Apartment / Flat": ["apartment", "vacation_rental"],
+  "House / Holiday Home / Beach House": ["holiday_home", "vacation_rental"],
+  Homestay: ["homestay", "vacation_rental"],
+  "Cottage / Chalet / Cabin": ["chalet", "vacation_rental"],
+  "Farm Stay / Farm House": ["farm_stay", "vacation_rental"],
+  "Country House / Castle": ["country_house", "vacation_rental"],
+  "Boat / Boat House": ["boat", "vacation_rental"],
 };
+
+test("the wizard tiles cover every documented Channex type, and nothing else", () => {
+  const tiles = ["Hotel / Boutique Hotel", "Resort", "Guest House", "Bed & Breakfast", "Hostel", "Lodge", "Inn", "Motel", "Apart-hotel", "Capsule Hotel", "Riad", "Ryokan", "Apartment / Flat", "Villa", "House / Holiday Home / Beach House", "Homestay", "Cottage / Chalet / Cabin", "Farm Stay / Farm House", "Country House / Castle", "Boat / Boat House", "Unique Stay"];
+  const sent = new Set(tiles.map((l) => toChannexType(l)));
+  assert.ok(!sent.has(null));
+  assert.deepEqual([...sent].sort(), [...HOTEL_TYPES, ...VACATION_RENTAL_TYPES].sort());
+});
 
 test("every wizard type maps to a documented Channex type and track", () => {
   for (const [label, [type, track]] of Object.entries(WIZARD)) {

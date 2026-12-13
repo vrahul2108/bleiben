@@ -293,3 +293,76 @@ test("properties: protected fields, search/filter, rooms & units, publish slug, 
     assert.equal(vWrite.status, 403);
   });
 });
+
+test("rooms & rates photos: uploaded per room type, mirrored into the listing's photos", async (t) => {
+  const db = memoryDb(t);
+  const fakes = fakeServices();
+
+  await withServer(db, fakes.services, async (call) => {
+    const host = await signUp(call, fakes, { name: "Meera Host", email: "meera@example.com" });
+    const token = host.access_token;
+    const org = host.memberships[0].org_id;
+    const id = (await call("POST", "/api/properties", { token, org, body: { property_type: "Hotel / Boutique Hotel", title: "Hill Inn" } })).body.id;
+    const deluxe = (await call("POST", `/api/properties/${id}/rooms`, { token, org, body: { name: "Deluxe", base_price: 3000 } })).body;
+    const suite = (await call("POST", `/api/properties/${id}/rooms`, { token, org, body: { name: "Suite", base_price: 6000 } })).body;
+    assert.deepEqual(deluxe.photos, []);
+
+    const up = async (room) => call("POST", `/api/properties/${id}/rooms/${room.id}/photos`, { token, org, body: { data: PNG_1PX } });
+    const a = await up(deluxe);
+    assert.equal(a.status, 201);
+    assert.ok(a.body.url.startsWith(`/media/properties/${id}/rooms/${deluxe.id}/`));
+    assert.deepEqual(a.body.room.photos, [a.body.url]);
+    const b = await up(deluxe);
+    const c = await up(suite);
+    assert.equal((await call("POST", `/api/properties/${id}/rooms/${suite.id}/photos`, { token, org, body: { data: "bm90IGFuIGltYWdl" } })).status, 400);
+
+    // The listing carries every room photo; the first one is the cover.
+    let p = (await call("GET", `/api/properties/${id}`, { token, org })).body;
+    assert.deepEqual(p.photos, [a.body.url, b.body.url, c.body.url]);
+    assert.equal(p.cover_photo ?? p.coverPhoto, a.body.url);
+    assert.deepEqual(p.rooms.find((r) => r.id === suite.id).photos, [c.body.url]);
+
+    // A wizard step save that doesn't send photos leaves them alone.
+    await call("PUT", `/api/properties/${id}`, { token, org, body: { current_step: "check_in_out", title: "Hill Inn" } });
+    p = (await call("GET", `/api/properties/${id}`, { token, org })).body;
+    assert.equal(p.photos.length, 3);
+
+    // Removing a photo takes it off the room and the listing (and moves the cover).
+    const del = await call("DELETE", `/api/properties/${id}/rooms/${deluxe.id}/photos?url=${encodeURIComponent(a.body.url)}`, { token, org });
+    assert.equal(del.status, 200);
+    assert.deepEqual(del.body.room.photos, [b.body.url]);
+    assert.equal((await call("DELETE", `/api/properties/${id}/rooms/${deluxe.id}/photos?url=${encodeURIComponent(c.body.url)}`, { token, org })).status, 404);
+    p = (await call("GET", `/api/properties/${id}`, { token, org })).body;
+    assert.deepEqual(p.photos, [b.body.url, c.body.url]);
+    assert.equal(p.cover_photo ?? p.coverPhoto, b.body.url);
+
+    // Archiving a room takes its photos off the listing.
+    assert.equal((await call("DELETE", `/api/properties/${id}/rooms/${suite.id}`, { token, org })).status, 204);
+    p = (await call("GET", `/api/properties/${id}`, { token, org })).body;
+    assert.deepEqual(p.photos, [b.body.url]);
+  });
+});
+
+test("caretaker phone: Indian mobile numbers only, stored as +91XXXXXXXXXX", async (t) => {
+  const db = memoryDb(t);
+  const fakes = fakeServices();
+
+  await withServer(db, fakes.services, async (call) => {
+    const host = await signUp(call, fakes, { name: "Kiran Host", email: "kiran@example.com" });
+    const token = host.access_token;
+    const org = host.memberships[0].org_id;
+    const id = (await call("POST", "/api/properties", { token, org, body: { property_type: "Villa", title: "Sea Villa" } })).body.id;
+    const save = (phone) => call("PUT", `/api/properties/${id}`, { token, org, body: { caretaker_name: "Suresh", caretaker_phone: phone } });
+
+    for (const [given, stored] of [["9876543210", "+919876543210"], ["+91 98765 43210", "+919876543210"], ["09876543210", "+919876543210"], ["+91-7012345678", "+917012345678"], ["", ""]]) {
+      const r = await save(given);
+      assert.equal(r.status, 200, given);
+      assert.equal(r.body.caretaker_phone, stored, given);
+    }
+    for (const bad of ["5876543210", "98765", "+1 415 555 0123", "+44 7911 123456", "98765432101", "98765abc10"]) {
+      const r = await save(bad);
+      assert.equal(r.status, 400, bad);
+      assert.match(r.body.detail, /Indian mobile/);
+    }
+  });
+});

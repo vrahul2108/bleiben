@@ -6,8 +6,9 @@ import { BleibenWordmark, showAccountSheet } from "@/components/brand";
 import { Button, Icon, IconButton, Spinner, Switch, TextField } from "@/components/ui";
 import { ApiException, Json } from "@/lib/api";
 import { mediaUrl } from "@/lib/config";
-import { currentPosition, fileToBase64, geocodeReverse, geocodeSearch, GeoPlace, osmEmbedUrl } from "@/lib/geo";
-import { filters, isPhone } from "@/lib/inputRules";
+import { MapView } from "@/components/map-view";
+import { currentPosition, fileToBase64, geocodeReverse, geocodeSearch, GeoPlace } from "@/lib/geo";
+import { filters, isIndianMobile, toIndianMobile } from "@/lib/inputRules";
 import { WizardRoomsStep } from "./wizard-rooms";
 
 const CORAL = "var(--forest)";
@@ -38,8 +39,21 @@ const STEP_CODES = [
 ];
 const stepCode = (i: number) => STEP_CODES[i] ?? "property_type";
 
+/**
+ * Steps no longer shown in the journey (codes kept so older drafts still resume):
+ * "Which of these best describes your place?" (accommodation type, saved as the
+ * default entire place), the property photos upload (photos are now added per
+ * room type in Rooms & rates) and the ownership documents upload.
+ */
+const HIDDEN_STEPS = new Set([STEP_CODES.indexOf("accommodation_type"), STEP_CODES.indexOf("property_photo"), STEP_CODES.indexOf("property_proof")]);
+/** The next visible step from [i] in direction [dir]. */
+const visibleStep = (i: number, dir: 1 | -1) => {
+  let j = i;
+  while (HIDDEN_STEPS.has(j)) j += dir;
+  return j;
+};
+
 const MIN_PHOTOS = 5;
-const PHONE_RE = /^(\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/;
 
 /** What's still missing on a step (null = complete). Next stays disabled until it's null. */
 function stepError(step: number, s: WizardState): string | null {
@@ -85,10 +99,12 @@ function stepError(step: number, s: WizardState): string | null {
     case 17:
       if (!s.checkInMethod) return "Choose how guests check in";
       if (s.caretakerName.trim().length < 2) return "Enter the caretaker or ground manager's name";
-      if (!PHONE_RE.test(s.caretakerPhone.trim())) return "Enter a valid 10-digit caretaker phone number";
+      if (!isIndianMobile(s.caretakerPhone)) return "Enter a valid 10-digit Indian mobile number for the caretaker";
       return null;
+    case 14:
+      return s.roomsIssue; // at least one room type, each with its photos (reported by WizardRoomsStep)
     default:
-      return null; // documents (6), experiences (10), rooms & rates (14) and identity verification (18) are optional
+      return null; // experiences (10) and identity verification (18) are optional
   }
 }
 
@@ -106,41 +122,72 @@ function to12h(v: string): string {
   return `${h % 12 || 12}:${String(mm).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
 }
 
-/** The 21 property types. */
-const PROPERTY_TYPES: [string, string][] = [
-  ["House", "home"],
-  ["Villa", "villa"],
-  ["Cottage", "cottage"],
-  ["Apartment", "apartment"],
-  ["Farm House", "house_siding"],
-  ["Beach House", "beach_access"],
-  ["Bed & Breakfast", "free_breakfast"],
-  ["Boutique Hotels", "hotel"],
-  ["Tree House", "nature_people"],
-  ["Chalet", "holiday_village"],
-  ["Glamping", "cabin"],
-  ["Unique Stay", "auto_awesome"],
-  ["Hut", "terrain"],
-  ["Lodge", "roofing"],
-  ["Dome", "wb_twilight"],
-  ["Boat House", "directions_boat"],
-  ["Campsite", "fireplace"],
-  ["Destination Wedding", "celebration"],
-  ["Tent", "park"],
-  ["Cabin", "forest"],
-  ["Castle", "fort"],
+/** [label (stored as propertyType), icon, why it's on this track]. */
+type PropertyTypeTile = [string, string, string];
+
+/**
+ * Hotel track (Channex bills a flat fee per property). Every label maps to one
+ * of Channex's documented hotel-track types in backend/src/channex/tracks.js.
+ */
+const HOTEL_TRACK: PropertyTypeTile[] = [
+  ["Hotel / Boutique Hotel", "hotel", "Many rooms in one building, run as one business"],
+  ["Resort", "pool", "One business with many rooms and shared facilities"],
+  ["Guest House", "night_shelter", "Rooms in one house, let to guests separately"],
+  ["Bed & Breakfast", "free_breakfast", "Rooms in one house, with breakfast"],
+  ["Hostel", "bed", "Beds and rooms in one building"],
+  ["Lodge", "roofing", "Rooms in one building, often in nature or the hills"],
+  ["Inn", "local_hotel", "Small roadside hotel"],
+  ["Motel", "directions_car", "Small roadside hotel"],
+  ["Apart-hotel", "apartment", "Apartments run as a hotel, with a front desk and service"],
+  ["Capsule Hotel", "view_agenda", "Hotel-style format"],
+  ["Riad", "mosque", "Hotel-style format"],
+  ["Ryokan", "spa", "Hotel-style format"],
 ];
 
 /**
- * Types Channex bills on the hotel track (per property). Must match
- * HOTEL wizard labels in backend/src/channex/tracks.js; everything else is
- * on the vacation-rental track (per unit).
+ * Vacation-rental track (Channex bills per unit). Every label maps to one of
+ * Channex's documented vacation-rental types in backend/src/channex/tracks.js.
  */
-const HOTEL_TRACK_TYPES = new Set(["Boutique Hotels", "Bed & Breakfast", "Lodge"]);
-const PROPERTY_TYPE_GROUPS = [
-  { id: "hotel", title: "Hotels", subtitle: "Run like a hotel: rooms in one building, with a reception or host on site.", types: PROPERTY_TYPES.filter(([l]) => HOTEL_TRACK_TYPES.has(l)) },
-  { id: "vacation_rental", title: "Vacation rentals", subtitle: "Homes and units listed on their own.", types: PROPERTY_TYPES.filter(([l]) => !HOTEL_TRACK_TYPES.has(l)) },
+const VACATION_RENTAL_TRACK: PropertyTypeTile[] = [
+  ["Apartment / Flat", "domain", "Each one is a separate home, listed on its own"],
+  ["Villa", "villa", "Whole private home"],
+  ["House / Holiday Home / Beach House", "home", "Whole home let to one group"],
+  ["Homestay", "family_restroom", "Staying in a family's home"],
+  ["Cottage / Chalet / Cabin", "cottage", "Separate small homes, often several on one plot"],
+  ["Farm Stay / Farm House", "agriculture", "Rural home on a farm"],
+  ["Country House / Castle", "fort", "Large private home"],
+  ["Boat / Boat House", "directions_boat", "The boat is the unit"],
+  ["Unique Stay", "auto_awesome", "Tree house, dome, hut or glamping: a one-off unit listed on its own"],
 ];
+
+const PROPERTY_TYPE_GROUPS = [
+  { id: "hotel", title: "Hotel track", subtitle: "Run like a hotel: rooms in one building. $7 per month for each property.", types: HOTEL_TRACK },
+  { id: "vacation_rental", title: "Vacation-rental track", subtitle: "Homes and units listed on their own. $0.50 per month for each unit.", types: VACATION_RENTAL_TRACK },
+];
+
+const DEFAULT_PROPERTY_TYPE = "House / Holiday Home / Beach House";
+
+/** Labels older drafts were saved with → the tile that replaces them. */
+const LEGACY_PROPERTY_TYPES: Record<string, string> = {
+  House: DEFAULT_PROPERTY_TYPE,
+  "Beach House": DEFAULT_PROPERTY_TYPE,
+  Apartment: "Apartment / Flat",
+  Cottage: "Cottage / Chalet / Cabin",
+  Chalet: "Cottage / Chalet / Cabin",
+  Cabin: "Cottage / Chalet / Cabin",
+  "Farm House": "Farm Stay / Farm House",
+  Castle: "Country House / Castle",
+  "Boat House": "Boat / Boat House",
+  "Boutique Hotels": "Hotel / Boutique Hotel",
+  "Tree House": "Unique Stay",
+  Glamping: "Unique Stay",
+  Hut: "Unique Stay",
+  Dome: "Unique Stay",
+  Campsite: "Unique Stay",
+  Tent: "Unique Stay",
+  "Destination Wedding": "Unique Stay",
+};
+const propertyTypeTile = (v: string | null | undefined) => (v ? (LEGACY_PROPERTY_TYPES[v] ?? v) : DEFAULT_PROPERTY_TYPE);
 
 const AMENITIES: [string, string][] = [
   ["Wifi", "wifi"],
@@ -204,12 +251,14 @@ interface WizardState {
   caretakerName: string;
   caretakerPhone: string;
   verificationStatus: string;
+  /** What Rooms & rates still needs (null = done). Not saved; WizardRoomsStep reports it. */
+  roomsIssue: string | null;
 }
 
 const initialState: WizardState = {
   setupMethod: "manual",
   airbnbUrl: "",
-  propertyType: "House",
+  propertyType: DEFAULT_PROPERTY_TYPE,
   accommodationType: "entireHouse",
   ownershipType: "owner",
   location: "",
@@ -250,6 +299,7 @@ const initialState: WizardState = {
   caretakerName: "",
   caretakerPhone: "",
   verificationStatus: "pending",
+  roomsIssue: "Add at least one room type",
 };
 
 const list = (v: Json) => (Array.isArray(v) ? v.map((e) => `${e}`) : []);
@@ -263,7 +313,7 @@ function fromDraft(d: Json): Partial<WizardState> {
     lat: typeof address.lat === "number" ? address.lat : null,
     lon: typeof address.lng === "number" ? address.lng : null,
     description: d.description ?? "",
-    propertyType: d.property_type ?? "House",
+    propertyType: propertyTypeTile(d.property_type),
     accommodationType: d.accommodation_type ?? "entireHouse",
     ownershipType: d.ownership_type ?? "owner",
     guests: d.guests ?? 2,
@@ -281,7 +331,7 @@ function fromDraft(d: Json): Partial<WizardState> {
     cancellationPolicy: d.cancellation_policy ?? "flexible",
     checkInMethod: d.check_in_method ?? "host_greets",
     caretakerName: d.caretaker_name ?? "",
-    caretakerPhone: d.caretaker_phone ?? "",
+    caretakerPhone: toIndianMobile(d.caretaker_phone),
     verificationStatus: d.account_verification_status ?? "pending",
   };
 }
@@ -290,7 +340,7 @@ function fromDraft(d: Json): Partial<WizardState> {
 function resumeStep(d: Json): number {
   if (d.status === "activated") return 0;
   const cur = d.current_step ?? d.propertyCurrentStep ?? "property_type";
-  for (let i = 0; i < TOTAL_STEPS; i++) if (stepCode(i) === cur) return Math.min(TOTAL_STEPS - 1, Math.max(0, i + 1));
+  for (let i = 0; i < TOTAL_STEPS; i++) if (stepCode(i) === cur) return visibleStep(Math.min(TOTAL_STEPS - 1, Math.max(0, i + 1)), 1);
   return 0;
 }
 
@@ -342,8 +392,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
       country: st.country.trim(),
       ...(st.lat != null && st.lon != null ? { lat: st.lat, lng: st.lon } : {}),
     },
-    photos: [...st.photos],
-    cover_photo: st.coverPhoto ?? (st.photos.length ? st.photos[0] : null),
+    // photos / cover_photo are not sent: they come from the room photos uploaded in Rooms & rates.
     documents: [...st.documents],
     guests: st.guests,
     bedrooms: st.bedrooms,
@@ -369,7 +418,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
     cancellation_policy: st.cancellationPolicy,
     check_in_method: st.checkInMethod,
     caretaker_name: st.caretakerName.trim(),
-    caretaker_phone: st.caretakerPhone.trim(),
+    caretaker_phone: isIndianMobile(st.caretakerPhone) ? `+91${toIndianMobile(st.caretakerPhone)}` : "", // only a complete Indian mobile is saved
     account_verification_status: st.verificationStatus,
   });
 
@@ -419,13 +468,13 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
     if (err) return showError(err);
     if (step < TOTAL_STEPS - 1) {
       void persistStep();
-      setStep(step + 1);
+      setStep(visibleStep(step + 1, 1));
     } else {
       await publish();
     }
   };
 
-  const back = () => (step > 0 ? setStep(step - 1) : onExit());
+  const back = () => (step > 0 ? setStep(visibleStep(step - 1, -1)) : onExit());
 
   const publish = async () => {
     setSaving(true);
@@ -499,6 +548,13 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
     },
     [],
   );
+  /** Host clicked the map or dragged the pin: move it there and fill the address from that spot. */
+  const pickOnMap = async (lat: number, lon: number) => {
+    set({ lat, lon });
+    setGeoMessage(null);
+    const place = await geocodeReverse(lat, lon);
+    if (place) applyPlace({ ...place, lat, lon }, true);
+  };
   const useCurrentLocation = async () => {
     setLocating(true);
     setGeoMessage(null);
@@ -644,7 +700,13 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
     transition: "all .18s",
   });
   const choiceChip = (labelText: string, selected: boolean, onSelect: () => void) => (
-    <button key={labelText} className={`chip choice${selected ? " selected" : ""}`} onClick={onSelect} style={{ padding: "8px 14px", fontSize: 14, background: selected ? "var(--sage)" : "#fff" }}>
+    <button
+      key={labelText}
+      aria-pressed={selected}
+      className={`chip choice wizard-chip${selected ? " selected" : ""}`}
+      onClick={onSelect}
+      style={{ padding: "8px 16px", fontSize: 14, borderRadius: 999, background: selected ? "var(--sage)" : "#fff", border: `${selected ? 1.5 : 1}px solid ${selected ? CORAL : "var(--border)"}` }}
+    >
       {selected ? <Icon name="check" size={16} /> : null}
       {labelText}
     </button>
@@ -747,12 +809,13 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
               <div style={{ fontSize: 17, fontWeight: 700, color: "var(--ink)" }}>{g.title}</div>
               <div style={{ fontSize: 13.5, color: "var(--ink-soft)", marginTop: 2 }}>{g.subtitle}</div>
               <div style={{ marginTop: 14, display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fill, minmax(min(180px, 45%), 1fr))" }}>
-                {g.types.map(([l, icon]) => {
+                {g.types.map(([l, icon, why]) => {
                   const sel = s.propertyType === l;
                   return (
-                    <button key={l} onClick={() => set({ propertyType: l })} className="col center" style={{ ...selectable(sel), aspectRatio: "1.15", textAlign: "center" }}>
+                    <button key={l} title={why} onClick={() => set({ propertyType: l })} className="col center" style={{ ...selectable(sel), minHeight: 170, padding: "18px 12px", textAlign: "center" }}>
                       <Icon name={icon} size={32} color={sel ? CORAL : "var(--ink-soft)"} />
                       <span style={{ marginTop: 12, fontSize: 14, fontWeight: sel ? 700 : 500, color: sel ? CORAL : "var(--ink)" }}>{l}</span>
+                      <span style={{ marginTop: 6, fontSize: 12, lineHeight: 1.35, color: "var(--ink-soft)" }}>{why}</span>
                     </button>
                   );
                 })}
@@ -851,7 +914,9 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           {sub("Your address is only shared with guests after they’ve made a reservation.", 680)}
           <div style={{ position: "relative", marginTop: 36, height: 440, borderRadius: "var(--r-card)", border: "1.2px solid var(--border)", background: "var(--success-soft)", overflow: "hidden", boxShadow: "0 4px 18px rgba(32,60,49,.04)" }}>
             {/* Map starts below the address bar so the bar stays clickable. */}
-            <iframe key={osmEmbedUrl(s.lat, s.lon)} title="Property location map" src={osmEmbedUrl(s.lat, s.lon)} referrerPolicy="strict-origin-when-cross-origin" style={{ position: "absolute", top: 90, left: 0, right: 0, bottom: 0, width: "100%", height: "calc(100% - 90px)", border: 0 }} />
+            <div id="property-location-map" style={{ position: "absolute", top: 90, left: 0, right: 0, bottom: 0 }}>
+              <MapView pins={s.lat != null && s.lon != null ? [{ lat: s.lat, lng: s.lon }] : []} center={s.lat != null && s.lon != null ? [s.lat, s.lon] : undefined} zoom={s.lat != null ? 15 : undefined} onPick={pickOnMap} />
+            </div>
             <div style={{ position: "absolute", top: 20, left: 20, right: 20 }}>
               <div className="row" style={{ maxWidth: 620, margin: "0 auto", height: 54, padding: "0 16px", background: "#fff", borderRadius: "var(--r-button)", border: "1px solid var(--border)", boxShadow: "0 4px 14px rgba(32,60,49,.08)", gap: 12 }}>
                 <Icon name="location_on" fill color="var(--ink-soft)" size={22} />
@@ -873,7 +938,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
             </div>
             <div className="row" style={{ position: "absolute", bottom: 18, left: 18, padding: "8px 14px", background: "#fff", borderRadius: "var(--r-card)", border: "1px solid var(--border)", gap: 8 }}>
               <Icon name={s.lat != null ? "check_circle" : "info"} fill={s.lat != null} size={16} color={s.lat != null ? "var(--success)" : "var(--muted)"} />
-              <span style={{ fontSize: 12.5, fontWeight: 600 }}>{geoMessage ?? (s.lat != null ? "Pin placed on the map" : "Type your address to place the pin")}</span>
+              <span style={{ fontSize: 12.5, fontWeight: 600 }}>{geoMessage ?? (s.lat != null ? "Pin placed — drag it or tap the map to fine-tune" : "Type your address or tap the map to place the pin")}</span>
             </div>
           </div>
           <div className="wrap" style={{ gap: 10, marginTop: 18 }}>
@@ -1099,8 +1164,13 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
       return page(
         <>
           {h1("Rooms & rates")}
-          {sub("Add each kind of room you rent, how many of them you have, who fits in and the nightly rate. Renting the whole place? You can skip this.")}
-          <WizardRoomsStep api={app.api} ensureDraft={ensureDraft} basePrice={Number(s.price) || 0} />
+          {sub("Define your property in terms of rooms and rates: each type of room you offer, who fits in and its nightly rate, with photos of each one. Renting the whole place? Add it as one room of type “Entire place”.")}
+          <WizardRoomsStep
+            api={app.api}
+            ensureDraft={ensureDraft}
+            basePrice={Number(s.price) || 0}
+            onStatus={(issue, photos) => setS((x) => ({ ...x, roomsIssue: issue, photos, coverPhoto: x.coverPhoto && photos.includes(x.coverPhoto) ? x.coverPhoto : photos[0] ?? null }))}
+          />
         </>,
         760,
         14 / 20,
@@ -1169,11 +1239,13 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
             </div>
             <div>
               {label("Caretaker Phone Number", true)}
-              {input(s.caretakerPhone, (v) => set({ caretakerPhone: v }), "+91 98765 43210", {
-                filter: filters.phone,
-                inputMode: "tel",
-                error: !s.caretakerPhone.trim() || isPhone(s.caretakerPhone) ? null : "Enter a valid 10-digit phone number",
+              {input(s.caretakerPhone, (v) => set({ caretakerPhone: v }), "98765 43210", {
+                prefix: "+91",
+                filter: filters.indianMobile,
+                inputMode: "numeric",
+                error: !s.caretakerPhone.trim() || isIndianMobile(s.caretakerPhone) ? null : "Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9",
               })}
+              <div style={{ color: "var(--muted)", fontSize: 12, padding: "4px 14px 0" }}>Only Indian mobile numbers are accepted</div>
             </div>
           </div>
         </>,
@@ -1257,7 +1329,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
             </div>
             <div style={{ padding: 24 }}>
               <div className="row" style={{ justifyContent: "space-between" }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: CORAL }}>{`${s.propertyType} • ${s.accommodationType === "entireHouse" ? "Entire Place" : "Private Room"}`}</span>
+                <span style={{ fontSize: 13, fontWeight: 700, color: CORAL }}>{s.propertyType}</span>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>★ New (0 reviews)</span>
               </div>
               <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 22, fontWeight: 600, marginTop: 8 }}>{s.title.trim() ? s.title.trim() : "Untitled Listing"}</div>
