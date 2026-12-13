@@ -83,7 +83,8 @@ export function accountMenuGroups(signedIn: boolean): AccountMenuItem[][] {
           ]
         : []),
       { action: "bookStay", label: "Book your stay", icon: "travel_explore" },
-      { action: "listProperty", label: "List your property", icon: "add_home" },
+      // Signed in, "Create your listing" does the same thing.
+      ...(signedIn ? [] : [{ action: "listProperty" as const, label: "List your property", icon: "add_home" }]),
       { action: "about", label: "About us", icon: "info" },
       ...(signedIn ? [{ action: "trips" as const, label: "Trips", icon: "luggage" }] : []),
       ...(signedIn ? [{ action: "accountSettings" as const, label: "Account settings", icon: "manage_accounts" }] : []),
@@ -93,6 +94,62 @@ export function accountMenuGroups(signedIn: boolean): AccountMenuItem[][] {
     signedIn ? [{ action: "logout", label: "Log out", icon: "logout" }] : [],
   ];
   return groups.filter((g) => g.length > 0);
+}
+
+/**
+ * Runs an account-menu action the same way on every page (home, Host
+ * Control Center, account settings), signed in or not. Pages pass only what
+ * they do differently, such as where the listing wizard returns to.
+ */
+export function runAccountAction(
+  action: AccountAction | undefined,
+  o: {
+    app: App;
+    router: { push: (href: string) => void };
+    signedIn: boolean;
+    logout: () => void;
+    openWizard: () => void;
+    /** Home page: the "book a demo" dialog. Elsewhere: back to the home page's contact options. */
+    onContact?: () => void;
+  },
+) {
+  if (!action) return;
+  const soon = (what: string) => o.app.snack(`${what} is coming soon.`);
+  switch (action) {
+    case "signIn":
+      o.router.push("/login");
+      break;
+    case "bookStay":
+      o.router.push("/stays");
+      break;
+    case "createListing":
+    case "listProperty":
+      if (o.signedIn) o.openWizard();
+      else o.router.push("/login?mode=signup");
+      break;
+    case "hostControl":
+      o.router.push(o.signedIn ? "/host/properties" : "/login?mode=signup");
+      break;
+    case "accountSettings":
+      o.router.push("/account");
+      break;
+    case "trips":
+      soon("Trips");
+      break;
+    case "about":
+      soon("About us");
+      break;
+    case "help":
+      soon("The help centre");
+      break;
+    case "contact":
+      if (o.onContact) o.onContact();
+      else o.router.push("/?contact=1");
+      break;
+    case "logout":
+      o.logout();
+      break;
+  }
 }
 
 /** Slides the account menu in from the right; resolves to the tapped action. */
