@@ -126,7 +126,7 @@ function AdminAuthCard({ subtitle, children }: { subtitle: string; children: Rea
 }
 
 // ── Hosts ───────────────────────────────────────────────────────────────────
-function SubscriptionControl({ api, orgId, onChanged }: { api: ApiClient; orgId: number; onChanged: () => void }) {
+function SubscriptionControl({ api, orgId, onChanged, embedded }: { api: ApiClient; orgId: number; onChanged: () => void; embedded?: boolean }) {
   const app = useApp();
   const { data, error, load } = useLoad(() => api.get(`/api/admin/hosts/${orgId}`), [api, orgId]);
   const [form, setForm] = useState<Json | null>(null);
@@ -134,7 +134,17 @@ function SubscriptionControl({ api, orgId, onChanged }: { api: ApiClient; orgId:
   useEffect(() => {
     if (!data) return;
     const s = data.subscription;
-    setForm({ plan: s.plan ?? "", interval: s.interval ?? "month", units: String(s.units ?? 0), channel_units: String(s.channel_units ?? 0), trial_ends_at: s.trial_ends_at ?? "", current_period_end: s.current_period_end ?? "", extend: "30" });
+    setForm({
+      plan: s.plan ?? "",
+      interval: s.interval ?? "month",
+      units: String(s.units ?? 0),
+      channel_units: String(s.channel_units ?? 0),
+      channel_hotels: String(s.channel_hotels ?? 0),
+      trial_ends_at: (s.trial_ends_at ?? "").slice(0, 10),
+      current_period_end: (s.current_period_end ?? "").slice(0, 10),
+      extend: "30",
+      trial_days: String(data.trial_days ?? 14),
+    });
   }, [data]);
   const send = async (body: Json, done: string) => {
     setBusy(true);
@@ -153,67 +163,141 @@ function SubscriptionControl({ api, orgId, onChanged }: { api: ApiClient; orgId:
   if (!data || !form) return <Loading />;
   const s = data.subscription;
   const set = (k: string) => (v: string) => setForm({ ...form, [k]: v });
+  const plans = ((data.plans as Json[]) ?? []).filter((p) => !p.legacy || p.id === s.plan);
+  const planOptions = [{ value: "", label: "Free trial (no plan)" }, ...plans.map((p) => ({ value: String(p.id), label: `${p.name}${p.legacy ? " (old plan)" : ""}` }))];
+  const savePlan = () => {
+    const body: Json = { plan: form.plan || null };
+    if (form.plan) {
+      body.interval = form.interval;
+      body.units = Number(form.units);
+      body.channel_units = Number(form.channel_units);
+      body.channel_hotels = Number(form.channel_hotels);
+    }
+    void send(body, form.plan ? "Plan saved" : "Moved back to the free trial");
+  };
+  const history = (s.history as Json[]) ?? [];
   return (
-    <div className="col" id="admin-host-detail" style={{ gap: 14, padding: 22 }}>
-      <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 600 }}>{data.org.name}</div>
-      <div className="row" style={{ gap: 10 }}>
-        <span>{s.plan_name}</span>
+    <div className="col" id={embedded ? `admin-user-subscription-${orgId}` : "admin-host-detail"} style={{ gap: 14, padding: embedded ? 0 : 22 }}>
+      {embedded ? null : <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 600 }}>{data.org.name}</div>}
+      <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+        <span style={{ fontWeight: 600 }}>{s.plan_name}</span>
         <StatusPill status={s.status} />
         <span className="muted">{s.status_ends ? `until ${day(s.status_ends)}` : ""}</span>
       </div>
       <div className="muted" style={{ fontSize: 13.5 }}>
         {`${s.usage.properties} properties · ${s.usage.units} units · on channels: ${s.usage.channel_hotels ?? 0} hotel propert${s.usage.channel_hotels === 1 ? "y" : "ies"} + ${s.usage.channel_units} vacation-rental unit(s)`}
       </div>
-
-      <div className="card col" style={{ padding: 14, gap: 4 }}>
-        <div style={{ fontWeight: 600 }}>Subscription</div>
-        <div style={{ fontSize: 13.5 }}>{s.plan ? `${s.plan_name} · billed ${s.interval === "year" ? "yearly" : "monthly"} · ${s.units} unit(s)${s.channel_units ? ` + ${s.channel_units} channel unit(s)` : ""}${s.channel_hotels ? ` + ${s.channel_hotels} channel hotel(s)` : ""}` : "Free trial — the host hasn't bought a plan yet."}</div>
-        <div className="muted" style={{ fontSize: 13 }}>{s.plan ? `Paid until ${day(s.current_period_end)}` : `Trial ends ${day(s.trial_ends_at)}`}</div>
-        <div className="muted" style={{ fontSize: 12.5 }}>Prices come from the plan price above. Hosts choose monthly or yearly and their units when they pay.</div>
+      <div style={{ fontSize: 13.5 }}>
+        {s.plan ? `${s.plan_name} · billed ${s.interval === "year" ? "yearly" : "monthly"} · ${s.units} unit(s)${s.channel_units ? ` + ${s.channel_units} channel unit(s)` : ""}${s.channel_hotels ? ` + ${s.channel_hotels} channel hotel(s)` : ""} · paid until ${day(s.current_period_end)}${s.cancel_at_period_end ? " · cancels then" : ""}` : `Free trial — ends ${day(s.trial_ends_at)}`}
       </div>
 
-      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <div style={{ width: 110 }}>
-          <TextField label="Days" value={form.extend} onChange={set("extend")} inputMode="numeric" dense />
+      <div className="card col" style={{ padding: 14, gap: 10 }}>
+        <div style={{ fontWeight: 600 }}>Plan</div>
+        <SelectField label="Plan" dense value={form.plan} options={planOptions} onChange={set("plan")} />
+        {form.plan ? (
+          <>
+            <SelectField label="Billing" dense value={form.interval} options={[{ value: "month", label: "Monthly" }, { value: "year", label: "Yearly" }]} onChange={set("interval")} />
+            <div className="row" style={{ gap: 8 }}>
+              <TextField label="Units" value={form.units} onChange={set("units")} inputMode="numeric" dense />
+              <TextField label="Channel units" value={form.channel_units} onChange={set("channel_units")} inputMode="numeric" dense />
+              <TextField label="Channel hotels" value={form.channel_hotels} onChange={set("channel_hotels")} inputMode="numeric" dense />
+            </div>
+          </>
+        ) : null}
+        <Button kind="outline" id={`admin-sub-save-plan-${orgId}`} disabled={busy} onClick={savePlan}>
+          Save plan
+        </Button>
+      </div>
+
+      <div className="card col" style={{ padding: 14, gap: 10 }}>
+        <div style={{ fontWeight: 600 }}>Dates</div>
+        <div className="row" style={{ gap: 8, alignItems: "flex-end" }}>
+          {s.plan ? (
+            <div className="grow">
+              <TextField label="Paid until" type="date" value={form.current_period_end} onChange={set("current_period_end")} dense />
+            </div>
+          ) : (
+            <div className="grow">
+              <TextField label="Trial ends" type="date" value={form.trial_ends_at} onChange={set("trial_ends_at")} dense />
+            </div>
+          )}
+          <Button
+            kind="outline"
+            disabled={busy}
+            onClick={() => (s.plan ? send({ current_period_end: form.current_period_end }, "Paid-until date set") : send({ trial_ends_at: form.trial_ends_at }, "Trial end date set"))}
+          >
+            Set date
+          </Button>
         </div>
-        <Button kind="outline" disabled={busy} onClick={() => send({ extend_days: Number(form.extend) }, `Extended by ${form.extend} day(s)`)}>
-          {s.plan ? "Extend paid period" : "Extend trial"}
-        </Button>
-        {s.plan && s.status === "active" ? (
-          <Button kind="text" disabled={busy} onClick={() => send({ cancel_at_period_end: true }, "Set to cancel at period end")}>
-            Cancel at period end
+        <div className="row" style={{ gap: 8, alignItems: "flex-end" }}>
+          <div style={{ width: 110 }}>
+            <TextField label="Days" value={form.extend} onChange={set("extend")} inputMode="numeric" dense />
+          </div>
+          <Button kind="outline" disabled={busy} onClick={() => send({ extend_days: Number(form.extend) }, `Extended by ${form.extend} day(s)`)}>
+            {s.plan ? "Extend paid period" : "Extend trial"}
           </Button>
-        ) : null}
-        {s.cancel_at_period_end && s.status === "cancelling" ? (
-          <Button kind="text" disabled={busy} onClick={() => send({ cancel_at_period_end: false }, "Cancellation undone")}>
-            Undo cancel
-          </Button>
-        ) : null}
-        <Button
-          kind="text-danger"
-          disabled={busy}
-          onClick={async () => {
-            if (await app.confirm({ title: "End this subscription now?", message: "The host goes read-only straight away (grace period), then the booking page closes.", confirm: "End now", danger: true })) {
-              void send({ end_now: true }, "Subscription ended");
-            }
-          }}
-        >
-          End now
-        </Button>
+        </div>
       </div>
 
-      <div>
-        <div style={{ fontWeight: 600, margin: "6px 0" }}>Team</div>
-        {(data.members as Json[]).map((m) => (
-          <div key={m.membership_id} className="row" style={{ gap: 8, padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
-            <span className="grow">{`${m.user.name || "—"} · ${m.user.email ?? m.user.phone ?? ""}`}</span>
-            <span className="muted">{m.role}</span>
+      <div className="card col" style={{ padding: 14, gap: 10 }}>
+        <div style={{ fontWeight: 600 }}>Reset or end</div>
+        <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <div style={{ width: 110 }}>
+            <TextField label="Trial days" value={form.trial_days} onChange={set("trial_days")} inputMode="numeric" dense />
           </div>
-        ))}
+          <Button
+            kind="outline"
+            id={`admin-sub-reset-${orgId}`}
+            disabled={busy}
+            onClick={async () => {
+              if (await app.confirm({ title: "Reset to a fresh trial?", message: `The plan and paid period are cleared and a new ${form.trial_days}-day free trial starts today. Properties and bookings stay.`, confirm: "Reset" })) {
+                void send({ reset_trial: true, trial_days: Number(form.trial_days) }, "Reset to a fresh trial");
+              }
+            }}
+          >
+            Reset to fresh trial
+          </Button>
+        </div>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          {s.plan && s.status === "active" ? (
+            <Button kind="text" disabled={busy} onClick={() => send({ cancel_at_period_end: true }, "Set to cancel at period end")}>
+              Cancel at period end
+            </Button>
+          ) : null}
+          {s.cancel_at_period_end ? (
+            <Button kind="text" disabled={busy} onClick={() => send({ cancel_at_period_end: false }, "Cancellation undone")}>
+              Undo cancel
+            </Button>
+          ) : null}
+          <Button
+            kind="text-danger"
+            disabled={busy}
+            onClick={async () => {
+              if (await app.confirm({ title: "End this subscription now?", message: "The host goes read-only straight away (grace period), then the booking page closes.", confirm: "End now", danger: true })) {
+                void send({ end_now: true }, "Subscription ended");
+              }
+            }}
+          >
+            End now
+          </Button>
+        </div>
       </div>
+
+      {embedded ? null : (
+        <div>
+          <div style={{ fontWeight: 600, margin: "6px 0" }}>Team</div>
+          {(data.members as Json[]).map((m) => (
+            <div key={m.membership_id} className="row" style={{ gap: 8, padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
+              <span className="grow">{`${m.user.name || "—"} · ${m.user.email ?? m.user.phone ?? ""}`}</span>
+              <span className="muted">{m.role}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <div>
         <div style={{ fontWeight: 600, margin: "6px 0" }}>History</div>
-        {(s.history as Json[]).map((h, i) => (
+        {history.length === 0 ? <div className="muted" style={{ fontSize: 13 }}>Nothing yet.</div> : null}
+        {history.slice(0, embedded ? 6 : 30).map((h, i) => (
           <div key={i} style={{ fontSize: 13, padding: "4px 0" }}>
             <span className="muted">{day(h.at)}</span> {`${h.detail ?? h.action}`}
           </div>
@@ -329,6 +413,7 @@ function UserEditor({ api, userId, onChanged, close }: { api: ApiClient; userId:
     void run(() => api.patch(`/api/admin/users/${userId}`, body), "User saved");
   };
   const props = (data.properties as Json[]) ?? [];
+  const owned = ((data.memberships as Json[]) ?? []).filter((m) => m.role === "owner" && m.status === "active");
   return (
     <div className="col" id="admin-user-detail" style={{ gap: 12, padding: 22 }}>
       <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 600 }}>{u.name || "Unnamed user"}</div>
@@ -359,6 +444,13 @@ function UserEditor({ api, userId, onChanged, close }: { api: ApiClient; userId:
           </div>
         ))}
       </div>
+
+      {owned.map((m) => (
+        <div key={`sub-${m.org_id}`} className="card col" style={{ padding: 14, gap: 10 }}>
+          <div style={{ fontWeight: 600 }}>{owned.length > 1 ? `Subscription · ${m.org_name}` : "Subscription"}</div>
+          <SubscriptionControl api={api} orgId={m.org_id} onChanged={onChanged} embedded />
+        </div>
+      ))}
 
       <div className="card col" style={{ padding: 14, gap: 10 }}>
         <div style={{ fontWeight: 600 }}>Account</div>

@@ -407,7 +407,7 @@ p {
 }
 .field.dense .field-box input:focus + label,
 .field.dense .field-box input:not(:placeholder-shown) + label,
-.field.dense .field.dense .field-box.floated label {
+.field.dense .field-box.floated label {
   top: -9px;
   left: 8px;
   font-size: 12px;

@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import express from "express";
 
 import { addDays, nowIso, todayStr } from "../bookings/core.js";
-import { PLANS, channexCostSummary, computeStatus, entitlement, loadPricing, savePricing, subscriptionDoc } from "../billing/subscription.js";
+import { PLANS, TRIAL_DAYS, channexCostSummary, computeStatus, entitlement, loadPricing, savePricing, subscriptionDoc } from "../billing/subscription.js";
 import { config } from "../config.js";
 import { publicUser } from "../security.js";
 import { normalizeEmail, normalizePhone } from "../tokens.js";
@@ -157,7 +157,7 @@ export function adminRouter(db) {
     const properties = (await db.findDocs("properties", { org_id: org.id }))
       .filter((p) => p.status !== "deleted")
       .map((p) => ({ id: p.id, title: p.title, status: p.status, on_channels: Boolean(p.channex_property_id) }));
-    return res.json({ org: { id: org.id, name: org.name, created_at: org.created_at, owner_user_id: (await ownerOf(db, org))?.id ?? null }, members, properties, subscription: await subscriptionSummary(db, org.id) });
+    return res.json({ org: { id: org.id, name: org.name, created_at: org.created_at, owner_user_id: (await ownerOf(db, org))?.id ?? null }, members, properties, subscription: await subscriptionSummary(db, org.id), plans: Object.values(PLANS).map((p) => ({ id: p.id, name: p.name, legacy: Boolean(p.legacy) })), trial_days: TRIAL_DAYS });
   }));
 
   // Control a host's subscription: change plan/units, extend trial or period, cancel/resume, end now.
@@ -214,6 +214,24 @@ export function adminRouter(db) {
     if ("cancel_at_period_end" in b) {
       patch.cancel_at_period_end = Boolean(b.cancel_at_period_end);
       notes.push(patch.cancel_at_period_end ? "set to cancel" : "cancellation undone");
+    }
+    if (b.reset_trial === true) {
+      // Start over: no plan, a fresh free trial from today, reminders sent again.
+      const days = b.trial_days === undefined ? TRIAL_DAYS : Number(b.trial_days);
+      if (!Number.isInteger(days) || days < 1 || days > 3650) throw new AdminError(400, "Trial length must be 1–3650 days");
+      Object.assign(patch, {
+        plan: null,
+        interval: null,
+        units: 0,
+        status: "trialing",
+        trial_started_at: todayStr(),
+        trial_ends_at: addDays(todayStr(), days),
+        current_period_start: null,
+        current_period_end: null,
+        cancel_at_period_end: false,
+        reminders: [],
+      });
+      notes.push(`reset to a fresh ${days}-day trial`);
     }
     if (b.end_now === true) {
       const yesterday = addDays(todayStr(), -1);

@@ -129,6 +129,17 @@ test("platform admin: hosts, subscriptions, users, pricing", async (t) => {
     const ended = await call(admin, "PATCH", `/api/admin/hosts/${host.orgId}/subscription`, { end_now: true });
     assert.equal(ended.body.status, "expired");
     assert.ok(ended.body.history.some((h) => h.action === "admin_changed"));
+    // Reset: back to a fresh trial from today, plan and paid period cleared
+    const reset = await call(admin, "PATCH", `/api/admin/hosts/${host.orgId}/subscription`, { reset_trial: true, trial_days: 7 });
+    assert.equal(reset.status, 200, JSON.stringify(reset.body));
+    assert.equal(reset.body.status, "trialing");
+    assert.equal(reset.body.plan, null);
+    assert.equal(reset.body.current_period_end, null);
+    assert.equal(reset.body.cancel_at_period_end, false);
+    assert.equal(reset.body.trial_ends_at, addDays(todayStr(), 7));
+    assert.equal((await call(host, "GET", "/api/billing")).body.status, "trialing", "host can work again");
+    assert.equal((await call(admin, "PATCH", `/api/admin/hosts/${host.orgId}/subscription`, { reset_trial: true, trial_days: 0 })).status, 400);
+    assert.ok((await call(admin, "GET", `/api/admin/hosts/${host.orgId}`)).body.plans.some((p) => p.id === "standard"));
 
     // Users: edit name/email/phone/metadata, uniqueness, disable
     const users = await call(admin, "GET", `/api/admin/users?q=host-${tag}`);
