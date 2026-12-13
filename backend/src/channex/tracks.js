@@ -116,7 +116,15 @@ export function toChannexType(value) {
   const key = norm(value);
   if (!key) return null;
   const direct = CHANNEX_PROPERTY_TYPES.find((t) => norm(t) === key);
-  return direct ?? WIZARD_TYPE_MAP[key] ?? null;
+  if (direct ?? WIZARD_TYPE_MAP[key]) return direct ?? WIZARD_TYPE_MAP[key];
+  // Combined wizard labels ("Cottage / Chalet / Cabin", "Apartment / Flat"): the first part that maps wins.
+  if (key.includes("/")) {
+    for (const part of key.split("/")) {
+      const t = toChannexType(part);
+      if (t) return t;
+    }
+  }
+  return null;
 }
 
 /**

@@ -71,7 +71,109 @@ export function Card({ title, children, trailing, help, id, style }: { title: st
  * the previous period, a Today column, sources and where money goes (donut
  * charts), properties ranking and revenue & expenses by month.
  */
-export function DashboardScreen({ api, membership, hostName, onOpenSection, onAddExpense, onCreateProperty }: { api: BookingsApi; membership: Membership; hostName: string; onOpenSection: (k: string) => void; onAddExpense: () => void; onCreateProperty?: () => void }) {
+/** Notification kinds that mean "someone booked one of your properties". */
+const NEW_BOOKING_KINDS = ["booking_created", "booking_confirmed"];
+
+function noticeTime(iso: string) {
+  const t = new Date(iso);
+  if (isNaN(t.getTime())) return "";
+  return `${prettyDate(ymd(t))}, ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+}
+
+/**
+ * Unread new-booking notifications, shown at the top of the dashboard (the
+ * same notifications the Inbox lists). Opening or dismissing one marks it read,
+ * which also clears it from the Inbox badge.
+ */
+function NewBookingsPanel({ api, membership, onOpenSection, onChanged }: { api: BookingsApi; membership: Membership; onOpenSection: (k: string) => void; onChanged?: () => void }) {
+  const app = useApp();
+  const [items, setItems] = useState<Json[]>([]);
+  const [total, setTotal] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api.api.get(`/api/notifications?unread=true&kind=${NEW_BOOKING_KINDS.join(",")}&page_size=20`);
+      setItems((r.items as Json[]) ?? []);
+      setTotal(Number(r.total) || 0);
+    } catch {
+      // Best-effort: the dashboard still works without it.
+    }
+  }, [api]);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 60000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const markRead = async (ids: number[]) => {
+    for (const id of ids) await api.api.post(`/api/notifications/${id}/read`, {});
+    onChanged?.();
+  };
+
+  const dismiss = async (n: Json) => {
+    setItems((xs) => xs.filter((x) => x.id !== n.id));
+    setTotal((x) => Math.max(0, x - 1));
+    await markRead([Number(n.id)]);
+  };
+
+  const open = async (n: Json) => {
+    await dismiss(n);
+    if (n.booking_id != null && membership.can("bookings.read")) await showBookingDetail(app, { api, bookingId: Number(n.booking_id), membership });
+  };
+
+  const dismissAll = async () => {
+    setBusy(true);
+    try {
+      await markRead(items.map((x) => Number(x.id)));
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (items.length === 0) return null;
+  const shown = items.slice(0, 5);
+  const more = total - shown.length;
+  return (
+    <div id="new-bookings" className="col" style={{ marginBottom: 10, padding: "12px 14px", background: "#fff", border: "1px solid var(--forest)", borderRadius: "var(--r-card)", gap: 4 }}>
+      <div className="row" style={{ gap: 8 }}>
+        <Icon name="add_task" size={20} color="var(--forest)" />
+        <span className="grow" style={{ fontWeight: 700 }}>{total === 1 ? "You have a new booking" : `You have ${total} new bookings`}</span>
+        <Button kind="text" small onClick={() => onOpenSection("inbox")}>
+          Open inbox
+        </Button>
+        <Button kind="text" small disabled={busy} onClick={dismissAll}>
+          Mark all seen
+        </Button>
+      </div>
+      {shown.map((n) => (
+        <div key={n.id} className="row" style={{ gap: 10, padding: "6px 0", borderTop: "1px solid var(--border)" }}>
+          <button onClick={() => open(n)} className="grow" style={{ minWidth: 0, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>
+            <span className="ellipsis" style={{ display: "block", fontWeight: 600 }}>
+              {n.title}
+            </span>
+            <span className="ellipsis" style={{ display: "block", fontSize: 13, color: "var(--muted)" }}>
+              {`${n.body}${n.body ? " · " : ""}${noticeTime(n.created_at)}`}
+            </span>
+          </button>
+          {n.booking_id != null && membership.can("bookings.read") ? (
+            <Button kind="outline" small onClick={() => open(n)}>
+              View booking
+            </Button>
+          ) : null}
+          <button title="Dismiss" aria-label="Dismiss" onClick={() => dismiss(n)} className="icon-btn sm">
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+      ))}
+      {more > 0 ? <div style={{ fontSize: 12.5, color: "var(--muted)", paddingTop: 4 }}>{`+${more} more in the Inbox`}</div> : null}
+    </div>
+  );
+}
+
+export function DashboardScreen({ api, membership, hostName, onOpenSection, onAddExpense, onCreateProperty, onNotificationsChanged }: { api: BookingsApi; membership: Membership; hostName: string; onOpenSection: (k: string) => void; onAddExpense: () => void; onCreateProperty?: () => void; onNotificationsChanged?: () => void }) {
   const app = useApp();
   const width = useWidth();
   const wide = width >= 1150;
@@ -567,6 +669,7 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
         <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.04em", fontSize: 32, fontWeight: 600 }}>{`${greet}${first ? `, ${first}` : ""}`}</div>
         <div className="muted">{`${membership.orgName} · ${prettyDate(d.today, true)}`}</div>
       </div>
+      {membership.can("notifications.read") ? <NewBookingsPanel api={api} membership={membership} onOpenSection={onOpenSection} onChanged={onNotificationsChanged} /> : null}
       {(d.alerts as Json[]).map((a, i) => (
         <div key={i} className="row" style={{ marginBottom: 8, padding: "10px 14px", background: "var(--warning-soft)", borderRadius: 10, gap: 10 }}>
           <Icon name="info" size={18} color="var(--warning-ink)" />

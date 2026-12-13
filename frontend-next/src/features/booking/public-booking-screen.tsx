@@ -1,10 +1,10 @@
 "use client";
 
 import React, { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { useApp, useAuth } from "@/components/app-provider";
+import { MapView } from "@/components/map-view";
 import { BleibenWordmark } from "@/components/brand";
 import { AccountMenu } from "@/components/account-menu";
 import { pickDateRange } from "@/components/date-picker";
@@ -17,8 +17,6 @@ import { openRazorpayCheckout } from "@/lib/razorpay";
 import { money, prettyDate } from "../bookings/api";
 import { FROM_STAYS_KEY } from "../marketplace/stays-screen";
 import { GuestCount, guestLabel, pickGuests } from "../marketplace/guests";
-
-const LeafletMap = dynamic(() => import("@/components/leaflet-map"), { ssr: false, loading: () => <div style={{ width: "100%", height: "100%", background: "var(--sage)" }} /> });
 
 type Step = "browse" | "details" | "pay" | "done";
 
@@ -69,6 +67,26 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const roomRef = useRef(roomId);
   roomRef.current = roomId;
+
+  // "Choose a room below to continue": take the guest to the room list and highlight it.
+  const [flashRooms, setFlashRooms] = useState(false);
+  const scrollToRooms = useCallback(() => {
+    document.getElementById("choose-room")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setFlashRooms(true);
+    setTimeout(() => setFlashRooms(false), 1800);
+  }, []);
+  const needsRoom = step === "browse" && dates != null && roomId == null && !quoting && Object.values(quotes).some((x) => x.available === true);
+  // Not on first load (the page opens with tonight's dates already set): only once the
+  // guest has changed dates or guests and the new prices are in.
+  const firstQuote = useRef(true);
+  useEffect(() => {
+    if (quoting || Object.keys(quotes).length === 0) return;
+    if (firstQuote.current) {
+      firstQuote.current = false;
+      return;
+    }
+    if (needsRoom) scrollToRooms();
+  }, [needsRoom, quoting, quotes, scrollToRooms]);
   const base = `/api/public/stays/${encodeURIComponent(slug)}`;
 
   const load = useCallback(async () => {
@@ -497,8 +515,30 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
     const q = quotes[id];
     const selected = roomId === id;
     const available = q?.available === true;
+    // The room type's own photos (uploaded in the listing wizard's Rooms & rates).
+    const photos = ((r.photos as string[]) ?? []).filter(Boolean);
+    const shown = photos.slice(0, 4);
     return (
-      <div key={id} className="row" style={{ marginBottom: 10, padding: 14, background: "#fff", border: `${selected ? 2 : 1}px solid ${selected ? "var(--forest)" : "var(--line)"}`, borderRadius: "var(--r-card)", boxShadow: "var(--elev-1)", gap: 8 }}>
+      <div key={id} id={`room-${id}`} className="col" style={{ marginBottom: 10, padding: 14, background: "#fff", border: `${selected ? 2 : 1}px solid ${selected ? "var(--forest)" : "var(--line)"}`, borderRadius: "var(--r-card)", boxShadow: "var(--elev-1)", gap: 12 }}>
+        {photos.length ? (
+          <div className="room-photos" style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(shown.length, 2)}, minmax(0, 1fr))`, gap: 6 }}>
+            {shown.map((u, i) => (
+              <button
+                key={u}
+                onClick={() => gallery(photos, i)}
+                aria-label={`${r.name} photo ${i + 1} of ${photos.length}`}
+                style={{ position: "relative", padding: 0, border: "none", cursor: "zoom-in", aspectRatio: "4 / 3", borderRadius: 10, overflow: "hidden", background: "var(--sage)" }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={mediaUrl(u)} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                {i === shown.length - 1 && photos.length > shown.length ? (
+                  <span className="center" style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.45)", color: "#fff", fontWeight: 700, fontSize: 15 }}>{`+${photos.length - shown.length} photos`}</span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      <div className="row" style={{ gap: 8 }}>
         <div className="grow">
           <div style={{ fontSize: 16, fontWeight: 700 }}>{r.name}</div>
           <div style={{ color: "var(--muted)", fontSize: 13.5 }}>{`Up to ${r.max_guests} guests · from ${money(Number(r.price_from))} / night`}</div>
@@ -509,6 +549,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
             {dates == null ? "Pick dates" : selected ? "Selected" : "Select"}
           </Button>
         ) : null}
+      </div>
       </div>
     );
   };
@@ -601,7 +642,19 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
               </>,
             )
           : null}
-        {section("Choose your room", <>{((s.rooms as Json[]) ?? []).map(roomTile)}</>)}
+        <div
+          style={{
+            scrollMarginTop: 90,
+            borderRadius: 14,
+            transition: "box-shadow .3s ease, background-color .3s ease",
+            boxShadow: flashRooms ? "0 0 0 3px var(--forest)" : "0 0 0 0 transparent",
+            backgroundColor: flashRooms ? "var(--sage)" : "transparent",
+            padding: flashRooms ? "0 10px 10px" : 0,
+          }}
+          id="choose-room"
+        >
+          {section("Choose your room", <>{((s.rooms as Json[]) ?? []).map(roomTile)}</>)}
+        </div>
         {section(
           nightsLabel,
           <>
@@ -617,7 +670,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
               "Where you'll be",
               <>
                 <div style={{ height: 320, borderRadius: 14, overflow: "hidden" }}>
-                  <LeafletMap pins={[{ lat, lng }]} center={[lat, lng]} zoom={13} />
+                  <MapView pins={[{ lat, lng }]} center={[lat, lng]} zoom={13} />
                 </div>
                 <div style={{ fontWeight: 600, marginTop: 8 }}>{`${s.location}`}</div>
               </>,
@@ -718,7 +771,15 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
         ) : null}
         {dates != null && !quoting && qs.length && qs.every((x) => x.available !== true) ? <div style={{ color: "var(--danger)", paddingTop: 10 }}>No rooms are free for these dates and guests. Try other dates.</div> : null}
         {dates != null && roomId == null && qs.some((x) => x.available === true) ? (
-          <div style={{ color: "var(--forest)", fontWeight: 600, paddingTop: 10 }}>{rooms.length === 1 ? "Select the room below to continue." : "Choose a room below to continue."}</div>
+          <button
+            id="go-to-rooms"
+            onClick={scrollToRooms}
+            className="row"
+            style={{ gap: 4, color: "var(--forest)", fontWeight: 600, paddingTop: 10, background: "none", border: "none", padding: "10px 0 0", cursor: "pointer", textAlign: "left", textDecoration: "underline", textUnderlineOffset: 3 }}
+          >
+            {rooms.length === 1 ? "Select the room below to continue." : "Choose a room below to continue."}
+            <Icon name="arrow_downward" size={16} />
+          </button>
         ) : null}
         {q != null ? (
           <>
@@ -733,7 +794,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
           </>
         ) : null}
         <div style={{ height: 16 }} />
-        <Button id="continue-booking" block disabled={q == null && dates != null} onClick={() => (q != null ? setStep("details") : pickDates())}>
+        <Button id="continue-booking" block disabled={q == null && dates != null && !qs.some((x) => x.available === true)} onClick={() => (q != null ? setStep("details") : dates != null ? scrollToRooms() : pickDates())}>
           {q != null ? (mode === "instant" ? "Complete Booking" : "Reserve") : dates == null ? "Check availability" : "Select a room"}
         </Button>
         <div style={{ marginTop: 8, textAlign: "center", fontSize: 12.5, color: "var(--muted)" }}>{mode === "instant" ? "You pay securely online; the booking is confirmed right away." : "You won't be charged yet — the host confirms first."}</div>
