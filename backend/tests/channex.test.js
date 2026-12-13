@@ -495,3 +495,17 @@ test("Step 5: signed webhook + revision pull/modify/cancel/ack + unmapped room g
     },
   );
 });
+
+test("channels: Channex's own codes (BookingCom, AirBNB…) map to the short codes the app shows", async () => {
+  const { publicChannel, channelCode } = await import("../src/channex/controller.js");
+  const bdc = publicChannel({ id: "ch1", attributes: { channel: "BookingCom", title: "noida property", is_active: true, properties: ["p1"] } });
+  assert.equal(bdc.code, "BDC");
+  assert.equal(bdc.name, "Booking.com");
+  assert.equal(bdc.title, "noida property");
+  assert.deepEqual(
+    ["AirBNB", "BookingCom", "Expedia", "Agoda", "GoogleHotelARI", "BDC"].map(channelCode),
+    ["ABB", "BDC", "EXP", "AGO", "GHA", "BDC"],
+  );
+  // A channel the app has no name for keeps its code and shows its own title.
+  assert.equal(publicChannel({ attributes: { channel: "OneHotelRez", title: "My channel" } }).name, "My channel");
+});

@@ -47,7 +47,31 @@ export const CHANNEL_NAMES = {
 /** Channels offered on the Connect screen, most used first. */
 export const OFFERED_CHANNELS = ["ABB", "BDC", "EXP", "AGO", "VRB", "GHA"];
 
-const channelName = (code, title) => CHANNEL_NAMES[String(code || "").toUpperCase()] || title || code || "Channel";
+/**
+ * Channex's API names channels by its own codes ("BookingCom", "AirBNB"), while its
+ * connect screen and this app use the short ones ("BDC", "ABB"). Taken from
+ * GET /api/v1/channels/list.
+ */
+const CHANNEX_CODES = {
+  AIRBNB: "ABB",
+  BOOKINGCOM: "BDC",
+  EXPEDIA: "EXP",
+  AGODA: "AGO",
+  VRBO: "VRB",
+  HOMEAWAY: "VRB",
+  MAKEMYTRIP: "MMT",
+  GOOGLEHOTELARI: "GHA",
+  HOSTELWORLD: "HWL",
+  HOTELBEDS: "HBD",
+  OPENCHANNEL: "OPN",
+};
+/** A channel's short code, whichever form Channex gave it in. */
+export function channelCode(code) {
+  const key = String(code || "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+  if (!key) return null;
+  return CHANNEL_NAMES[key] ? key : (CHANNEX_CODES[key] ?? String(code));
+}
+const channelName = (code, title) => CHANNEL_NAMES[channelCode(code)] || title || code || "Channel";
 
 /** Flattens a Channex channel resource into what Channel Manager shows. */
 export function publicChannel(resource) {
@@ -55,7 +79,7 @@ export function publicChannel(resource) {
   const ratePlans = Array.isArray(a.rate_plans) ? a.rate_plans : [];
   return {
     id: resource?.id ?? a.id ?? null,
-    code: a.channel ?? null,
+    code: channelCode(a.channel),
     name: channelName(a.channel, a.title),
     title: a.title ?? null,
     active: a.is_active === true,

@@ -71,7 +71,8 @@ function stepError(step: number, s: WizardState): string | null {
     case 5:
       return s.photos.length >= MIN_PHOTOS ? null : `Add at least ${MIN_PHOTOS} photos (${s.photos.length} added)`;
     case 7:
-      return s.guests >= 1 && s.bedrooms >= 0 && s.beds >= 1 && s.bathrooms >= 1 ? null : "Add guests, beds and bathrooms";
+      if (s.guests < 1) return "Set how many guests can stay (at least 1)";
+      return s.bedrooms >= 0 && s.beds >= 1 && s.bathrooms >= 1 ? null : "Add beds and bathrooms";
     case 8:
       return s.amenities.length ? null : "Pick at least one amenity";
     case 9:
@@ -273,7 +274,7 @@ const initialState: WizardState = {
   photos: [],
   coverPhoto: null,
   documents: [],
-  guests: 1,
+  guests: 0, // the host picks it; Next needs at least 1
   bedrooms: 1,
   beds: 1,
   bathrooms: 1,
@@ -316,7 +317,7 @@ function fromDraft(d: Json): Partial<WizardState> {
     propertyType: propertyTypeTile(d.property_type),
     accommodationType: d.accommodation_type ?? "entireHouse",
     ownershipType: d.ownership_type ?? "owner",
-    guests: d.guests ?? 2,
+    guests: d.guests ?? 0,
     bedrooms: d.bedrooms ?? 1,
     beds: d.beds ?? 1,
     bathrooms: d.bathrooms ?? 1,
@@ -1045,7 +1046,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           {h1("How many guests can stay here?")}
           {sub("Ensure your property has sufficient bedding and amenities for this capacity.")}
           <div style={{ marginTop: 40, padding: 28, background: "#fff", border: "1px solid var(--border)", borderRadius: 16 }}>
-            {counterRow("Guests allowed", s.guests, (v) => set({ guests: clamp(v, 1, 50) }))}
+            {counterRow("Guests allowed", s.guests, (v) => set({ guests: clamp(v, 0, 50) }))}
             <hr className="divider" style={{ margin: "18px 0" }} />
             {counterRow("Bedrooms", s.bedrooms, (v) => set({ bedrooms: clamp(v, 1, 25) }))}
             <hr className="divider" style={{ margin: "18px 0" }} />
