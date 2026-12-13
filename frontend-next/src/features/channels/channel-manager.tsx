@@ -69,6 +69,9 @@ export function ChannelsScreen({ api, membership }: { api: ApiClient; bookings: 
   const [properties, setProperties] = useState<Json[] | null>(null);
   const [propertyId, setPropertyId] = useState<number>(0);
   const canWrite = membership.can("channels.write");
+  const app = useApp();
+  const [syncing, setSyncing] = useState(false);
+  const [reload, setReload] = useState(0);
 
   const loadProperties = useCallback(async () => {
     try {
@@ -85,6 +88,45 @@ export function ChannelsScreen({ api, membership }: { api: ApiClient; bookings: 
 
   const current = ALL_TABS.find((t) => t.key === tab)!;
   const property = properties?.find((p) => p.id === propertyId) ?? null;
+
+  // Sends everything about the selected property to its channels and pulls new bookings.
+  const syncBlocked = !property ? "Pick a property" : property.status !== "activated" ? "Publish this property first" : !property.connected ? "Connect a channel to this property first" : null;
+  const syncAll = async () => {
+    if (!property || syncBlocked) return;
+    setSyncing(true);
+    try {
+      const r = (await api.post(`${BASE}/properties/${property.id}/sync-all`, {})) as Json;
+      const steps = (r.steps as Json[]) ?? [];
+      if (r.ok) app.snack(`${property.title} is in sync with your channels`);
+      else
+        await app.openDialog<void>(
+          (close) => (
+            <div className="col" style={{ gap: 12, padding: 20 }}>
+              <div style={{ fontSize: 18, fontWeight: 700 }}>Sync finished with problems</div>
+              {steps.map((st) => (
+                <div key={st.key} className="row" style={{ gap: 8, alignItems: "flex-start" }}>
+                  <Icon name={st.ok ? "check_circle" : "error"} fill size={18} color={st.ok ? "var(--success)" : "var(--danger)"} />
+                  <div className="grow">
+                    <div style={{ fontWeight: 600 }}>{st.label}</div>
+                    {st.ok ? null : <div style={{ fontSize: 13, color: "var(--danger)" }}>{st.error}</div>}
+                  </div>
+                </div>
+              ))}
+              <div className="row" style={{ justifyContent: "flex-end" }}>
+                <Button onClick={() => close()}>OK</Button>
+              </div>
+            </div>
+          ),
+          { width: 460 },
+        );
+      await loadProperties();
+      setReload((n) => n + 1);
+    } catch (e) {
+      app.snack(errorText(e));
+    } finally {
+      setSyncing(false);
+    }
+  };
   const needsProperty = !["dashboard", "properties", "analytics", "sync"].includes(tab);
 
   // One tab bar for every screen size; groups are separated by a thin divider.
@@ -126,6 +168,11 @@ export function ChannelsScreen({ api, membership }: { api: ApiClient; bookings: 
           <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.04em", fontSize: 30, fontWeight: 600 }}>Channel Manager</div>
           <div className="muted">Connect Airbnb, Booking.com and more. Prices, availability and bookings stay in sync automatically.</div>
         </div>
+        {needsProperty && (properties?.length ?? 0) > 0 && canWrite ? (
+          <Button id="cm-sync-property" kind="outline" icon="sync" busy={syncing} disabled={syncing || syncBlocked != null} title={syncBlocked ?? "Send this property's details, rooms, rates, availability and content to every channel, and pull new bookings"} onClick={syncAll}>
+            Sync
+          </Button>
+        ) : null}
         {needsProperty && (properties?.length ?? 0) > 0 ? (
           <div style={{ width: 260 }}>
             <SelectField
@@ -138,7 +185,7 @@ export function ChannelsScreen({ api, membership }: { api: ApiClient; bookings: 
         ) : null}
       </div>
       {tabBar}
-      <div className="cm-content" key={`${tab}-${propertyId}`}>
+      <div className="cm-content" key={`${tab}-${propertyId}-${reload}`}>
         {body}
       </div>
     </div>

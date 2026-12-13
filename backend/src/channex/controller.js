@@ -267,6 +267,56 @@ export function createChannexController(db, services = {}) {
       return res.json({ ...synced, ari });
     }),
 
+    /**
+     * The Channel Manager "Sync" button: sends everything about one connected
+     * property to Channex and pulls its new bookings. Each step runs even if an
+     * earlier one failed, and reports on its own.
+     */
+    syncAll: handle(async (req, res) => {
+      requireConfigured();
+      const property = await connectedProperty(req, req.params.propertyId);
+      if (property.status !== "activated") throw new InputError("Publish this property before syncing it");
+      if (!property.channex_property_id) throw new InputError("Connect this property to a channel first", 409);
+      const orgId = req.scope.org_id;
+      const steps = [];
+      const step = async (key, label, run) => {
+        try {
+          steps.push({ key, label, ok: true, ...((await run()) ?? {}) });
+        } catch (err) {
+          steps.push({ key, label, ok: false, error: err?.message || "Failed" });
+        }
+      };
+      let rooms = [];
+      await step("details", "Property, rooms and rate plans", async () => {
+        const synced = await syncPropertyToChannex(db, channex, orgId, property.id);
+        rooms = synced.rooms ?? [];
+        return { rooms: rooms.length };
+      });
+      await step("ari", "Prices and availability (next 365 days)", async () => {
+        if (!rooms.length) rooms = (await db.findDocs("rooms", { property_id: property.id })).filter((r) => r.status !== "archived" && r.channex_room_type_id).map((r) => ({ room_id: r.id }));
+        const from = todayStr();
+        for (const r of rooms) await outbox.enqueueAri({ orgId, propertyId: property.id, roomId: r.room_id, from, to: addDays(from, 365), kind: "both" });
+        const flushed = await outbox.flushProperty(property.id, { force: true });
+        const failed = (await db.findDocs("channex_outbox", { property_id: property.id })).filter((j) => j.status === "failed").length;
+        if (failed) throw new Error(`${failed} update${failed === 1 ? "" : "s"} failed. See Sync log.`);
+        return { sent: flushed?.flushed ?? 0 };
+      });
+      await step("content", "Photos, amenities, policy and taxes", async () => {
+        const fresh = await db.findDoc("properties", { id: property.id });
+        const results = await pushContent(db, channex, fresh, CONTENT_SECTIONS);
+        const bad = Object.entries(results).filter(([, r]) => !r.ok);
+        if (bad.length) throw new Error(bad.map(([k, r]) => `${k}: ${r.error}`).join("; "));
+        return {};
+      });
+      await step("bookings", "New bookings from channels", async () => {
+        const r = await pullAndAckBookingRevisions(db, channex, services, { outbox, propertyId: property.channex_property_id });
+        return { imported: r?.acked ?? 0 };
+      });
+      const at = nowIso();
+      await db.updateDoc("properties", { id: property.id }, { channex_synced_at: at });
+      return res.json({ ok: steps.every((x) => x.ok), synced_at: at, steps });
+    }),
+
     listOutbox: handle(async (req, res) => {
       let jobs = await db.findDocs("channex_outbox", { org_id: req.scope.org_id });
       if (req.query.property_id) jobs = jobs.filter((j) => j.property_id === Number(req.query.property_id));

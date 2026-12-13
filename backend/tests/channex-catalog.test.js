@@ -231,3 +231,34 @@ test("Channel Manager catalogue: properties, rooms, rate plans, policies and tax
     assert.ok(!rooms.body.rooms.some((r) => r.id === deluxe.id));
   });
 });
+
+test("Channel Manager Sync button: one call sends details, rates, content and pulls bookings", async (t) => {
+  const fake = fakeChannex();
+  const channex = createChannexClient({ baseUrl: "https://staging.channex.io/api/v1", apiKey: "k", fetchImpl: fake.fetchImpl });
+  await withServer(memoryDb(t), { channex, channexOutboxOptions: { debounceMs: -1, minIntervalMs: 0 } }, async (base, mail) => {
+    const auth = await signUp(base, mail);
+    const call = async (method, p, body) => {
+      const r = await fetch(`${base}/api/channels/channex${p}`, { method, headers: auth, body: body ? JSON.stringify(body) : undefined });
+      return { status: r.status, body: await r.json() };
+    };
+    const prop = await (await fetch(`${base}/api/properties`, { method: "POST", headers: auth, body: JSON.stringify({ title: "Pine Cottage", propertyType: "cottage", basePrice: 5000, capacity: { guests: 4 } }) })).json();
+
+    // Draft, then published but not on any channel: refused, nothing sent.
+    assert.equal((await call("POST", `/properties/${prop.id}/sync-all`, {})).status, 400);
+    await fetch(`${base}/api/properties/${prop.id}/publish`, { method: "POST", headers: auth, body: "{}" });
+    assert.equal((await call("POST", `/properties/${prop.id}/sync-all`, {})).status, 409);
+    assert.equal((await call("POST", `/properties/99999/sync-all`, {})).status, 404);
+
+    assert.equal((await call("POST", `/properties/${prop.id}/sync`, {})).status, 200);
+    fake.requests.length = 0;
+    const r = await call("POST", `/properties/${prop.id}/sync-all`, {});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.steps.map((s) => s.key), ["details", "ari", "content", "bookings"]);
+    assert.ok(r.body.synced_at);
+    assert.equal(r.body.ok, true, JSON.stringify(r.body.steps));
+    const paths = fake.requests.map((x) => `${x.method} ${x.path}`);
+    assert.ok(paths.some((p) => p.startsWith("PUT /properties/")), "property details sent");
+    assert.ok(paths.includes("POST /availability") && paths.includes("POST /restrictions"), "prices and availability sent");
+    assert.ok(paths.some((p) => p.startsWith("GET /booking_revisions")), "bookings pulled");
+  });
+});
