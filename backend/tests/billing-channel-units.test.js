@@ -106,7 +106,7 @@ test("connecting channels and adding units on connected properties respect chann
     assert.equal((await call("PATCH", `/api/properties/${b.id}/rooms/${b.roomId}`, { unitCount: 4 })).status, 200);
 
     const ov = await call("GET", "/api/channels/channex/overview");
-    assert.deepEqual(ov.body.channel_units, { used: 5, limit: 5, over: false, trial: true });
+    assert.deepEqual(ov.body.channel_units, { used: 5, limit: 5, hotels_used: 0, hotels_limit: 1, over: false, trial: true });
 
     // A copy of a connected property is a new listing, not on channels.
     const copy = await call("POST", `/api/properties/clone/${a.id}`, {});

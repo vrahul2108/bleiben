@@ -131,6 +131,17 @@ const PROPERTY_TYPES: [string, string][] = [
   ["Castle", "fort"],
 ];
 
+/**
+ * Types Channex bills on the hotel track (per property). Must match
+ * HOTEL wizard labels in backend/src/channex/tracks.js; everything else is
+ * on the vacation-rental track (per unit).
+ */
+const HOTEL_TRACK_TYPES = new Set(["Boutique Hotels", "Bed & Breakfast", "Lodge"]);
+const PROPERTY_TYPE_GROUPS = [
+  { id: "hotel", title: "Hotels", subtitle: "Run like a hotel: rooms in one building, with a reception or host on site.", types: PROPERTY_TYPES.filter(([l]) => HOTEL_TRACK_TYPES.has(l)) },
+  { id: "vacation_rental", title: "Vacation rentals", subtitle: "Homes and units listed on their own.", types: PROPERTY_TYPES.filter(([l]) => !HOTEL_TRACK_TYPES.has(l)) },
+];
+
 const AMENITIES: [string, string][] = [
   ["Wifi", "wifi"],
   ["Private Pool", "pool"],
@@ -731,17 +742,23 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
         <>
           {h1("Select your property type")}
           {sub("Choose one primary type that best describes your place to help guests find you faster.")}
-          <div style={{ marginTop: 36, display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fill, minmax(min(180px, 45%), 1fr))" }}>
-            {PROPERTY_TYPES.map(([l, icon]) => {
-              const sel = s.propertyType === l;
-              return (
-                <button key={l} onClick={() => set({ propertyType: l })} className="col center" style={{ ...selectable(sel), aspectRatio: "1.15", textAlign: "center" }}>
-                  <Icon name={icon} size={32} color={sel ? CORAL : "var(--ink-soft)"} />
-                  <span style={{ marginTop: 12, fontSize: 14, fontWeight: sel ? 700 : 500, color: sel ? CORAL : "var(--ink)" }}>{l}</span>
-                </button>
-              );
-            })}
-          </div>
+          {PROPERTY_TYPE_GROUPS.map((g, gi) => (
+            <section key={g.id} id={`property-types-${g.id}`} style={{ marginTop: gi === 0 ? 36 : 32 }}>
+              <div style={{ fontSize: 17, fontWeight: 700, color: "var(--ink)" }}>{g.title}</div>
+              <div style={{ fontSize: 13.5, color: "var(--ink-soft)", marginTop: 2 }}>{g.subtitle}</div>
+              <div style={{ marginTop: 14, display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fill, minmax(min(180px, 45%), 1fr))" }}>
+                {g.types.map(([l, icon]) => {
+                  const sel = s.propertyType === l;
+                  return (
+                    <button key={l} onClick={() => set({ propertyType: l })} className="col center" style={{ ...selectable(sel), aspectRatio: "1.15", textAlign: "center" }}>
+                      <Icon name={icon} size={32} color={sel ? CORAL : "var(--ink-soft)"} />
+                      <span style={{ marginTop: 12, fontSize: 14, fontWeight: sel ? 700 : 500, color: sel ? CORAL : "var(--ink)" }}>{l}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </>,
         1120,
         1 / 20,

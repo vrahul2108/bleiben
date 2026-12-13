@@ -148,6 +148,9 @@ export function createChannexClient({
     updateRoomType(id, roomType) {
       return request("PUT", `/room_types/${id}`, { body: { room_type: roomType } });
     },
+    deleteRoomType(id) {
+      return request("DELETE", `/room_types/${id}`);
+    },
     createRatePlan(ratePlan) {
       return request("POST", "/rate_plans", { body: { rate_plan: ratePlan } });
     },

@@ -1,6 +1,7 @@
 import { addDays, bookingCode, nowIso, occupies, roomNights, todayStr, withLocks } from "../bookings/core.js";
 import { config } from "../config.js";
 import { notify } from "../notify.js";
+import { billingTrack, channexPropertyType, trackFromCategory } from "./tracks.js";
 import {
   buildPropertyPayload,
   buildRatePlanPayload,
@@ -94,6 +95,17 @@ export async function ensureChannexGroup(db, channex, orgId) {
  * Creates or updates a Bleiben property and all active rooms/rate plans
  * in Channex, persisting the returned Channex UUIDs on local docs.
  */
+const ignore404 = (p) => Promise.resolve(p).catch((err) => {
+  if (err?.status === 404) return null;
+  throw err;
+});
+
+/** Deletes an archived room's rate plan and room type on Channex (rate plans first; Channex refuses otherwise). */
+async function removeArchivedRoomType(channex, room) {
+  if (room.channex_rate_plan_id) await ignore404(channex.deleteRatePlan(room.channex_rate_plan_id));
+  await ignore404(channex.deleteRoomType(room.channex_room_type_id));
+}
+
 export async function syncPropertyToChannex(db, channex, orgId, propertyId) {
   const property = await db.findDoc("properties", { id: Number(propertyId), org_id: orgId });
   if (!property || property.status === "deleted") throw new Error("Property not found");
@@ -102,18 +114,38 @@ export async function syncPropertyToChannex(db, channex, orgId, propertyId) {
   const propPayload = buildPropertyPayload(property, groupId);
   let channexPropertyId = property.channex_property_id || null;
 
+  let propRes;
   if (channexPropertyId) {
-    await channex.updateProperty(channexPropertyId, propPayload);
+    propRes = await channex.updateProperty(channexPropertyId, propPayload);
   } else {
-    const createdProp = await channex.createProperty(propPayload);
-    channexPropertyId = createdProp?.data?.id ?? createdProp?.data?.attributes?.id;
+    propRes = await channex.createProperty(propPayload);
+    channexPropertyId = propRes?.data?.id ?? propRes?.data?.attributes?.id;
     if (!channexPropertyId) throw new Error("Channex did not return a property id");
   }
+  // Which Channex billing track the property is on: what we sent, and what Channex reports back.
+  const expectedTrack = billingTrack(property);
+  const reportedTrack = trackFromCategory(propRes?.data?.attributes?.property_category);
   await db.updateDoc("properties", { id: property.id }, {
     channex_group_id: groupId,
     channex_property_id: channexPropertyId,
     channex_synced_at: nowIso(),
+    channex_billing: {
+      property_type: channexPropertyType(property),
+      track: expectedTrack,
+      reported_track: reportedTrack,
+      mismatch: reportedTrack != null && reportedTrack !== expectedTrack,
+      checked_at: nowIso(),
+    },
   });
+  if (reportedTrack != null && reportedTrack !== expectedTrack) {
+    console.warn(`[channex-billing] property ${property.id}: sent ${expectedTrack}, Channex bills it as ${reportedTrack}`);
+  }
+
+  // Archived rooms: take their room types off Channex, or Channex keeps billing their units.
+  for (const room of (await db.findDocs("rooms", { property_id: property.id })).filter((r) => r.status === "archived" && r.channex_room_type_id)) {
+    await removeArchivedRoomType(channex, room);
+    await db.updateDoc("rooms", { id: room.id }, { channex_room_type_id: null, channex_rate_plan_id: null, channex_removed_at: nowIso() });
+  }
 
   const rooms = (await db.findDocs("rooms", { property_id: property.id })).filter((r) => r.status !== "archived");
   const syncedRooms = [];

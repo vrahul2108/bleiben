@@ -43,6 +43,21 @@ const roomFromJson = (j: Json): Room => ({
   status: j.status ?? "active",
 });
 
+/**
+ * Channex billing tracks. Hotel-type properties are billed per property;
+ * vacation rentals per unit. The API sends `billing_track` on every property.
+ */
+export type BillingTrack = "hotel" | "vacation_rental";
+export const TRACK_SECTIONS: { track: BillingTrack; title: string; subtitle: string; icon: string }[] = [
+  { track: "hotel", title: "Hotels", subtitle: "Hotels, B&Bs, lodges and resorts · channels billed per property", icon: "hotel" },
+  { track: "vacation_rental", title: "Vacation rentals", subtitle: "Homes, villas, apartments and cottages · channels billed per unit", icon: "cottage" },
+];
+export const trackOf = (j: Json): BillingTrack => (j?.billing_track === "hotel" ? "hotel" : "vacation_rental");
+/** Items split by track, hotel track first; empty sections are left out. */
+export function groupByTrack<T>(items: T[], track: (item: T) => BillingTrack) {
+  return TRACK_SECTIONS.map((s) => ({ ...s, items: items.filter((i) => track(i) === s.track) })).filter((s) => s.items.length > 0);
+}
+
 /** A property as listed in the Host Control Center (`/api/properties`). */
 export interface PropertySummary {
   /** Full API payload (used to reopen the listing wizard on this property). */
@@ -54,6 +69,11 @@ export interface PropertySummary {
   location: string;
   status: string;
   propertyType: string;
+  /** Channex billing track: hotel (per property) or vacation_rental (per unit). */
+  billingTrack: BillingTrack;
+  /** The property_type Bleiben sends to Channex. */
+  channexPropertyType: string;
+  channelConnected: boolean;
   currentStep: string;
   basePrice: number;
   extraGuestCharge: number;
@@ -79,6 +99,9 @@ export function propertyFromJson(j: Json): PropertySummary {
     location: j.location ?? "",
     status: j.status ?? "draft",
     propertyType: j.propertyType ?? "",
+    billingTrack: trackOf(j),
+    channexPropertyType: j.channex_property_type ?? "",
+    channelConnected: Boolean(j.channel_connected),
     currentStep: j.current_step ?? "",
     basePrice: j.basePrice ?? 0,
     extraGuestCharge: j.extraGuestCharge ?? 0,

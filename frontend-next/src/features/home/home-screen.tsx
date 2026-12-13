@@ -3,7 +3,7 @@
 import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp, useAuth } from "@/components/app-provider";
-import { AccountMenuButton, BleibenWordmark, showAccountSheet } from "@/components/brand";
+import { AccountMenuButton, BleibenWordmark, runAccountAction, showAccountSheet } from "@/components/brand";
 import { Icon } from "@/components/ui";
 import { openWizardRoute } from "../stays/wizard-route";
 import { anchor, demo, HomeAnchor, HomeLink, MenuEntry, offerIsLive, productMenu, resourcesFeatured, resourcesMenu, solutionsMenu } from "./content";
@@ -64,52 +64,16 @@ export function HomeScreen() {
 
   const openAccount = async () => {
     const action = await showAccountSheet(app, { signedIn, displayName });
-    if (!action) return;
-    if (signedIn) {
-      switch (action) {
-        case "hostControl":
-          router.push("/host/properties");
-          break;
-        case "createListing":
-        case "listProperty":
-          openWizard();
-          break;
-        case "accountSettings":
-          router.push("/account");
-          break;
-        case "logout":
-          auth.logout();
-          break;
-        default:
-          break;
-      }
-      return;
-    }
-    switch (action) {
-      case "signIn":
-        onLogin();
-        break;
-      case "listProperty":
-      case "createListing":
-      case "hostControl":
-        onSignUp();
-        break;
-      case "contact":
-        bookDemo();
-        break;
-      case "help":
-        notice("The help centre is coming soon.");
-        break;
-      case "about":
-        notice("About us is coming soon.");
-        break;
-      case "bookStay":
-        router.push("/stays");
-        break;
-      default:
-        break;
-    }
+    runAccountAction(action, { app, router, signedIn, logout: () => auth.logout(), openWizard, onContact: bookDemo });
   };
+
+  // Other pages' "Contact us" lands here with ?contact=1: open the demo dialog once.
+  useEffect(() => {
+    if (typeof window === "undefined" || new URLSearchParams(window.location.search).get("contact") !== "1") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    void bookDemo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleLink = (link: HomeLink) => {
     switch (link.kind) {

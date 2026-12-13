@@ -2,31 +2,7 @@ import crypto from "node:crypto";
 
 import { SOURCES, addDays, nowIso, occupies, planRestrictions, roomBasePrice } from "../bookings/core.js";
 import { notify } from "../notify.js";
-
-const PROPERTY_TYPE_MAP = {
-  house: "holiday_home",
-  entirehouse: "holiday_home",
-  "entire home": "holiday_home",
-  "entire place": "holiday_home",
-  villa: "villa",
-  apartment: "apartment",
-  flat: "apartment",
-  condo: "apartment",
-  hotel: "hotel",
-  resort: "resort",
-  hostel: "hostel",
-  guesthouse: "guest_house",
-  "guest house": "guest_house",
-  homestay: "homestay",
-  farmstay: "farm_stay",
-  "farm stay": "farm_stay",
-  cottage: "chalet",
-  chalet: "chalet",
-  lodge: "lodge",
-  tent: "tent",
-  camping: "camping",
-  boat: "boat",
-};
+import { channexPropertyType } from "./tracks.js";
 
 const COUNTRY_NAME_TO_ISO = {
   india: "IN",
@@ -80,11 +56,6 @@ export function mapOtaSource(otaName) {
   return "ota";
 }
 
-function mapPropertyType(property) {
-  const raw = String(property.propertyType || property.accommodationType || "").trim().toLowerCase();
-  return PROPERTY_TYPE_MAP[raw] || "holiday_home";
-}
-
 function mapCountryCode(rawCountry) {
   const c = String(rawCountry || "").trim();
   if (/^[A-Za-z]{2}$/.test(c)) return c.toUpperCase();
@@ -100,7 +71,7 @@ export function buildPropertyPayload(property, groupId) {
     title: (property.title || "Untitled property").slice(0, 255),
     currency: (property.currency || "INR").toUpperCase(),
     timezone: property.timezone || "Asia/Kolkata",
-    property_type: mapPropertyType(property),
+    property_type: channexPropertyType(property),
     group_id: groupId,
     ...(country ? { country } : {}),
     ...(addr.state ? { state: String(addr.state).slice(0, 100) } : {}),

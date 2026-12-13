@@ -1,5 +1,6 @@
 import { InputError, addDays, mondayIndex, nowIso, planRestrictions, roomBasePrice, roomNights, todayStr, toDate } from "../bookings/core.js";
-import { assertWithinLimits, entitlement, propertyUnits } from "../billing/subscription.js";
+import { assertWithinLimits, channelNeedsFor, entitlement, propertyUnits } from "../billing/subscription.js";
+import { trackInfo } from "./tracks.js";
 import { config } from "../config.js";
 import { ChannexError, createChannexClient } from "./client.js";
 import {
@@ -175,7 +176,8 @@ export function createChannexController(db, services = {}) {
   async function assertChannelUnits(req, property) {
     if (property.channex_property_id) return;
     try {
-      await assertWithinLimits(db, req.scope.org_id, { addChannelUnits: Math.max(1, await propertyUnits(db, property.id)) });
+      // Hotel-track properties take one channel hotel; vacation rentals take a channel unit per unit.
+      await assertWithinLimits(db, req.scope.org_id, channelNeedsFor(property, { connecting: true, units: await propertyUnits(db, property.id) }));
     } catch (err) {
       if (err.status === 402) throw new InputError(err.message, 402, { code: err.code ?? "channel_units" });
       throw err;
@@ -184,7 +186,14 @@ export function createChannexController(db, services = {}) {
 
   async function channelUnitsSummary(orgId) {
     const e = await entitlement(db, orgId);
-    return { used: e.usage.channel_units, limit: e.limits.max_channel_units, over: e.channel_over_limit, trial: e.plan == null };
+    return {
+      used: e.usage.channel_units,
+      limit: e.limits.max_channel_units,
+      hotels_used: e.usage.channel_hotels,
+      hotels_limit: e.limits.max_channel_hotels,
+      over: e.channel_over_limit,
+      trial: e.plan == null,
+    };
   }
 
   const cleanText = (v, max = 2000) => {
@@ -326,6 +335,9 @@ export function createChannexController(db, services = {}) {
           city: p.address?.city ?? null,
           connected: Boolean(p.channex_property_id),
           synced_at: p.channex_synced_at ?? null,
+          ...trackInfo(p),
+          units: rooms.reduce((n, r) => n + (r.unitCount ?? 1), 0),
+          channex_billing: p.channex_billing ?? null,
           rooms: rooms.length,
           rooms_synced: rooms.filter((r) => r.channex_room_type_id && r.channex_rate_plan_id).length,
         });

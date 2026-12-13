@@ -6,7 +6,7 @@ import { Button, Icon, IconButton, Loading, PopupMenu, SelectField, TextField, u
 import type { Json } from "@/lib/api";
 import type { Membership } from "@/lib/auth";
 import { filters } from "@/lib/inputRules";
-import { displayTitle, moneyPlain, PropertiesApi, PropertyCluster, PropertySummary, Room, roomMaxGuests, roomTypeLabel, roomTypes, statusLabel } from "./model";
+import { displayTitle, groupByTrack, moneyPlain, PropertiesApi, PropertyCluster, PropertySummary, Room, roomMaxGuests, roomTypeLabel, roomTypes, statusLabel } from "./model";
 import { PropertyDetailScreen } from "./property-detail";
 
 const statusFilters: Record<string, string> = { all: "All", draft: "Draft", activated: "Published", deactivated: "Unpublished" };
@@ -144,7 +144,16 @@ export function PropertiesScreen({ membership, onCreate, onEditListing, onOpenSe
           ) : items.length === 0 ? (
             <PropEmpty icon="holiday_village" text={query === "" && status === "all" ? "No properties yet. Create your first listing to start taking bookings." : "No properties match these filters."} />
           ) : (
-            items.map((p) => (
+            groupByTrack(items, (p) => p.billingTrack).map((sec) => (
+              <section key={sec.track} id={`properties-${sec.track}`} style={{ marginBottom: 18 }}>
+                <div className="row" style={{ gap: 10, margin: "4px 0 10px" }}>
+                  <Icon name={sec.icon} color="var(--forest)" />
+                  <div className="grow">
+                    <div style={{ fontWeight: 700, fontSize: 15 }}>{`${sec.title} (${sec.items.length})`}</div>
+                    <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{sec.subtitle}</div>
+                  </div>
+                </div>
+                {sec.items.map((p) => (
               <button key={p.id} className="row card" onClick={() => setOpenId(p.id)} style={{ width: "100%", marginBottom: 10, padding: 14, gap: 14, borderColor: "var(--line)", cursor: "pointer", textAlign: "left" }}>
                 <span className="center" style={{ width: 54, height: 54, background: "var(--mist)", borderRadius: 12, flexShrink: 0 }}>
                   <Icon name="home_work" color="var(--forest)" />
@@ -157,9 +166,14 @@ export function PropertiesScreen({ membership, onCreate, onEditListing, onOpenSe
                     {[p.serialId, ...(p.city ? [p.city] : []), `${p.roomCount} room type${p.roomCount === 1 ? "" : "s"} · ${p.unitCount} unit${p.unitCount === 1 ? "" : "s"}`].join(" · ")}
                   </span>
                 </span>
+                {p.channelConnected ? (
+                  <span style={{ fontSize: 12, fontWeight: 600, color: "var(--success)", whiteSpace: "nowrap" }}>On channels</span>
+                ) : null}
                 <PropertyStatusPill status={p.status} />
                 <Icon name="chevron_right" color="var(--muted)" />
               </button>
+                ))}
+              </section>
             ))
           )}
         </>

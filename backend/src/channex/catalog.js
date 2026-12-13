@@ -4,10 +4,11 @@
 // anything already connected to Channex is pushed there after each save.
 
 import { InputError, addDays, nowIso, planRestrictions, roomBasePrice, todayStr } from "../bookings/core.js";
-import { assertWithinLimits } from "../billing/subscription.js";
+import { assertTrackChange, assertWithinLimits, channelNeedsFor } from "../billing/subscription.js";
 import { ChannexError } from "./client.js";
 import { channexRestrictions, formatRate } from "./model.js";
 import { syncPropertyToChannex } from "./service.js";
+import { CHANNEX_PROPERTY_TYPES, PROPERTY_TYPE_LABELS, TRACK_HOTEL, TRACK_LABELS, toChannexType, trackInfo, trackOfType } from "./tracks.js";
 
 const idOf = (res) => res?.data?.id ?? res?.data?.attributes?.id ?? null;
 
@@ -18,7 +19,8 @@ export const MEAL_TYPES = {
   full_board: "Full board",
   all_inclusive: "All inclusive",
 };
-export const PROPERTY_TYPES = ["hotel", "apartment", "villa", "hostel", "guest_house", "bed_and_breakfast", "resort", "homestay", "cottage", "farm_stay"];
+/** Types the host can pick on the Properties screen: exactly the ones Channex accepts (see tracks.js). */
+export const PROPERTY_TYPES = CHANNEX_PROPERTY_TYPES;
 export const MIN_STAY_TYPES = ["both", "arrival", "through"];
 export const DERIVED_MODIFIERS = ["increase_by_percent", "decrease_by_percent", "increase_by_amount", "decrease_by_amount"];
 const TAX_TYPES = ["tax", "fee", "city_tax"];
@@ -140,7 +142,9 @@ export function createCatalogController(db, services = {}) {
       status: p.status,
       currency: currencyOf(p),
       timezone: p.timezone || "Asia/Kolkata",
-      property_type: prof.property_type ?? (PROPERTY_TYPES.includes(String(p.propertyType ?? "").toLowerCase()) ? String(p.propertyType).toLowerCase() : null),
+      // The host's own choice on this screen (null = follow the listing type); channex_property_type is what is sent.
+      property_type: toChannexType(prof.property_type),
+      ...trackInfo(p),
       email: prof.email ?? p.contact_email ?? null,
       phone: prof.phone ?? p.caretaker?.phone ?? null,
       website: prof.website ?? null,
@@ -199,7 +203,7 @@ export function createCatalogController(db, services = {}) {
       },
       channel_profile: {
         ...(p.channel_profile ?? {}),
-        property_type: b.property_type ? pick(b.property_type, PROPERTY_TYPES, "property type") : null,
+        property_type: b.property_type ? pick(toChannexType(b.property_type) ?? b.property_type, PROPERTY_TYPES, "property type") : null,
         email: email || null,
         phone: phone || null,
         website: str(b.website, 255) || null,
@@ -559,12 +563,16 @@ export function createCatalogController(db, services = {}) {
       const properties = (await db.findDocs("properties", { org_id: req.scope.org_id })).filter((p) => p.status !== "deleted").sort((a, b) => a.id - b.id);
       const out = [];
       for (const p of properties) out.push(publicProperty(p, await activeRooms(p.id)));
-      return res.json({ configured: Boolean(channex?.configured), property_types: PROPERTY_TYPES, min_stay_types: MIN_STAY_TYPES, properties: out });
+      const types = PROPERTY_TYPES.map((value) => ({ value, label: PROPERTY_TYPE_LABELS[value] ?? value, track: trackOfType(value) }));
+      // Hotel-track ($/property) first, then vacation-rental ($/unit).
+      out.sort((a, b) => (a.billing_track === b.billing_track ? 0 : a.billing_track === TRACK_HOTEL ? -1 : 1));
+      return res.json({ configured: Boolean(channex?.configured), property_types: PROPERTY_TYPES, property_type_options: types, track_labels: TRACK_LABELS, min_stay_types: MIN_STAY_TYPES, properties: out });
     }),
 
     saveCatalogProperty: handle(async (req, res) => {
       const property = await ownProperty(req, req.params.propertyId);
       const patch = cleanPropertyBody(req.body ?? {}, property);
+      await assertTrackChange(db, req.scope.org_id, property, { ...property, ...patch });
       const updated = await db.updateDoc("properties", { id: property.id }, { ...patch, updated_at: nowIso() });
       const push = await pushProperty(updated);
       return res.json({ property: publicProperty(await db.findDoc("properties", { id: property.id }), await activeRooms(property.id)), ...push });
@@ -591,7 +599,7 @@ export function createCatalogController(db, services = {}) {
       const property = await ownProperty(req, req.body?.property_id);
       const input = cleanRoomBody(req.body ?? {});
       if ((await activeRooms(property.id)).some((r) => r.name.toLowerCase() === input.name.toLowerCase())) throw new InputError(`A room called "${input.name}" already exists`, 409);
-      await assertWithinLimits(db, req.scope.org_id, { addUnits: input.unitCount, addChannelUnits: property.channex_property_id ? input.unitCount : 0 });
+      await assertWithinLimits(db, req.scope.org_id, { addUnits: input.unitCount, ...channelNeedsFor(property, { addUnits: input.unitCount }) });
       const now = nowIso();
       const room = await db.insertDoc("rooms", { ...input, basePrice: null, extraGuestCharge: null, property_id: property.id, org_id: property.org_id ?? null, status: "active", created_at: now, updated_at: now });
       const push = await pushProperty(property, { ari: true });
@@ -604,7 +612,7 @@ export function createCatalogController(db, services = {}) {
       if ((await activeRooms(property.id)).some((r) => r.id !== room.id && r.name.toLowerCase() === input.name.toLowerCase())) throw new InputError(`A room called "${input.name}" already exists`, 409);
       if (input.unitCount > (room.unitCount ?? 1)) {
         const add = input.unitCount - (room.unitCount ?? 1);
-        await assertWithinLimits(db, req.scope.org_id, { addUnits: add, addChannelUnits: property.channex_property_id ? add : 0 });
+        await assertWithinLimits(db, req.scope.org_id, { addUnits: add, ...channelNeedsFor(property, { addUnits: add }) });
       }
       const updated = await db.updateDoc("rooms", { id: room.id }, { ...input, updated_at: nowIso() });
       const push = await pushProperty(property, { ari: input.unitCount !== room.unitCount });
@@ -621,6 +629,8 @@ export function createCatalogController(db, services = {}) {
         await db.updateDoc("rate_plans", { id: p.id }, { deleted_at: nowIso() });
         if (p.channex_rate_plan_id && channex?.configured) await channex.deleteRatePlan(p.channex_rate_plan_id).catch(() => {});
       }
+      // The sync deletes the archived room's room type on Channex, so its units stop being billed.
+      if (property.channex_property_id) await pushProperty(property);
       return res.status(204).end();
     }),
 

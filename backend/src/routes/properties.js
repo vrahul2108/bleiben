@@ -4,7 +4,8 @@ import { Router } from "express";
 import { config } from "../config.js";
 import { can } from "../roles.js";
 import { savePhoto } from "../uploads.js";
-import { assertWithinLimits } from "../billing/subscription.js";
+import { assertTrackChange, assertWithinLimits, channelNeedsFor } from "../billing/subscription.js";
+import { TRACK_HOTEL, trackInfo } from "../channex/tracks.js";
 import { syncPropertyToChannex } from "../channex/service.js";
 import { addDays, todayStr } from "../bookings/core.js";
 
@@ -173,6 +174,9 @@ function publicProperty(p, extra = {}) {
     caretaker,
     accountVerificationStatus: v("accountVerificationStatus", "account_verification_status", "pending"),
     published_at: p.published_at ?? null,
+    // Channex billing track: "hotel" (per property) or "vacation_rental" (per unit).
+    ...trackInfo(p),
+    channel_connected: Boolean(p.channex_property_id),
     created_at: p.created_at,
     updated_at: p.updated_at,
     ...extra,
@@ -414,6 +418,8 @@ export function propertiesRouter(db, services = {}) {
         })
         .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
       const out = [];
+      // Hotel-track properties first, then vacation rentals; newest first inside each.
+      list.sort((a, b) => (trackInfo(a).billing_track === TRACK_HOTEL ? 0 : 1) - (trackInfo(b).billing_track === TRACK_HOTEL ? 0 : 1));
       for (const p of list) {
         const rooms = await activeRooms(p.id);
         out.push(publicProperty(p, { room_count: rooms.length, unit_count: rooms.reduce((n, r) => n + r.unitCount, 0) }));
@@ -525,6 +531,7 @@ export function propertiesRouter(db, services = {}) {
       delete updates.address;
       delete updates.location;
     }
+    if (updates.propertyType !== undefined && req.scope.org_id != null) await assertTrackChange(db, req.scope.org_id, property, { ...property, ...updates });
     updates.updated_at = nowIso();
     const updated = await db.updateDoc("properties", { id: property.id }, updates);
     await log(property, req, "updated", { current_step: updated.current_step, fields: Object.keys(updates).filter((k) => k !== "updated_at") });
@@ -709,7 +716,7 @@ export function propertiesRouter(db, services = {}) {
       }
       if (req.scope.org_id != null) {
         const add = input.unitCount ?? 1;
-        await assertWithinLimits(db, req.scope.org_id, { addUnits: add, addChannelUnits: property.channex_property_id ? add : 0 });
+        await assertWithinLimits(db, req.scope.org_id, { addUnits: add, ...channelNeedsFor(property, { addUnits: add }) });
       }
       const now = nowIso();
       const room = await db.insertDoc("rooms", {
@@ -746,11 +753,11 @@ export function propertiesRouter(db, services = {}) {
       if (req.scope.org_id != null) {
         const before = room.status === "archived" ? 0 : room.unitCount ?? 1;
         const after = (input.status ?? room.status) === "archived" ? 0 : input.unitCount ?? room.unitCount ?? 1;
-        if (after > before) await assertWithinLimits(db, req.scope.org_id, { addUnits: after - before, addChannelUnits: property.channex_property_id ? after - before : 0 });
+        if (after > before) await assertWithinLimits(db, req.scope.org_id, { addUnits: after - before, ...channelNeedsFor(property, { addUnits: after - before }) });
       }
       const updated = await db.updateDoc("rooms", { id: room.id }, { ...input, updated_at: nowIso() });
       await log(property, req, "room_updated", { fields: [updated.name] });
-      if (property.channex_property_id && (input.unitCount !== undefined || input.basePrice !== undefined || input.name !== undefined || input.maxAdults !== undefined || input.maxChildren !== undefined)) {
+      if (property.channex_property_id && (input.status !== undefined || input.unitCount !== undefined || input.basePrice !== undefined || input.name !== undefined || input.maxAdults !== undefined || input.maxChildren !== undefined)) {
         await syncLinked(property, {
           enqueueRooms: input.unitCount !== undefined || input.basePrice !== undefined,
           ariKind: input.unitCount !== undefined && input.basePrice !== undefined ? "both" : input.unitCount !== undefined ? "availability" : "restrictions",
@@ -773,6 +780,8 @@ export function propertiesRouter(db, services = {}) {
       }
       await db.updateDoc("rooms", { id: room.id }, { status: "archived", updated_at: nowIso() });
       await log(property, req, "room_archived", { fields: [room.name] });
+      // Takes the room type off Channex so its units stop being billed.
+      await syncLinked(property);
       return res.status(204).end();
     }),
   );

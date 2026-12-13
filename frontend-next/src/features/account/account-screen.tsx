@@ -3,7 +3,8 @@
 import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp, useAuth } from "@/components/app-provider";
-import { AccountMenuButton, BleibenWordmark, showAccountSheet } from "@/components/brand";
+import { AccountMenuButton, BleibenWordmark, runAccountAction, showAccountSheet } from "@/components/brand";
+import { openWizardRoute } from "../stays/wizard-route";
 import { pickDate } from "@/components/date-picker";
 import { Button, Icon, Loading, SelectField, SwitchTile, TextField, useWidth } from "@/components/ui";
 import { ApiException, Json } from "@/lib/api";
@@ -50,8 +51,8 @@ export function AccountSettingsScreen() {
 
   const openMenu = async () => {
     const action = await showAccountSheet(app, { signedIn: true, displayName: auth.displayName });
-    if (action === "logout") auth.logout();
-    // Account settings: already here. Everything else is a placeholder.
+    if (action === "accountSettings") return; // already here
+    runAccountAction(action, { app, router, signedIn: true, logout: () => auth.logout(), openWizard: () => openWizardRoute(router, undefined, "/account") });
   };
 
   const m = auth.activeMembership;

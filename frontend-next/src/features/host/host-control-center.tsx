@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp, useAuth } from "@/components/app-provider";
-import { AccountMenuButton, BleibenWordmark, showAccountSheet } from "@/components/brand";
+import { AccountMenuButton, BleibenWordmark, runAccountAction, showAccountSheet } from "@/components/brand";
 import { Button, Icon, Loading, Tabs, useWidth } from "@/components/ui";
 import type { Json } from "@/lib/api";
 import { BookingsApi } from "../bookings/api";
@@ -120,20 +120,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
 
   const openMenu = async () => {
     const action = await showAccountSheet(app, { signedIn: true, displayName: auth.displayName });
-    switch (action) {
-      case "accountSettings":
-        router.push("/account");
-        break;
-      case "createListing":
-      case "listProperty":
-        openWizard();
-        break;
-      case "logout":
-        auth.logout();
-        break;
-      default:
-        break;
-    }
+    runAccountAction(action, { app, router, signedIn: true, logout: () => auth.logout(), openWizard: () => openWizard() });
   };
 
   const allowed = (s: HostSection) => s.permission == null || (m?.can(s.permission) ?? false);
