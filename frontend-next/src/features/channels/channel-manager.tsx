@@ -28,8 +28,8 @@ const GROUPS: { title: string; tabs: TabDef[] }[] = [
       { key: "mapping", label: "Mapping", icon: "account_tree" },
       { key: "analytics", label: "Analytics", icon: "insights" },
       { key: "bookings", label: "Bookings", icon: "luggage" },
-      { key: "sync", label: "Sync log", icon: "sync_alt" },
       { key: "inventory", label: "Inventory", icon: "calendar_view_month" },
+      { key: "sync", label: "Sync log", icon: "sync_alt" },
     ],
   },
 ];
