@@ -23,6 +23,7 @@ import { createAriOutbox } from "./channex/service.js";
 import { channelsRouter, icalExportRouter } from "./routes/channels.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { publicRouter } from "./routes/public.js";
+import { tripsRouter } from "./routes/trips.js";
 import { settingsRouter } from "./routes/settings.js";
 import { publicUser } from "./security.js";
 import { uploadsDir } from "./uploads.js";
@@ -82,6 +83,8 @@ export function createApp(db, services = {}) {
   app.use("/api/invites", requireUser(db), invitesRouter(db));
   // Platform admin (Bleiben staff): hosts, users, subscriptions, pricing.
   app.use("/api/admin", requireUser(db), adminRouter(db));
+  // A guest's own stays ("Trips"), across every host.
+  app.use("/api/trips", requireUser(db), tripsRouter(db));
 
   // Public: guest booking page + checkout, Channex webhook, and iCal export links.
   app.use("/api/public/webhooks/channex", channexWebhookRouter(db, svc));

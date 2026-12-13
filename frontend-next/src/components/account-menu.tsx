@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp, useAuth } from "./app-provider";
 import { AccountMenuButton, runAccountAction, showAccountSheet } from "./brand";
@@ -15,7 +15,11 @@ export function AccountMenu({ returnTo }: { returnTo?: string }) {
   const app = useApp();
   const auth = useAuth();
   const router = useRouter();
-  const signedIn = auth.ready && auth.isSignedIn;
+  // The sign-in lives in the browser: render signed-out on the server and on
+  // the first browser render, so the two match (no hydration mismatch).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const signedIn = mounted && auth.ready && auth.isSignedIn;
   const name = signedIn ? (auth.displayName ?? "").trim() : "";
   const open = async () => {
     const action = await showAccountSheet(app, { signedIn, displayName: signedIn ? auth.displayName : null });

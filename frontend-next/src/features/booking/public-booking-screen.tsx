@@ -4,7 +4,7 @@ import React, { ReactNode, useCallback, useEffect, useRef, useState } from "reac
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
-import { useApp } from "@/components/app-provider";
+import { useApp, useAuth } from "@/components/app-provider";
 import { BleibenWordmark } from "@/components/brand";
 import { AccountMenu } from "@/components/account-menu";
 import { pickDateRange } from "@/components/date-picker";
@@ -32,6 +32,7 @@ const pretty = (v: string) => LABELS[v.toLowerCase()] ?? v.replace(/_/g, " ").re
  */
 export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slug: string; initialRange: DateRange | null; initialGuests: GuestCount | null }) {
   const app = useApp();
+  const auth = useAuth();
   const router = useRouter();
   const width = useWidth();
   const [stay, setStay] = useState<Json | null>(null);
@@ -114,6 +115,15 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
     [app, base, dates, adults, children],
   );
 
+  // Signed in: start the guest form from the account, so the stay shows in Trips.
+  useEffect(() => {
+    if (!auth.ready || !auth.isSignedIn) return;
+    const n = auth.displayName.trim();
+    if (n && !n.includes("@") && n !== "Guest") setName((v) => v || n);
+    if (auth.email) setEmail((v) => v || auth.email);
+    if (auth.phone) setPhone((v) => v || auth.phone);
+  }, [auth, auth.ready, auth.isSignedIn]);
+
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
@@ -177,7 +187,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
       const r = await app.api.post(
         `${base}/book`,
         { room_id: roomId, check_in: ymd(dates!.start), check_out: ymd(dates!.end), adults, children, infants, pets, guest: { name: name.trim(), phone: phone.trim(), email: email.trim() }, notes: notes.trim() },
-        { auth: false },
+        // Sends the sign-in (when there is one) so the booking is linked to the guest's Trips.
       );
       setBooking(r.booking);
       setToken(r.token);
