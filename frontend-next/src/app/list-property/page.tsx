@@ -16,6 +16,9 @@ function WizardPage() {
   const params = useSearchParams();
   const draftParam = params.get("draft");
   const [draft, setDraft] = useState<Json | null | undefined>(() => (draftParam ? undefined : null));
+  // Sign-in lives in browser storage: render the same spinner as the server until mounted.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     if (!draftParam || draft !== undefined || !auth.ready) return;
@@ -34,7 +37,7 @@ function WizardPage() {
     if (auth.ready && !auth.isSignedIn) router.replace("/login?mode=signup");
   }, [auth.ready, auth.isSignedIn, auth.version, router]);
 
-  if (!auth.ready || !auth.isSignedIn || draft === undefined) return <Loading style={{ height: "100vh" }} />;
+  if (!mounted || !auth.ready || !auth.isSignedIn || draft === undefined) return <Loading style={{ height: "100vh" }} />;
   const exit = () => {
     const back = wizardReturnTo();
     if (back) router.replace(back);

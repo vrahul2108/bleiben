@@ -1,8 +1,9 @@
 "use client";
 
 import React, { CSSProperties, ReactNode, useEffect, useRef, useState } from "react";
-import { useApp } from "@/components/app-provider";
-import { BleibenWordmark, showAccountSheet } from "@/components/brand";
+import { useRouter } from "next/navigation";
+import { useApp, useAuth } from "@/components/app-provider";
+import { BleibenWordmark, runAccountAction, showAccountSheet } from "@/components/brand";
 import { Button, Icon, IconButton, Spinner, Switch, TextField } from "@/components/ui";
 import { ApiException, Json } from "@/lib/api";
 import { mediaUrl } from "@/lib/config";
@@ -351,6 +352,9 @@ function resumeStep(d: Json): number {
  */
 export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Json | null; onExit: () => void }) {
   const app = useApp();
+  const auth = useAuth();
+  const router = useRouter();
+  const hostName = auth.displayName.trim();
   const [s, setS] = useState<WizardState>(() => (initialDraft ? { ...initialState, ...fromDraft(initialDraft) } : initialState));
   const [step, setStep] = useState(() => (initialDraft ? resumeStep(initialDraft) : 0));
   const [draftId, setDraftId] = useState<number>(initialDraft ? Number(initialDraft.id ?? 0) : 0);
@@ -630,12 +634,14 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
           className="row"
           style={{ gap: 8, padding: "4px 12px 4px 5px", background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)", cursor: "pointer" }}
           onClick={async () => {
-            const action = await showAccountSheet(app, { signedIn: true, displayName: "Host Account" });
-            if (action === "logout") onExit();
+            const action = await showAccountSheet(app, { signedIn: true, displayName: hostName || "Host Account" });
+            // Already in the wizard: "Create your listing" just closes the menu.
+            if (action === "createListing" || action === "listProperty") return;
+            runAccountAction(action, { app, router, signedIn: true, logout: () => { auth.logout(); onExit(); }, openWizard: () => undefined });
           }}
         >
           <span className="avatar" style={{ width: 28, height: 28, background: "var(--ink)", fontSize: 13 }}>
-            A
+            {hostName ? hostName[0].toUpperCase() : "H"}
           </span>
           <Icon name="menu" size={20} />
         </button>
