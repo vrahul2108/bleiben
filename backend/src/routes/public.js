@@ -19,6 +19,7 @@ import { hashSecret, secretsMatch } from "../tokens.js";
 import { guestPayDetails, payoutDoc } from "../payments/payout.js";
 import { entitlement } from "../billing/subscription.js";
 import { POLICY_TEXT, searchStays, stayAvailability, stayFilters } from "../marketplace.js";
+import { optionalUserId } from "./trips.js";
 
 /**
  * Public direct-booking page (MVP plan §6 core promise):
@@ -314,6 +315,9 @@ export function publicRouter(db, services = {}) {
           check_in: body.check_in,
           check_out: body.check_out,
           guest,
+          // Links the stay to the guest's account for "Trips".
+          guest_email: guest.email || null,
+          guest_user_id: optionalUserId(req),
           adults,
           children,
           infants: Math.min(10, Math.max(0, Math.floor(Number(body.infants) || 0))),

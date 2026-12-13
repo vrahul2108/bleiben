@@ -38,10 +38,13 @@ function LoginScreen() {
     if (timer.current) clearInterval(timer.current);
   }, []);
 
-  // Signing in lands the user on the homepage (as on homyhuts).
+  // Signing in lands the user on the homepage (as on homyhuts), or back on
+  // the page that sent them here (?next=/trips). Only same-site paths.
+  const next = params.get("next") ?? "";
+  const home = next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
   useEffect(() => {
-    if (auth.ready && auth.isSignedIn) router.replace("/");
-  }, [auth.ready, auth.isSignedIn, auth.version, router]);
+    if (auth.ready && auth.isSignedIn) router.replace(home);
+  }, [auth.ready, auth.isSignedIn, auth.version, router, home]);
 
   useEffect(() => {
     auth.clearError();

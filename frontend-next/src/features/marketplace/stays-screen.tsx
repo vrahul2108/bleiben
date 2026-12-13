@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/components/app-provider";
 import { BleibenWordmark } from "@/components/brand";
+import { AccountMenu } from "@/components/account-menu";
 import { pickDateRange } from "@/components/date-picker";
 import { Button, Icon, Loading, PopupMenu, TextField, useWidth } from "@/components/ui";
 import { ApiException, Json } from "@/lib/api";
@@ -119,6 +120,21 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
       /* ignore */
     }
     router.push(`/p/${s.slug}?${new URLSearchParams(q).toString()}`);
+  };
+
+  /** Share a stay's link (the phone's share sheet, else copy it). */
+  const share = async (s: Json) => {
+    const url = `${window.location.origin}/p/${s.slug}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `${s.title}`, text: `${s.title} · ${s.location}`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      app.snack("Link copied");
+    } catch {
+      // Share sheet closed.
+    }
   };
 
   const pickDates = async () => {
@@ -315,9 +331,7 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
           <BleibenWordmark />
         </button>
         <span className="grow" />
-        <Button kind="text" onClick={() => router.push("/")}>
-          List your property
-        </Button>
+        <AccountMenu returnTo="/stays" />
       </div>
       <div className="grow row" style={{ alignItems: "stretch", minHeight: 0 }}>
         <div className="grow" style={{ overflowY: "auto", minWidth: 0 }}>
@@ -375,7 +389,7 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
           ) : (
             <div style={{ padding: `0 ${pad}px`, display: "grid", gap: "22px 18px", gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
               {items.map((s) => (
-                <StayCard key={s.slug} stay={s} dated={dates != null} onOpen={() => open(s)} />
+                <StayCard key={s.slug} stay={s} dates={dates ?? { start: today(), end: addDays(today(), 1) }} onOpen={() => open(s)} onShare={() => share(s)} />
               ))}
             </div>
           )}
@@ -435,7 +449,7 @@ function PriceDialog({ p, min, max, close }: { p: Json; min: number | null; max:
   );
 }
 
-function StayCard({ stay: s, dated, onOpen }: { stay: Json; dated: boolean; onOpen: () => void }) {
+function StayCard({ stay: s, dates, onOpen, onShare }: { stay: Json; dates: DateRange; onOpen: () => void; onShare: () => void }) {
   const [i, setI] = useState(0);
   const [hover, setHover] = useState(false);
   const photos = ((s.photos as string[]) ?? []) as string[];
@@ -467,6 +481,18 @@ function StayCard({ stay: s, dated, onOpen }: { stay: Json; dated: boolean; onOp
             <span style={{ fontSize: 11.5, fontWeight: 700 }}>Instant booking</span>
           </span>
         ) : null}
+        <button
+          title="Share"
+          aria-label={`Share ${s.title}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onShare();
+          }}
+          className="center"
+          style={{ position: "absolute", top: 8, right: 8, width: 32, height: 32, borderRadius: 16, background: "rgba(255,255,255,.92)", border: "none", cursor: "pointer" }}
+        >
+          <Icon name="share" size={17} />
+        </button>
         {hover && photos.length > 1 ? (
           <>
             {i > 0 ? arrow("chevron_left", () => setI(i - 1), "left") : null}
@@ -488,7 +514,12 @@ function StayCard({ stay: s, dated, onOpen }: { stay: Json; dated: boolean; onOp
         <b style={{ fontSize: 15 }}>{money(Number(s.price_per_night))}</b>
         <span style={{ color: "var(--muted)", fontSize: 13 }}> / night</span>
       </div>
-      {dated && s.total != null ? <div style={{ color: "var(--muted)", fontSize: 12.5, textDecoration: "underline" }}>{`${money(Number(s.total))} total · ${s.nights} night${s.nights === 1 ? "" : "s"}`}</div> : null}
+      {s.total != null ? (
+        <div id={`stay-total-${s.slug}`} style={{ color: "var(--muted)", fontSize: 12.5 }}>
+          <b style={{ color: "var(--ink)", fontWeight: 600 }}>{money(Number(s.total))}</b>
+          {` total (${prettyDate(ymd(dates.start))} – ${prettyDate(ymd(dates.end))})`}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -134,7 +134,7 @@ export function runAccountAction(
       o.router.push("/account");
       break;
     case "trips":
-      soon("Trips");
+      o.router.push("/trips");
       break;
     case "about":
       soon("About us");

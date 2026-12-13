@@ -4,8 +4,9 @@ import React, { ReactNode, useCallback, useEffect, useRef, useState } from "reac
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
-import { useApp } from "@/components/app-provider";
+import { useApp, useAuth } from "@/components/app-provider";
 import { BleibenWordmark } from "@/components/brand";
+import { AccountMenu } from "@/components/account-menu";
 import { pickDateRange } from "@/components/date-picker";
 import { Button, Icon, IconButton, TextField, useWidth } from "@/components/ui";
 import { ApiException, Json } from "@/lib/api";
@@ -31,6 +32,7 @@ const pretty = (v: string) => LABELS[v.toLowerCase()] ?? v.replace(/_/g, " ").re
  */
 export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slug: string; initialRange: DateRange | null; initialGuests: GuestCount | null }) {
   const app = useApp();
+  const auth = useAuth();
   const router = useRouter();
   const width = useWidth();
   const [stay, setStay] = useState<Json | null>(null);
@@ -113,6 +115,15 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
     [app, base, dates, adults, children],
   );
 
+  // Signed in: start the guest form from the account, so the stay shows in Trips.
+  useEffect(() => {
+    if (!auth.ready || !auth.isSignedIn) return;
+    const n = auth.displayName.trim();
+    if (n && !n.includes("@") && n !== "Guest") setName((v) => v || n);
+    if (auth.email) setEmail((v) => v || auth.email);
+    if (auth.phone) setPhone((v) => v || auth.phone);
+  }, [auth, auth.ready, auth.isSignedIn]);
+
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
@@ -176,7 +187,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
       const r = await app.api.post(
         `${base}/book`,
         { room_id: roomId, check_in: ymd(dates!.start), check_out: ymd(dates!.end), adults, children, infants, pets, guest: { name: name.trim(), phone: phone.trim(), email: email.trim() }, notes: notes.trim() },
-        { auth: false },
+        // Sends the sign-in (when there is one) so the booking is linked to the guest's Trips.
       );
       setBooking(r.booking);
       setToken(r.token);
@@ -280,6 +291,13 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
   const gallery = (photos: string[], start: number) => app.openDialog<void>((close) => <Gallery photos={photos} start={start} close={close} />, { width: "100vw", style: { background: "#000", borderRadius: 0, maxHeight: "100vh", height: "100vh" } });
 
   // ── Header ──
+  /** Price per night: the chosen room's quote for the dates, else the cheapest room. */
+  const nightly = (s: Json) => {
+    const q = roomId == null ? null : quotes[roomId];
+    if (q != null) return Number(q.total) / Number(q.nights);
+    return ((s.rooms as Json[]) ?? []).reduce<number | null>((m, r) => (m == null || Number(r.price_from) < m ? Number(r.price_from) : m), null) ?? 0;
+  };
+
   const header = (s: Json, wide: boolean) => {
     const photos = (s.photos as string[]) ?? [];
     const img = (i: number, r = 0) => (
@@ -317,10 +335,20 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
           {`${s.city ?? ""}` ? <span className="muted">{`  ›  ${s.city}`}</span> : null}
           <span className="muted ellipsis">{`  ›  ${s.title}`}</span>
         </div>
-        <div className="display" style={{ fontSize: wide ? 32 : 26, fontWeight: 600, marginTop: 10 }}>
-          {s.title}
+        <div className="row" style={{ marginTop: 10, gap: 16, alignItems: "flex-start" }}>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="display" style={{ fontSize: wide ? 32 : 26, fontWeight: 600 }}>
+              {s.title}
+            </div>
+            <div style={{ color: "var(--muted)", fontSize: 14.5, marginTop: 2 }}>{[s.location, "India"].filter((e) => e != null && `${e}`).join(", ")}</div>
+          </div>
+          {wide ? (
+            <div id="title-price" style={{ flexShrink: 0, textAlign: "right", paddingTop: 4 }}>
+              <span style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 28, fontWeight: 600 }}>{money(Math.round(nightly(s)))}</span>
+              <span className="muted"> night</span>
+            </div>
+          ) : null}
         </div>
-        <div style={{ color: "var(--muted)", fontSize: 14.5, marginTop: 2 }}>{[s.location, "India"].filter((e) => e != null && `${e}`).join(", ")}</div>
         <div style={{ position: "relative", marginTop: 14 }}>
           {gal}
           {photos.length > 1 ? (
@@ -657,11 +685,10 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
     if (step === "details") return card(guestForm(mode));
     const q = roomId == null ? null : quotes[roomId];
     const rooms = (s.rooms as Json[]) ?? [];
-    const fromPrice = rooms.reduce<number | null>((m, r) => (m == null || Number(r.price_from) < m ? Number(r.price_from) : m), null) ?? 0;
-    const perNight = q == null ? fromPrice : Number(q.total) / Number(q.nights);
+    const perNight = nightly(s);
     const box = (label: string, value: string, onTap: () => void, id: string) => (
       <button id={id} onClick={onTap} className="col grow" style={{ padding: "9px 12px", border: "1px solid var(--border)", borderRadius: 10, background: "#fff", cursor: "pointer", textAlign: "left", minWidth: 0 }}>
-        <span style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)" }}>{label}</span>
+        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>{label}</span>
         <span className="ellipsis" style={{ fontWeight: 600 }}>
           {value}
         </span>
@@ -678,11 +705,11 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
           <span className="muted"> / night</span>
         </div>
         <div className="row" style={{ gap: 8, marginTop: 14 }}>
-          {box("CHECK-IN", dates == null ? "Add date" : prettyDate(ymd(dates.start), true), pickDates, "pick-dates")}
-          {box("CHECK-OUT", dates == null ? "Add date" : prettyDate(ymd(dates.end), true), pickDates, "pick-checkout")}
+          {box("Check-In Date", dates == null ? "Add date" : prettyDate(ymd(dates.start), true), pickDates, "pick-dates")}
+          {box("Check-Out Date", dates == null ? "Add date" : prettyDate(ymd(dates.end), true), pickDates, "pick-checkout")}
         </div>
         <div className="row" style={{ marginTop: 8 }}>
-          {box("GUESTS", guestLabel(g), changeGuests, "pick-guests")}
+          {box("Guests", guestLabel(g), changeGuests, "pick-guests")}
         </div>
         {quoting ? (
           <div className="progress" style={{ marginTop: 8, height: 2 }}>
@@ -699,13 +726,13 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
             {line(`${money(Number(q.stay) / Number(q.nights))} × ${q.nights} night${q.nights === 1 ? "" : "s"}`, money(Number(q.stay)))}
             {Number(q.extra_guest_charge) > 0 ? line("Extra guests", money(Number(q.extra_guest_charge))) : null}
             <hr className="divider" style={{ margin: "9px 0" }} />
-            {line("Total price", money(Number(q.total)), true)}
+            {line("Total Price", money(Number(q.total)), true)}
             {mode === "instant" && adv > 0 && adv < 100 ? <div style={{ fontSize: 13, color: "var(--muted)" }}>{`Pay ${adv}% now (${money(Math.ceil((Number(q.total) * adv) / 100))}), the rest at the property.`}</div> : null}
           </>
         ) : null}
         <div style={{ height: 16 }} />
         <Button id="continue-booking" block disabled={q == null && dates != null} onClick={() => (q != null ? setStep("details") : pickDates())}>
-          {q != null ? (mode === "instant" ? "Complete booking" : "Request to book") : dates == null ? "Check availability" : "Select a room"}
+          {q != null ? (mode === "instant" ? "Complete Booking" : "Reserve") : dates == null ? "Check availability" : "Select a room"}
         </Button>
         <div style={{ marginTop: 8, textAlign: "center", fontSize: 12.5, color: "var(--muted)" }}>{mode === "instant" ? "You pay securely online; the booking is confirmed right away." : "You won't be charged yet — the host confirms first."}</div>
       </div>,
@@ -874,6 +901,8 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
         <Button id="back-to-stays" kind="text" icon="travel_explore" onClick={toStays}>
           More stays
         </Button>
+        <span style={{ width: 8 }} />
+        <AccountMenu />
       </div>
       <div className="grow" style={{ minHeight: 0 }}>
         {s == null ? (
