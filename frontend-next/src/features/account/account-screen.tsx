@@ -101,13 +101,13 @@ export function AccountSettingsScreen() {
   );
   return (
     <div className="col" style={{ minHeight: "100vh", background: "var(--canvas)" }}>
-      <div className="row" style={{ height: 72, background: "#fff", padding: `0 ${topWide ? 48 : 16}px`, borderBottom: "1px solid var(--line)", flexShrink: 0 }}>
-        <button onClick={() => router.back()} style={{ background: "none", border: "none", padding: "6px 0", cursor: "pointer" }}>
+      <div className="row site-header" style={{ marginLeft: topWide ? 36 : 8, marginRight: topWide ? 36 : 8, flexShrink: 0 }}>
+        <button className="side-brand" onClick={() => router.back()} style={{ cursor: "pointer" }}>
           <BleibenWordmark />
         </button>
         <span className="grow" />
         {/* Placeholder for now, like the rest of the menu. */}
-        {topWide ? <span style={{ fontSize: 15, fontWeight: 500, marginRight: 24 }}>List Your Property</span> : null}
+        {topWide ? <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: 0.2, marginRight: 24 }}>List Your Property</span> : null}
         <AccountMenuButton onPressed={openMenu} initial={initialOf(auth.displayName)} />
       </div>
       <div style={{ padding: `${wide ? 40 : 20}px ${wide ? 32 : 16}px` }}>

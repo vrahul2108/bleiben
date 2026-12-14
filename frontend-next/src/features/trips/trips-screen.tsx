@@ -164,9 +164,9 @@ export function TripsScreen() {
     );
 
   return (
-    <div className="col" style={{ minHeight: "100vh", background: "#fff" }}>
-      <div className="row" style={{ padding: `12px ${pad}px`, borderBottom: "1px solid var(--border)" }}>
-        <button onClick={() => router.push("/")} style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+    <div className="col" style={{ minHeight: "100vh", background: "transparent" }}>
+      <div className="row site-header" style={{ marginLeft: Math.max(pad - 6, 8), marginRight: Math.max(pad - 6, 8) }}>
+        <button className="side-brand" onClick={() => router.push("/")} style={{ cursor: "pointer" }}>
           <BleibenWordmark />
         </button>
         <span className="grow" />

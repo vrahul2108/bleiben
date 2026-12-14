@@ -331,9 +331,9 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
 
 
   return (
-    <div className="col" style={{ height: "100vh", background: "#fff" }}>
-      <div className="row" style={{ padding: `12px ${pad}px`, borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
-        <button onClick={() => router.push("/")} style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+    <div className="col" style={{ height: "100vh", background: "transparent" }}>
+      <div className="row site-header" style={{ marginLeft: Math.max(pad - 6, 8), marginRight: Math.max(pad - 6, 8), flexShrink: 0 }}>
+        <button className="side-brand" onClick={() => router.push("/")} style={{ cursor: "pointer" }}>
           <BleibenWordmark />
         </button>
         <span className="grow" />

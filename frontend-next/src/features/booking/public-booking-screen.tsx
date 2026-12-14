@@ -957,9 +957,11 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
   const pad = wide ? 32 : 14;
   const s = stay;
   return (
-    <div className="col" style={{ height: "100vh", background: "#fff" }}>
-      <div className="row" style={{ padding: "12px 20px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
-        <BleibenWordmark />
+    <div className="col" style={{ height: "100vh", background: "transparent" }}>
+      <div className="row site-header" style={{ flexShrink: 0 }}>
+        <span className="side-brand">
+          <BleibenWordmark />
+        </span>
         <span className="grow" />
         <Button id="back-to-stays" kind="text" icon="travel_explore" onClick={toStays}>
           More stays
