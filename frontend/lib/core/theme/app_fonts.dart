@@ -4,10 +4,11 @@ import 'package:flutter/material.dart' show TextTheme;
 import 'package:flutter/painting.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Bleiben type system (bleiben-calm-stays reference):
-/// * Body / UI text: DM Sans.
-/// * Headings (20px and up): Manrope 500–600 with tight negative tracking.
-/// * Italic accents ("In harmony."): Instrument Serif italic.
+/// Bleiben type system (Stitch "Lumière" reference, docs/stitch):
+/// * Body / UI text and labels: Lato.
+/// * Headings (20px and up): Buenard 400 (700 for emphasis) with light negative tracking.
+/// * Italic accents ("one calm calendar"): Buenard italic.
+/// * Codes and small numerics: Red Hat Mono ([mono]).
 ///
 /// [sans] and [display] mirror the GoogleFonts call signature so call sites
 /// only change the function name.
@@ -61,7 +62,7 @@ class AppFonts {
         decorationThickness: decorationThickness,
       );
     }
-    return GoogleFonts.dmSans(
+    return GoogleFonts.lato(
       textStyle: textStyle,
       color: color,
       backgroundColor: backgroundColor,
@@ -84,7 +85,7 @@ class AppFonts {
     );
   }
 
-  /// Headings: Manrope with tight tracking; italic → Instrument Serif accent.
+  /// Headings: Buenard; italic → Buenard italic accent.
   static TextStyle display({
     TextStyle? textStyle,
     Color? color,
@@ -108,34 +109,33 @@ class AppFonts {
   }) {
     final size = fontSize ?? textStyle?.fontSize ?? 24;
     if (fontStyle == FontStyle.italic) {
-      return GoogleFonts.instrumentSerif(
+      return GoogleFonts.buenard(
         textStyle: textStyle,
         color: color,
         backgroundColor: backgroundColor,
-        fontSize: fontSize == null ? null : fontSize * 1.08,
+        fontSize: fontSize,
         fontWeight: FontWeight.w400,
         fontStyle: FontStyle.italic,
-        letterSpacing: letterSpacing ?? -size * 0.03,
+        letterSpacing: letterSpacing ?? -size * 0.02,
         height: height,
         shadows: shadows,
         decoration: decoration,
         decorationColor: decorationColor,
       );
     }
-    // The reference uses medium weights for headlines; keep bold UI labels a
-    // touch heavier but never as heavy as before.
+    // Buenard ships 400 and 700: Stitch headlines are regular (400); only explicitly
+    // bold headings (w700+) use the bold cut.
     final weight = switch (fontWeight) {
-      FontWeight.w800 || FontWeight.w900 || FontWeight.w700 => FontWeight.w600,
-      null => FontWeight.w500,
-      _ => fontWeight,
+      FontWeight.w800 || FontWeight.w900 || FontWeight.w700 => FontWeight.w700,
+      _ => FontWeight.w400,
     };
-    return GoogleFonts.manrope(
+    return GoogleFonts.buenard(
       textStyle: textStyle,
       color: color,
       backgroundColor: backgroundColor,
       fontSize: fontSize,
       fontWeight: weight,
-      letterSpacing: letterSpacing ?? -size * (size >= 40 ? 0.05 : 0.035),
+      letterSpacing: letterSpacing ?? -size * (size >= 40 ? 0.028 : 0.015),
       wordSpacing: wordSpacing,
       textBaseline: textBaseline,
       height: height,
@@ -151,8 +151,12 @@ class AppFonts {
     );
   }
 
+  /// Monospace for booking codes, IDs and small tabular numerals.
+  static TextStyle mono({Color? color, double? fontSize, FontWeight? fontWeight, double? letterSpacing, double? height}) =>
+      GoogleFonts.redHatMono(color: color, fontSize: fontSize, fontWeight: fontWeight ?? FontWeight.w500, letterSpacing: letterSpacing ?? 0.5, height: height);
+
   static TextTheme textTheme(TextTheme base) {
-    final body = GoogleFonts.dmSansTextTheme(base);
+    final body = GoogleFonts.latoTextTheme(base);
     TextStyle? head(TextStyle? s) => s == null ? null : display(textStyle: s);
     return body.copyWith(
       displayLarge: head(base.displayLarge),

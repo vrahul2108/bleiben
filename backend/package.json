@@ -9,7 +9,8 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "test": "node --test --import ./tests/setup.js \"tests/**/*.test.js\"",
-    "db:test": "node scripts/test-mongo.js"
+    "db:test": "node scripts/test-mongo.js",
+    "media:migrate-cloudinary": "node scripts/migrate-media-to-cloudinary.mjs"
   },
   "engines": {
     "node": ">=20"

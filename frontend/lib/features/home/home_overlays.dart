@@ -142,13 +142,13 @@ class OfferBar extends StatelessWidget {
                           const WidgetSpan(
                             alignment: PlaceholderAlignment.middle,
                             child: Icon(Icons.local_offer_rounded,
-                                size: 15, color: Color(0xFFF2B28E)),
+                                size: 15, color: Color(0xFFF4AA35)),
                           ),
                           TextSpan(
                             text: '  ${offer.headline}',
                             style: const TextStyle(
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFFF2B28E)),
+                                color: Color(0xFFF4AA35)),
                           ),
                           if (medium) TextSpan(text: ' — ${offer.detail}'),
                         ],
@@ -204,7 +204,7 @@ class OfferCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFBF1E6),
+        color: const Color(0xFFFFF7E7),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.clay.withValues(alpha: 0.25)),
       ),

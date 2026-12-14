@@ -325,7 +325,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return Wrap(spacing: 16, runSpacing: 6, children: [
       dot(Colors.white, 'Available', border: AppTheme.border),
       dot(AppTheme.sand, 'Sold out'),
-      dot(const Color(0xFFE9E6E1), 'Blocked'),
+      dot(const Color(0xFFE3E7EE), 'Blocked'),
       dot(AppTheme.forest, 'Confirmed'),
       dot(AppTheme.clay, 'Pending payment / hold'),
       dot(AppTheme.dangerSoft, 'Overbooked (conflict)', border: AppTheme.danger),
@@ -350,11 +350,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
           final soldOut = !c.blocked && c.available <= 0;
           final sel = _sel != null && _sel!.room.id == r.id && i >= _sel!.start && i <= _sel!.end;
           final bg = sel
-              ? const Color(0xFFDCE6D3)
+              ? const Color(0xFFDFEBFE)
               : over
                   ? AppTheme.dangerSoft
                   : c.blocked
-                      ? const Color(0xFFE9E6E1)
+                      ? const Color(0xFFE3E7EE)
                       : held.isNotEmpty
                           ? AppTheme.warningSoft
                           : soldOut
@@ -613,11 +613,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget _cell(CalendarProperty p, CalendarRoom r, int i, CalendarCell c, {required bool selected, required bool past, required double h}) {
     final soldOut = !c.blocked && c.available <= 0;
     final bg = selected
-        ? const Color(0xFFDCE6D3)
+        ? const Color(0xFFDFEBFE)
         : !c.blocked && c.booked > c.units
             ? AppTheme.dangerSoft
             : c.blocked
-            ? const Color(0xFFE9E6E1)
+            ? const Color(0xFFE3E7EE)
             : soldOut
                 ? AppTheme.sand
                 : Colors.white;

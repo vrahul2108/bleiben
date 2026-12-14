@@ -49,7 +49,7 @@ class HeroSection extends StatelessWidget {
             color: Colors.white,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: HomeColors.line),
-            boxShadow: const [BoxShadow(color: Color(0x0D203C31), blurRadius: 2, offset: Offset(0, 1))],
+            boxShadow: const [BoxShadow(color: Color(0x0D26364B), blurRadius: 2, offset: Offset(0, 1))],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -140,7 +140,7 @@ class HeroSection extends StatelessWidget {
       width: double.infinity,
       decoration: const BoxDecoration(
         color: AppTheme.paper,
-        gradient: RadialGradient(center: Alignment(0.8, -1.2), radius: 1.2, colors: [Color(0x296C965D), Color(0x00F8F7F2)]),
+        gradient: RadialGradient(center: Alignment(0.8, -1.2), radius: 1.2, colors: [Color(0x296C965D), Color(0x00FCFBF8)]),
       ),
       padding: EdgeInsets.fromLTRB(HomeLayout.gutter(context), medium ? 64 : 40, HomeLayout.gutter(context), medium ? 80 : 48),
       child: Center(
@@ -214,7 +214,7 @@ class _HeroStageState extends State<_HeroStage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: const [BoxShadow(color: Color(0x40173A2D), blurRadius: 40, offset: Offset(0, 16))],
+        boxShadow: const [BoxShadow(color: Color(0x401F2D40), blurRadius: 40, offset: Offset(0, 16))],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -248,7 +248,7 @@ class _HeroStageState extends State<_HeroStage> {
         color: HomeColors.night,
         borderRadius: BorderRadius.circular(24),
         gradient: const RadialGradient(center: Alignment(0.6, -1), radius: 1.1, colors: [Color(0x476C965D), HomeColors.night]),
-        boxShadow: const [BoxShadow(color: Color(0x40173A2D), blurRadius: 60, offset: Offset(0, 30))],
+        boxShadow: const [BoxShadow(color: Color(0x401F2D40), blurRadius: 60, offset: Offset(0, 30))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,11 +276,11 @@ class _HeroStageState extends State<_HeroStage> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(_tabs[i].$1, size: 17, color: _tab == i ? AppTheme.forest : const Color(0xB8F8F7F2)),
+                            Icon(_tabs[i].$1, size: 17, color: _tab == i ? AppTheme.forest : const Color(0xB8FCFBF8)),
                             const SizedBox(width: 7),
                             Text(_tabs[i].$2,
                                 style: AppFonts.sans(
-                                    fontSize: 13.5, fontWeight: FontWeight.w600, color: _tab == i ? AppTheme.forest : const Color(0xB8F8F7F2))),
+                                    fontSize: 13.5, fontWeight: FontWeight.w600, color: _tab == i ? AppTheme.forest : const Color(0xB8FCFBF8))),
                           ]),
                         ),
                       ),
@@ -311,7 +311,7 @@ class _SideCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: HomeColors.line),
-        boxShadow: const [BoxShadow(color: Color(0x0D203C31), blurRadius: 2, offset: Offset(0, 1))],
+        boxShadow: const [BoxShadow(color: Color(0x0D26364B), blurRadius: 2, offset: Offset(0, 1))],
       ),
       child: child,
     );
@@ -640,8 +640,8 @@ class _NumberedTileState extends State<_NumberedTile> {
           // forest top accent is drawn as a separate foreground stripe.
           border: Border.all(color: HomeColors.line),
           boxShadow: _hover
-              ? const [BoxShadow(color: Color(0x14203C31), blurRadius: 24, offset: Offset(0, 8))]
-              : const [BoxShadow(color: Color(0x0D203C31), blurRadius: 2, offset: Offset(0, 1))],
+              ? const [BoxShadow(color: Color(0x1426364B), blurRadius: 24, offset: Offset(0, 8))]
+              : const [BoxShadow(color: Color(0x0D26364B), blurRadius: 2, offset: Offset(0, 1))],
         ),
         foregroundDecoration: const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.forest, width: 2))),
         child: Column(
@@ -832,7 +832,7 @@ class BeforeAfterSection extends StatelessWidget {
 
     final after = SurfaceCard(
       padding: const EdgeInsets.all(30),
-      color: const Color(0xFFFBF6EE),
+      color: const Color(0xFFFFF7E7),
       borderColor: AppTheme.clay.withValues(alpha: 0.25),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2167,7 +2167,7 @@ class FinalCtaSection extends StatelessWidget {
             radius: 1.3,
             colors: [Color(0x596C965D), HomeColors.night],
           ),
-          boxShadow: const [BoxShadow(color: Color(0x40173A2D), blurRadius: 60, offset: Offset(0, 30))],
+          boxShadow: const [BoxShadow(color: Color(0x401F2D40), blurRadius: 60, offset: Offset(0, 30))],
         ),
         child: Column(
           children: [
@@ -2176,7 +2176,7 @@ class FinalCtaSection extends StatelessWidget {
               accent: 'More profit.',
               align: TextAlign.center,
               dark: true,
-              accentColor: Color(0xFFF2B28E),
+              accentColor: Color(0xFFF4AA35),
             ),
             const SizedBox(height: 16),
             Text(
@@ -2213,9 +2213,9 @@ class FinalCtaSection extends StatelessWidget {
   }
 }
 
-const brandGreen = Color(0xFF0D4F45);
-const brandCream = Color(0xFFFBF8F3);
-const brandOrange = Color(0xFFEDA33A);
+const brandGreen = Color(0xFF0E4C43);
+const brandCream = Color(0xFFFCFBF8);
+const brandOrange = Color(0xFFF4AA35);
 
 /// The "b" app mark: cream b on a green rounded square with an orange dot.
 class BleibenMark extends StatelessWidget {
@@ -2285,7 +2285,7 @@ class BleibenWordmark extends StatelessWidget {
         BleibenMark(size: compact ? 30 : 38, dark: dark),
         SizedBox(width: compact ? 8 : 10),
         Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('bleiben', style: AppFonts.sans(fontSize: size, height: 1, fontWeight: FontWeight.w800, letterSpacing: -size * 0.03, color: ink)),
+          Text('bleiben', style: AppFonts.sans(fontSize: size, height: 1, fontWeight: FontWeight.w900, letterSpacing: -size * 0.03, color: ink)),
           if (tagline && !compact)
             Padding(
               padding: const EdgeInsets.only(top: 3),

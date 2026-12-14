@@ -408,7 +408,7 @@ class _PromoCard extends StatelessWidget {
                   fontSize: 11,
                   letterSpacing: 1.3,
                   fontWeight: FontWeight.w600,
-                  color: const Color(0xFFF2B28E),
+                  color: const Color(0xFFF4AA35),
                 ),
               ),
               const SizedBox(height: 10),

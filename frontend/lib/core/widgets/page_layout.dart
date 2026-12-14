@@ -13,7 +13,7 @@ class PageHeader extends StatelessWidget {
     return Container(
       margin: EdgeInsets.only(bottom: bottomGap),
       padding: const EdgeInsets.only(bottom: 16),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFDFE3D8)))),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFD8E0EC)))),
       child: child,
     );
   }
@@ -34,8 +34,8 @@ class Toolbar extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDFE3D8)),
-        boxShadow: const [BoxShadow(color: Color(0x0D203C31), blurRadius: 2, offset: Offset(0, 1))],
+        border: Border.all(color: const Color(0xFFD8E0EC)),
+        boxShadow: const [BoxShadow(color: Color(0x0D26364B), blurRadius: 2, offset: Offset(0, 1))],
       ),
       child: child,
     );
@@ -59,10 +59,10 @@ class SurfacePanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(narrow ? 16 : radius),
-        border: Border.all(color: const Color(0xFFDFE3D8)),
+        border: Border.all(color: const Color(0xFFD8E0EC)),
         boxShadow: const [
-          BoxShadow(color: Color(0x14203C31), blurRadius: 24, offset: Offset(0, 8)),
-          BoxShadow(color: Color(0x0A203C31), blurRadius: 6, offset: Offset(0, 2)),
+          BoxShadow(color: Color(0x1426364B), blurRadius: 24, offset: Offset(0, 8)),
+          BoxShadow(color: Color(0x0A26364B), blurRadius: 6, offset: Offset(0, 2)),
         ],
       ),
       // Own Material so list tiles inside show their ink and hover.

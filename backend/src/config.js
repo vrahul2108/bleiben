@@ -21,6 +21,34 @@ function parseTrustProxy(raw) {
 
 const nodeEnv = process.env.NODE_ENV || "development";
 
+/**
+ * Cloudinary credentials: either CLOUDINARY_URL (cloudinary://<key>:<secret>@<cloud>)
+ * or the three separate variables. Separate variables win when both are set.
+ */
+function parseCloudinary() {
+  let fromUrl = {};
+  const raw = String(process.env.CLOUDINARY_URL || "").trim();
+  if (raw) {
+    try {
+      const u = new URL(raw);
+      if (u.protocol === "cloudinary:") {
+        fromUrl = { cloudName: u.hostname, apiKey: decodeURIComponent(u.username), apiSecret: decodeURIComponent(u.password) };
+      }
+    } catch {
+      // Ignore a malformed URL; uploads fall back to local storage.
+    }
+  }
+  return {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME || fromUrl.cloudName || "",
+    apiKey: process.env.CLOUDINARY_API_KEY || fromUrl.apiKey || "",
+    apiSecret: process.env.CLOUDINARY_API_SECRET || fromUrl.apiSecret || "",
+    // All Bleiben images live under this folder (e.g. bleiben/properties/12/…).
+    folder: (process.env.CLOUDINARY_FOLDER || "bleiben").replace(/^\/+|\/+$/g, ""),
+    apiBase: (process.env.CLOUDINARY_API_BASE || "https://api.cloudinary.com/v1_1").replace(/\/+$/, ""),
+    timeoutMs: Number(process.env.CLOUDINARY_TIMEOUT_MS || 20000),
+  };
+}
+
 export const config = {
   nodeEnv,
   isProduction: nodeEnv === "production",
@@ -43,6 +71,10 @@ export const config = {
 
   // Where the Flutter web app is served; used to build invite links.
   appBaseUrl: (process.env.APP_BASE_URL || "http://127.0.0.1:5180").replace(/\/+$/, ""),
+
+  // Centralised image storage (property photos, logos, avatars, expense bills).
+  // Unset → photos are stored locally under data/uploads and served from /media.
+  cloudinary: parseCloudinary(),
 
   smtp: {
     host: process.env.SMTP_HOST || "",

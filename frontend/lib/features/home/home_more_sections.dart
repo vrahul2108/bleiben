@@ -140,7 +140,7 @@ class EverythingSection extends StatelessWidget {
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: HomeColors.line),
-          boxShadow: const [BoxShadow(color: Color(0x0D203C31), blurRadius: 2, offset: Offset(0, 1))],
+          boxShadow: const [BoxShadow(color: Color(0x0D26364B), blurRadius: 2, offset: Offset(0, 1))],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -540,7 +540,7 @@ class GuidesSection extends StatelessWidget {
                   child: Material(
                     color: Colors.white,
                     elevation: 0.6,
-                    shadowColor: const Color(0x33203C31),
+                    shadowColor: const Color(0x3326364B),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: HomeColors.line)),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(20),

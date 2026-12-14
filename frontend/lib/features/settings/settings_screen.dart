@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/util/input_rules.dart';
-import '../../core/config/api_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
@@ -16,6 +15,7 @@ import '../auth/auth_models.dart';
 import '../bookings/booking_dialogs.dart' show errorText, showSnack;
 import '../bookings/bookings_api.dart' show prettyDate, ymd;
 import '../team/team_screen.dart';
+import '../account/account_controller.dart';
 
 /// Host Control Center → Settings (MVP plan §2.9, R1 basic): organisation,
 /// property defaults, notifications, payment gateway, security, activity, team.
@@ -176,7 +176,7 @@ class _OrgTabState extends State<_OrgTab> {
             height: 72,
             decoration: BoxDecoration(color: AppTheme.sage, borderRadius: BorderRadius.circular(12)),
             clipBehavior: Clip.antiAlias,
-            child: logo == null ? const Icon(Icons.storefront_outlined, color: AppTheme.forest) : Image.network('${ApiConfig.baseUrl}$logo', fit: BoxFit.cover),
+            child: logo == null ? const Icon(Icons.storefront_outlined, color: AppTheme.forest) : Image.network(AccountController.mediaUrl(logo), fit: BoxFit.cover),
           ),
           const SizedBox(width: 12),
           if (widget.canEdit) OutlinedButton(onPressed: _logo, child: Text(logo == null ? 'Upload logo' : 'Change logo')),

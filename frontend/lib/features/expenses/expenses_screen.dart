@@ -7,7 +7,6 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/util/input_rules.dart';
 import '../../core/util/date_range.dart';
 import '../../core/widgets/donut_chart.dart';
-import '../../core/config/api_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
@@ -15,6 +14,7 @@ import '../../core/util/download.dart';
 import '../auth/auth_models.dart';
 import '../bookings/booking_dialogs.dart' show errorText, showSnack;
 import '../bookings/bookings_api.dart' show money, prettyDate, ymd;
+import '../account/account_controller.dart';
 
 class ExpenseLine {
   ExpenseLine.fromJson(Map<String, dynamic> j)
@@ -577,7 +577,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       onTap: () => _viewImage(a),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.network('${ApiConfig.baseUrl}$a', width: 64, height: 64, fit: BoxFit.cover,
+                        child: Image.network(AccountController.mediaUrl(a), width: 64, height: 64, fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => const SizedBox(width: 64, height: 64, child: Icon(Icons.broken_image_outlined))),
                       ),
                     ),
@@ -611,7 +611,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             Flexible(
               child: InteractiveViewer(
                 maxScale: 5,
-                child: RotatedBox(quarterTurns: turns, child: Image.network('${ApiConfig.baseUrl}$url')),
+                child: RotatedBox(quarterTurns: turns, child: Image.network(AccountController.mediaUrl(url))),
               ),
             ),
           ]),

@@ -1,7 +1,7 @@
 import { Router } from "express";
 
 import { DATE_RE, InputError, nowIso, todayStr } from "../bookings/core.js";
-import { savePhoto } from "../uploads.js";
+import { isStoredPhotoUrl, savePhoto } from "../uploads.js";
 
 /**
  * Expenses (REA 08 §4): an entry groups expense lines (category + amount) for
@@ -307,7 +307,7 @@ export function expensesRouter(db) {
     if (!Array.isArray(list) || list.length > 10) throw new InputError("Up to 10 attachments per entry");
     return list.map((a) => {
       const url = String(a?.url ?? a ?? "");
-      if (!url.startsWith("/media/expenses/")) throw new InputError("Upload attachments first");
+      if (!isStoredPhotoUrl(url, "expenses")) throw new InputError("Upload attachments first");
       return { url, name: String(a?.name ?? "").slice(0, 120) };
     });
   }

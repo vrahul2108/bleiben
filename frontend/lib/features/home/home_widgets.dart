@@ -21,14 +21,14 @@ class HomeColors {
   static const Color paper = Colors.white;
 
   /// Soft sage tint for chips, inputs and highlighted rows.
-  static const Color mist = Color(0xFFEDF0E5);
-  static const Color line = Color(0xFFDFE3D8);
-  static const Color muted = Color(0xFF6A7369);
+  static const Color mist = Color(0xFFEDF1F8);
+  static const Color line = Color(0xFFD8E0EC);
+  static const Color muted = Color(0xFF4E5D75);
 
-  /// Dark sections (offer bar, CTA band): deep forest.
-  static const Color night = Color(0xFF173A2D);
-  static const Color danger = Color(0xFFC0503A);
-  static const Color success = Color(0xFF4E8A4F);
+  /// Dark sections (offer bar, CTA band): deep emerald (web `--night`).
+  static const Color night = Color(0xFF0B3B34);
+  static const Color danger = Color(0xFFBA1A1A);
+  static const Color success = Color(0xFF2E7D5B);
 }
 
 /// Full-width band with a centred, width-capped content column.
@@ -282,7 +282,7 @@ class _PillButtonState extends State<PillButton> {
     final w = widget;
     final onDark = w.background.computeLuminance() > 0.8;
     final badge = w.filled && w.icon != null && !w.dense;
-    const cream = Color(0xFFF8F7F2);
+    const cream = Color(0xFFFCFBF8);
     final Color bg;
     final Color fg;
     final Color border;
@@ -379,7 +379,7 @@ class SurfaceCard extends StatelessWidget {
         color: color,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: borderColor),
-        boxShadow: elevated ? const [BoxShadow(color: Color(0x14203C31), blurRadius: 24, offset: Offset(0, 8)), BoxShadow(color: Color(0x0A203C31), blurRadius: 6, offset: Offset(0, 2))] : const [BoxShadow(color: Color(0x0D203C31), blurRadius: 2, offset: Offset(0, 1))],
+        boxShadow: elevated ? const [BoxShadow(color: Color(0x1426364B), blurRadius: 24, offset: Offset(0, 8)), BoxShadow(color: Color(0x0A26364B), blurRadius: 6, offset: Offset(0, 2))] : const [BoxShadow(color: Color(0x0D26364B), blurRadius: 2, offset: Offset(0, 1))],
       ),
       child: Material(type: MaterialType.transparency, child: child),
     );

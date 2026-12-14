@@ -61,7 +61,7 @@ Widget _pill(_Tone tone, String text) {
     _Tone.ok => (AppTheme.successSoft, AppTheme.success),
     _Tone.warn => (AppTheme.warningSoft, AppTheme.warningInk),
     _Tone.bad => (AppTheme.dangerSoft, AppTheme.danger),
-    _Tone.idle => (const Color(0xFFEDF0E5), AppTheme.muted),
+    _Tone.idle => (const Color(0xFFEDF1F8), AppTheme.muted),
   };
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
@@ -111,8 +111,8 @@ Widget _empty(IconData icon, String title, String subtitle, {Widget? action}) =>
 BoxDecoration _cardBox({bool dashed = false}) => BoxDecoration(
       color: dashed ? AppTheme.paper : Colors.white,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFFDFE3D8)),
-      boxShadow: dashed ? null : const [BoxShadow(color: Color(0x0D203C31), blurRadius: 2, offset: Offset(0, 1))],
+      border: Border.all(color: const Color(0xFFD8E0EC)),
+      boxShadow: dashed ? null : const [BoxShadow(color: Color(0x0D26364B), blurRadius: 2, offset: Offset(0, 1))],
     );
 
 /// Channel Manager — the single home for every OTA connection and sync section.
@@ -225,12 +225,12 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   /// One tab bar for every screen size; groups are separated by a thin divider.
   Widget _tabBar() => Container(
         height: 46,
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFDFE3D8)))),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFD8E0EC)))),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             for (var gi = 0; gi < _groups.length; gi++) ...[
-              if (gi > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 6, vertical: 13), child: VerticalDivider(width: 1, thickness: 1, color: Color(0xFFDFE3D8))),
+              if (gi > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 6, vertical: 13), child: VerticalDivider(width: 1, thickness: 1, color: Color(0xFFD8E0EC))),
               for (final t in _groups[gi].$2) _TabItem(def: t, active: t.tab == _tab, onTap: () => setState(() => _tab = t.tab)),
             ],
           ]),
@@ -252,12 +252,13 @@ class _TabItem extends StatelessWidget {
       onTap: onTap,
       hoverColor: Colors.transparent,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: active ? AppTheme.terra : Colors.transparent, width: 2))),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: active ? AppTheme.amber : Colors.transparent, width: 2))),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(def.icon, size: 18, color: color),
-          const SizedBox(width: 7),
-          Text(def.label, style: AppFonts.sans(fontSize: 14, fontWeight: active ? FontWeight.w600 : FontWeight.w500, color: active ? AppTheme.forest : AppTheme.muted)),
+          const SizedBox(width: 6),
+          // Stitch label-lg (Lato); only the active tab is bold so all tabs fit on desktop.
+          Text(def.label, style: AppFonts.sans(fontSize: 13.5, fontWeight: active ? FontWeight.w700 : FontWeight.w400, color: active ? AppTheme.forest : AppTheme.muted)),
         ]),
       ),
     );
@@ -327,7 +328,7 @@ class _DonutPainter extends CustomPainter {
     final p = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 14;
-    canvas.drawArc(rect, 0, 6.2832, false, p..color = const Color(0xFFDFE3D8));
+    canvas.drawArc(rect, 0, 6.2832, false, p..color = const Color(0xFFD8E0EC));
     if (total <= 0) return;
     var start = -1.5708;
     for (final (v, c) in parts) {
@@ -432,7 +433,7 @@ class _DashboardState extends State<_Dashboard> with _Loader {
                     for (var i = 0; i < channels.length; i++)
                       Container(
                         padding: const EdgeInsets.symmetric(vertical: 9),
-                        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFDFE3D8)))),
+                        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFD8E0EC)))),
                         child: Row(children: [
                           Container(width: 10, height: 10, decoration: BoxDecoration(color: color(i), shape: BoxShape.circle)),
                           const SizedBox(width: 8),
@@ -466,7 +467,7 @@ class _DashboardState extends State<_Dashboard> with _Loader {
         for (final e in feed)
           Container(
             padding: const EdgeInsets.symmetric(vertical: 9),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFDFE3D8)))),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFD8E0EC)))),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(_feedIcon[e['kind']] ?? Icons.bolt, size: 20, color: e['kind'] == 'cancelled_booking' ? AppTheme.danger : AppTheme.forest),
               const SizedBox(width: 10),
@@ -1010,7 +1011,7 @@ class _Stat extends StatelessWidget {
       width: width,
       child: Material(
         color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFFDFE3D8))),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFFD8E0EC))),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           child: Padding(
@@ -1363,7 +1364,7 @@ class _InventoryState extends State<_Inventory> with _Loader {
     final editable = {for (final o in _overrides) o.$1};
     const labelW = 170.0;
     const cellW = 66.0;
-    const line = BorderSide(color: Color(0xFFDFE3D8));
+    const line = BorderSide(color: Color(0xFFD8E0EC));
 
     Widget cell(String text, {Color? color, bool bold = false, double size = 13, double width = cellW, Alignment align = Alignment.center, VoidCallback? onTap, String? tip, Key? key}) {
       Widget box = Container(
@@ -1412,7 +1413,7 @@ class _InventoryState extends State<_Inventory> with _Loader {
           height: room ? 34 : 30,
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(color: room ? AppTheme.canvas : const Color(0xFFFAFAF6), border: const Border(bottom: line)),
+          decoration: BoxDecoration(color: room ? AppTheme.canvas : const Color(0xFFFAFBFD), border: const Border(bottom: line)),
           child: Text.rich(
             TextSpan(children: [
               TextSpan(text: text, style: AppFonts.sans(fontWeight: room ? FontWeight.w700 : FontWeight.w600, fontSize: room ? 14 : 12.5)),
@@ -1927,7 +1928,7 @@ class _ChannelBookingsState extends State<_ChannelBookings> with _Loader {
                       if (((b['history'] as List?) ?? const []).isEmpty) Text('No changes recorded.', style: AppFonts.sans(color: AppTheme.muted)),
                     ]),
                   ),
-                const Divider(height: 1, color: Color(0xFFDFE3D8)),
+                const Divider(height: 1, color: Color(0xFFD8E0EC)),
               ],
             ]),
           ),
@@ -2013,7 +2014,7 @@ class _SyncLogState extends State<_SyncLog> with _Loader {
 
     Widget row(List<Widget> children) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFDFE3D8)))),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFD8E0EC)))),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: children),
         );
 

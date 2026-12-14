@@ -311,7 +311,7 @@ class _HostControlCenterScreenState extends State<HostControlCenterScreen> {
         );
         return Scaffold(
           backgroundColor: AppTheme.canvas,
-          drawer: wide ? null : Drawer(width: 256, backgroundColor: HomeColors.night, child: sidebar),
+          drawer: wide ? null : Drawer(width: 264, backgroundColor: Colors.white, child: sidebar),
           body: Row(children: [
             if (wide) sidebar,
             Expanded(
@@ -363,11 +363,11 @@ class _HostSidebar extends StatelessWidget {
   final VoidCallback onLogo;
 
   Widget _eyebrow(String t) => collapsed
-      ? const Padding(padding: EdgeInsets.fromLTRB(10, 14, 10, 8), child: Divider(height: 1, thickness: 1, color: Color(0x1AFFFFFF)))
+      ? const Padding(padding: EdgeInsets.fromLTRB(10, 14, 10, 8), child: Divider(height: 1, thickness: 1, color: AppTheme.border))
       : Padding(
         padding: const EdgeInsets.fromLTRB(12, 18, 12, 8),
         child: Text(t.toUpperCase(),
-            style: AppFonts.sans(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1, color: const Color(0x73E4EBE2))),
+            style: AppFonts.sans(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: AppTheme.hint)),
       );
 
   @override
@@ -384,8 +384,17 @@ class _HostSidebar extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
-      width: collapsed ? 76 : 256,
-      color: HomeColors.night,
+      width: collapsed ? 76 : 264,
+      // Stitch light glass rail.
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xF2FFFFFF), Color(0xE6F7FAFF), Color(0xDBFAF5EA)],
+          stops: [0, 0.6, 1],
+        ),
+        border: Border(right: BorderSide(color: AppTheme.border)),
+      ),
       clipBehavior: Clip.hardEdge,
       child: SafeArea(
         right: false,
@@ -399,8 +408,10 @@ class _HostSidebar extends StatelessWidget {
           Align(
             alignment: collapsed ? Alignment.center : Alignment.centerLeft,
             child: Material(
-              color: AppTheme.paper,
-              borderRadius: BorderRadius.circular(12),
+              color: AppTheme.creamBadge,
+              elevation: 1,
+              shadowColor: const Color(0x2626364B),
+              borderRadius: BorderRadius.circular(14),
               child: InkWell(
                 onTap: onLogo,
                 borderRadius: BorderRadius.circular(12),
@@ -413,7 +424,7 @@ class _HostSidebar extends StatelessWidget {
                             width: 36,
                             height: 36,
                             decoration: BoxDecoration(color: AppTheme.forest, borderRadius: BorderRadius.circular(9)),
-                            child: const Icon(Icons.home_outlined, size: 21, color: Color(0xFFFFFEF7)),
+                            child: const Icon(Icons.home_outlined, size: 21, color: Color(0xFFFFFFFF)),
                           ),
                         ),
                       )
@@ -430,8 +441,8 @@ class _HostSidebar extends StatelessWidget {
           if (plan != null)
             Material(
               key: const Key('plan-chip'),
-              color: const Color(0x0FFFFFFF),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0x14FFFFFF))),
+              color: const Color(0xFFEAF1FC),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Colors.white)),
               child: InkWell(
                 onTap: () => onSelect('billing'),
                 borderRadius: BorderRadius.circular(12),
@@ -440,21 +451,21 @@ class _HostSidebar extends StatelessWidget {
                         message: '${_planLabel(plan!)} · Subscription & Billing',
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Icon(Icons.workspace_premium_outlined, size: 20, color: warn ? const Color(0xFFF0A898) : AppTheme.terra),
+                          child: Icon(Icons.workspace_premium_outlined, size: 20, color: warn ? AppTheme.danger : AppTheme.terra),
                         ),
                       )
                     : Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
-                      Icon(Icons.workspace_premium_outlined, size: 18, color: warn ? const Color(0xFFF0A898) : AppTheme.terra),
+                      Icon(Icons.workspace_premium_outlined, size: 18, color: warn ? AppTheme.danger : AppTheme.terra),
                       const SizedBox(width: 8),
                       Expanded(
                           child: Text(_planLabel(plan!),
-                              style: AppFonts.sans(fontSize: 13.5, fontWeight: FontWeight.w600, color: const Color(0xFFE4EBE2)))),
+                              style: AppFonts.sans(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.ink))),
                     ]),
                     const SizedBox(height: 4),
-                    Text('Subscription & Billing', style: AppFonts.sans(fontSize: 12, color: const Color(0x99E4EBE2))),
+                    Text('Subscription & Billing', style: AppFonts.sans(fontSize: 12, color: AppTheme.muted)),
                   ]),
                 ),
               ),
@@ -480,17 +491,19 @@ class _SideItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? Colors.white : const Color(0xC7E4EBE2);
+    final color = selected ? Colors.white : AppTheme.muted;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
       child: Stack(clipBehavior: Clip.none, children: [
         Material(
-          color: selected ? const Color(0x24E6EBDF) : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
+          color: selected ? AppTheme.forest : Colors.transparent,
+          elevation: selected ? 3 : 0,
+          shadowColor: const Color(0x660E4C43),
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(10),
-            hoverColor: const Color(0x12FFFFFF),
+            borderRadius: BorderRadius.circular(12),
+            hoverColor: const Color(0x14415C82),
             child: collapsed
                 ? Tooltip(
                     message: section.label,
@@ -501,7 +514,8 @@ class _SideItem extends StatelessWidget {
                         child: Badge(
                           isLabelVisible: badge > 0,
                           label: Text('$badge'),
-                          backgroundColor: AppTheme.clay,
+                          backgroundColor: AppTheme.amber,
+                          textColor: const Color(0xFF2B1D05),
                           child: Icon(section.icon, size: 20, color: color),
                         ),
                       ),
@@ -514,24 +528,21 @@ class _SideItem extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(section.label,
-                      style: AppFonts.sans(fontSize: 14.5, color: color, fontWeight: selected ? FontWeight.w600 : FontWeight.w500)),
+                      style: AppFonts.sans(fontSize: 14, color: color, fontWeight: FontWeight.w700, letterSpacing: 0.1)),
                 ),
-                if (badge > 0) Badge(label: Text('$badge'), backgroundColor: AppTheme.clay),
+                if (badge > 0) Badge(label: Text('$badge'), backgroundColor: AppTheme.amber, textColor: const Color(0xFF2B1D05)),
               ]),
             ),
           ),
         ),
-        if (selected)
+        // Stitch: amber dot marks the active item.
+        if (selected && badge == 0)
           Positioned(
-            left: collapsed ? -12 : -14,
-            top: 8,
-            bottom: 8,
-            child: Container(
-              width: 3,
-              decoration: const BoxDecoration(
-                color: AppTheme.terra,
-                borderRadius: BorderRadius.horizontal(right: Radius.circular(3)),
-              ),
+            right: collapsed ? 6 : 12,
+            top: collapsed ? 8 : 0,
+            bottom: collapsed ? null : 0,
+            child: Center(
+              child: Container(width: 6, height: 6, decoration: const BoxDecoration(color: AppTheme.amber, shape: BoxShape.circle)),
             ),
           ),
       ]),

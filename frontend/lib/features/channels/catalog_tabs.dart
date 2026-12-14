@@ -79,7 +79,7 @@ Widget _select<T>(String label, T? value, List<(T, String)> options, ValueChange
 
 Widget _section(String text) => Container(
       padding: const EdgeInsets.only(top: 6, bottom: 6),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFDFE3D8)))),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFD8E0EC)))),
       child: Text(text.toUpperCase(), style: AppFonts.sans(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.muted, letterSpacing: .5)),
     );
 
@@ -111,7 +111,7 @@ class _Sheet extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.fromLTRB(8, 10, 16, 10),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFDFE3D8)))),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFD8E0EC)))),
         child: Row(children: [
           IconButton(tooltip: 'Close', icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).pop()),
           const SizedBox(width: 4),
@@ -122,7 +122,7 @@ class _Sheet extends StatelessWidget {
         Container(
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFDFE3D8)))),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFD8E0EC)))),
           child: Row(children: [
             for (var i = 0; i < tabs!.length; i++)
               InkWell(
@@ -148,7 +148,7 @@ class _Sheet extends StatelessWidget {
       if (onSave != null)
         Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFDFE3D8)))),
+          decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFD8E0EC)))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             if (error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(error!, style: AppFonts.sans(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.danger))),
             FilledButton(key: const Key('sheet-save'), onPressed: busy ? null : onSave, child: Text(busy ? 'Saving…' : 'Save')),
@@ -528,7 +528,7 @@ class _CatalogRoomsState extends State<_CatalogRooms> with _Loader {
                   for (final p in plans)
                     Container(
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFDFE3D8)))),
+                      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFD8E0EC)))),
                       child: Row(children: [
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -548,7 +548,7 @@ class _CatalogRoomsState extends State<_CatalogRooms> with _Loader {
                     ),
                 ]),
         ),
-      const Divider(height: 1, color: Color(0xFFDFE3D8)),
+      const Divider(height: 1, color: Color(0xFFD8E0EC)),
     ]);
   }
 
@@ -600,7 +600,7 @@ class _CatalogRoomsState extends State<_CatalogRooms> with _Loader {
                   if (widget.canWrite) SizedBox(width: 96, child: Text('ACTIONS', style: head, textAlign: TextAlign.right)),
                 ]),
               ),
-              const Divider(height: 1, color: Color(0xFFDFE3D8)),
+              const Divider(height: 1, color: Color(0xFFD8E0EC)),
               for (final r in shown) _roomRow(r, connected),
             ]),
           ),
@@ -759,7 +759,7 @@ class _RoomEditorState extends State<_RoomEditor> {
                   child: Container(
                     width: 120,
                     height: 90,
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFDFE3D8), width: 1.5)),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFD8E0EC), width: 1.5)),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       const Icon(Icons.add_circle_outline, color: AppTheme.forest),
                       const SizedBox(height: 4),
@@ -1127,7 +1127,7 @@ class _PlanPickerState extends State<_PlanPicker> {
       Text('Associated rate plans', style: AppFonts.sans(fontWeight: FontWeight.w600)),
       const SizedBox(height: 6),
       Container(
-        decoration: BoxDecoration(border: Border.all(color: const Color(0xFFDFE3D8)), borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(border: Border.all(color: const Color(0xFFD8E0EC)), borderRadius: BorderRadius.circular(8)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsets.all(8), child: TextField(decoration: const InputDecoration(labelText: 'Search', isDense: true), onChanged: (v) => setState(() => _q = v))),
           ConstrainedBox(

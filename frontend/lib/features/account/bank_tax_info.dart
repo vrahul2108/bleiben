@@ -114,7 +114,7 @@ class _BankTaxInfoSectionState extends State<BankTaxInfoSection> {
         helperText: helper,
         hintText: hint,
         filled: true,
-        fillColor: const Color(0xFFF4F4F2),
+        fillColor: const Color(0xFFEDF1F8),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),

@@ -472,8 +472,8 @@ class _StaysScreenState extends State<StaysScreen> {
     final deco = BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(narrow ? 18 : 40),
-      border: Border.all(color: const Color(0xFFDFE3D8)),
-      boxShadow: const [BoxShadow(color: Color(0x14203C31), blurRadius: 24, offset: Offset(0, 8)), BoxShadow(color: Color(0x0A203C31), blurRadius: 6, offset: Offset(0, 2))],
+      border: Border.all(color: const Color(0xFFD8E0EC)),
+      boxShadow: const [BoxShadow(color: Color(0x1426364B), blurRadius: 24, offset: Offset(0, 8)), BoxShadow(color: Color(0x0A26364B), blurRadius: 6, offset: Offset(0, 2))],
     );
     if (narrow) {
       return Container(
@@ -715,8 +715,8 @@ class _StayCardState extends State<_StayCard> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFDFE3D8)),
-          boxShadow: _hover ? const [BoxShadow(color: Color(0x14203C31), blurRadius: 24, offset: Offset(0, 8)), BoxShadow(color: Color(0x0A203C31), blurRadius: 6, offset: Offset(0, 2))] : const [BoxShadow(color: Color(0x0D203C31), blurRadius: 2, offset: Offset(0, 1))],
+          border: Border.all(color: const Color(0xFFD8E0EC)),
+          boxShadow: _hover ? const [BoxShadow(color: Color(0x1426364B), blurRadius: 24, offset: Offset(0, 8)), BoxShadow(color: Color(0x0A26364B), blurRadius: 6, offset: Offset(0, 2))] : const [BoxShadow(color: Color(0x0D26364B), blurRadius: 2, offset: Offset(0, 1))],
         ),
         child: InkWell(
         key: Key('stay-${s['slug']}'),
