@@ -110,8 +110,10 @@ export function PillButton({ label, onPressed, filled = true, icon, dense = fals
 }
 
 /** White card with a hairline border and soft shadow. */
-export function SurfaceCard({ children, padding = 24, color = "#fff", radius = 14, borderColor = "var(--line)", elevated = true, style }: { children: ReactNode; padding?: number | string; color?: string; radius?: number; borderColor?: string; elevated?: boolean; style?: CSSProperties }) {
-  return <div style={{ padding, background: color, borderRadius: radius, border: `1px solid ${borderColor}`, boxShadow: elevated ? "var(--elev-2)" : "var(--elev-1)", ...style }}>{children}</div>;
+export function SurfaceCard({ children, padding = 24, color = "#fff", radius = 18, borderColor = "#fff", elevated = true, style }: { children: ReactNode; padding?: number | string; color?: string; radius?: number; borderColor?: string; elevated?: boolean; style?: CSSProperties }) {
+  // White cards get the Stitch glass-card gradient; tinted cards keep their colour.
+  const bg = color === "#fff" ? "linear-gradient(150deg, rgba(255,255,255,.96) 0%, rgba(245,248,255,.93) 70%, rgba(255,249,238,.88) 100%)" : color;
+  return <div style={{ padding, background: bg, borderRadius: radius, border: `1px solid ${borderColor}`, boxShadow: elevated ? "var(--elev-2)" : "var(--elev-1)", ...style }}>{children}</div>;
 }
 
 /** Icon + text row used for feature bullets. */
@@ -192,8 +194,8 @@ export function OfferBar({ onClaim, onDismiss }: { onClaim: () => void; onDismis
     <div className="row" style={{ background: "var(--night)", padding: `6px ${gutter}px` }}>
       <div className="grow wrap" style={{ justifyContent: "center", gap: "6px 14px" }}>
         <span style={{ fontSize: 13.5, color: "#fff" }}>
-          <Icon name="local_offer" size={15} color="#F2B28E" fill style={{ verticalAlign: -3 }} />
-          <b style={{ color: "#F2B28E" }}>{`  ${launchOffer.headline}`}</b>
+          <Icon name="local_offer" size={15} color="var(--amber)" fill style={{ verticalAlign: -3 }} />
+          <b style={{ color: "var(--amber)" }}>{`  ${launchOffer.headline}`}</b>
           {medium ? ` — ${launchOffer.detail}` : ""}
         </span>
         <TimeBlocks left={left} />
@@ -212,7 +214,7 @@ export function OfferBar({ onClaim, onDismiss }: { onClaim: () => void; onDismis
 export function OfferCard({ onSeePricing }: { onSeePricing: () => void }) {
   const left = useCountdown(launchOffer.endsAt);
   return (
-    <div className="wrap" style={{ padding: "12px 16px", background: "#FBF1E6", borderRadius: 16, border: "1px solid rgba(188,116,87,.25)", gap: "10px 14px", display: "inline-flex" }}>
+    <div className="wrap" style={{ padding: "12px 16px", background: "linear-gradient(130deg,#fff7e7,#fdf9f1)", borderRadius: 16, border: "1px solid rgba(244,170,53,.35)", gap: "10px 14px", display: "inline-flex" }}>
       <span className="col">
         <b style={{ color: "var(--clay)" }}>{launchOffer.headline}</b>
         <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{`Save ${Math.round(launchOffer.annualDiscount * 100)}% on annual plans`}</span>
@@ -603,7 +605,7 @@ export function CalendarMock() {
           return (
             <div key={name} className="row" style={{ padding: "5px 0", borderTop: "1px solid var(--line)" }}>
               <div className="row" style={{ width: 170, gap: 10 }}>
-                <span className="avatar" style={{ width: 30, height: 30, background: "rgba(27,68,53,.1)", color: "var(--forest)", fontSize: 13 }}>
+                <span className="avatar" style={{ width: 30, height: 30, background: "rgba(14,76,67,.1)", color: "var(--forest)", fontSize: 13 }}>
                   {name[0]}
                 </span>
                 <span className="col" style={{ minWidth: 0 }}>
@@ -634,7 +636,7 @@ export function PhoneCalendarMock() {
     [0, -1, -1, 4, 4],
   ];
   return (
-    <div style={{ width: 250, padding: 10, background: "var(--night)", borderRadius: 38, boxShadow: "0 16px 30px rgba(32,60,49,.18)", flexShrink: 0 }}>
+    <div style={{ width: 250, padding: 10, background: "var(--night)", borderRadius: 38, boxShadow: "0 16px 30px rgba(38,54,75,.18)", flexShrink: 0 }}>
       <div style={{ borderRadius: 30, background: "#fff", padding: "12px 14px 14px", overflow: "hidden" }}>
         <div className="row">
           <span style={tiny("var(--ink)", 600)}>12:20</span>
@@ -666,7 +668,7 @@ export function PhoneCalendarMock() {
             ))}
           </div>
         ))}
-        <div className="row" style={{ marginTop: 18, padding: 10, gap: 8, borderRadius: 12, background: "rgba(27,68,53,.08)" }}>
+        <div className="row" style={{ marginTop: 18, padding: 10, gap: 8, borderRadius: 12, background: "rgba(14,76,67,.08)" }}>
           <Icon name="notifications_active" size={16} color="var(--forest)" />
           <span style={tiny("var(--forest)", 600)}>New Airbnb booking · Lake House, 2 nights</span>
         </div>

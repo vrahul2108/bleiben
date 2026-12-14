@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { loadGoogleMaps } from "@/lib/google-maps";
 import type { MapPin } from "./leaflet-map";
 
-const FOREST = "#1B4435";
+const FOREST = "#0E4C43";
 const PIN_SVG = `data:image/svg+xml;utf8,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24"><path fill="${FOREST}" d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>`,
 )}`;
@@ -65,7 +65,7 @@ export default function GoogleMap({ pins, center, zoom, style, onPick }: { pins:
             map: map.current,
             position: { lat: p.lat, lng: p.lng },
             icon: { url: `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>`)}`, labelOrigin: new g.Point(0, 0) },
-            label: { text: p.label, color: "#203C31", fontWeight: "700", fontSize: "12.5px", className: "gmap-price-pin" },
+            label: { text: p.label, color: "#26364B", fontWeight: "700", fontSize: "12.5px", className: "gmap-price-pin" },
           })
         : new g.Marker({
             map: map.current,

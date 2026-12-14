@@ -262,7 +262,7 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
     <div className="wrap" style={{ gap: "6px 16px" }}>
       {dot("#fff", "Available", "var(--border)")}
       {dot("var(--sand)", "Sold out")}
-      {dot("#E9E6E1", "Blocked")}
+      {dot("#E3E7EE", "Blocked")}
       {dot("var(--forest)", "Confirmed")}
       {dot("var(--clay)", "Pending payment / hold")}
       {dot("var(--danger-soft)", "Overbooked (conflict)", "var(--danger)")}
@@ -290,7 +290,7 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
           const over = !c.blocked && c.booked > c.units;
           const soldOut = !c.blocked && c.available <= 0;
           const isSel = sel != null && sel.room.id === r.id && i >= sel.start && i <= sel.end;
-          const bg = isSel ? "#DCE6D3" : over ? "var(--danger-soft)" : c.blocked ? "#E9E6E1" : held.length ? "var(--warning-soft)" : soldOut ? "var(--sand)" : "#fff";
+          const bg = isSel ? "var(--secondary-container)" : over ? "var(--danger-soft)" : c.blocked ? "#E3E7EE" : held.length ? "var(--warning-soft)" : soldOut ? "var(--sand)" : "#fff";
           const label = over ? "Overbooked" : c.blocked ? "Blocked" : held.length && soldOut ? "On hold" : soldOut ? "Sold out" : `${c.available}/${c.units} free`;
           const tip = [
             `${prettyDate(c.date, true)} · ${money(c.price)}`,
@@ -432,7 +432,7 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
           {r.cells.map((c, i) => {
             const selected = sel != null && sel.room.id === r.id && i >= sel.start && i <= sel.end;
             const soldOut = !c.blocked && c.available <= 0;
-            const bg = selected ? "#DCE6D3" : !c.blocked && c.booked > c.units ? "var(--danger-soft)" : c.blocked ? "#E9E6E1" : soldOut ? "var(--sand)" : "#fff";
+            const bg = selected ? "var(--secondary-container)" : !c.blocked && c.booked > c.units ? "var(--danger-soft)" : c.blocked ? "#E3E7EE" : soldOut ? "var(--sand)" : "#fff";
             const rules = stayRulesText(c);
             const tip = (c.blocked ? `Blocked${c.blockReason ? ` · ${c.blockReason}` : ""}${c.blockNotes ? `\n${c.blockNotes}` : ""}` : `${c.available} of ${c.units} available · ${money(c.price)}${c.customPrice ? " (custom)" : ""}`) + (rules ? `\n${rules}` : "");
             return (

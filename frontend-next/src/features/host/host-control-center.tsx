@@ -216,7 +216,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
   const sidebar = (
     <nav className={`sidebar${mini ? " collapsed" : ""}`} aria-label="Host navigation" onClick={(e) => e.stopPropagation()}>
       <button className="side-brand" onClick={() => router.push("/")} aria-label="Bleiben home" title={mini ? "Bleiben home" : undefined}>
-        <BleibenWordmark dark />
+        <BleibenWordmark />
       </button>
       <div className="eyebrow">Workspace</div>
       {hostSections.filter((s) => s.inNav).map(navItem)}
@@ -226,7 +226,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
       {plan != null ? (
         <button id="plan-chip" className="side-plan" title={mini ? `${planLabel(plan)} · Subscription & Billing` : undefined} onClick={() => { setSection("billing"); setDrawer(false); }}>
           <div className="row" style={{ gap: 8 }}>
-            <Icon name="workspace_premium" size={18} color={["grace", "expired"].includes(plan.status) ? "#f0a898" : "var(--terra)"} />
+            <Icon name="workspace_premium" size={18} color={["grace", "expired"].includes(plan.status) ? "var(--danger)" : "var(--terra)"} />
             <span className="side-label" style={{ fontWeight: 600, fontSize: 13.5 }}>{planLabel(plan)}</span>
           </div>
           <div className="side-label" style={{ fontSize: 12, opacity: 0.6, marginTop: 4 }}>Subscription & Billing</div>

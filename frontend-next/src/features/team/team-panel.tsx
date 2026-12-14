@@ -81,7 +81,7 @@ export function TeamPanel() {
         const pending = m.status === "invited";
         return (
           <div key={m.id} className="card row" style={{ marginBottom: 8, padding: "10px 16px", gap: 16 }}>
-            <span className="avatar" style={{ width: 40, height: 40, background: "rgba(27,68,53,.1)", color: "var(--forest)" }}>
+            <span className="avatar" style={{ width: 40, height: 40, background: "rgba(14,76,67,.1)", color: "var(--forest)" }}>
               {memberDisplayName(m)[0].toUpperCase()}
             </span>
             <div className="grow">

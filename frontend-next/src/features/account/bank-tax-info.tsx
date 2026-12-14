@@ -111,11 +111,11 @@ export function BankTaxInfoSection() {
       </div>
       <div style={{ height: 8 }} />
       {pair(
-        <TextField fill="#F4F4F2" borderless id="payout-bank" label={label("Bank Name", true)} placeholder="e.g. HDFC Bank" value={v.bank} onChange={set("bank")} readOnly={ro} filter={(n) => n.replace(/[^A-Za-z .&'-]/g, "").slice(0, 80)} error={e("bank")} />,
-        <TextField fill="#F4F4F2" borderless id="payout-beneficiary" label={label("Beneficiary Name", true)} placeholder="As on the bank account" value={v.beneficiary} onChange={set("beneficiary")} readOnly={ro} filter={filters.name} error={e("beneficiary")} />,
+        <TextField fill="var(--mist)" borderless id="payout-bank" label={label("Bank Name", true)} placeholder="e.g. HDFC Bank" value={v.bank} onChange={set("bank")} readOnly={ro} filter={(n) => n.replace(/[^A-Za-z .&'-]/g, "").slice(0, 80)} error={e("bank")} />,
+        <TextField fill="var(--mist)" borderless id="payout-beneficiary" label={label("Beneficiary Name", true)} placeholder="As on the bank account" value={v.beneficiary} onChange={set("beneficiary")} readOnly={ro} filter={filters.name} error={e("beneficiary")} />,
       )}
       {pair(
-        <TextField fill="#F4F4F2" borderless
+        <TextField fill="var(--mist)" borderless
           id="payout-account"
           label={label("Account number", !hasAccount)}
           value={v.account}
@@ -126,18 +126,18 @@ export function BankTaxInfoSection() {
           helper={hasAccount ? `Saved (${d.account_number_masked}). Leave empty to keep it.` : undefined}
           error={e("account")}
         />,
-        <TextField fill="#F4F4F2" borderless id="payout-confirm" label={label("Confirm account number", !hasAccount)} value={v.confirm} onChange={set("confirm")} readOnly={ro} inputMode="numeric" filter={(n) => n.replace(/\D/g, "").slice(0, 18)} error={e("confirm")} />,
+        <TextField fill="var(--mist)" borderless id="payout-confirm" label={label("Confirm account number", !hasAccount)} value={v.confirm} onChange={set("confirm")} readOnly={ro} inputMode="numeric" filter={(n) => n.replace(/\D/g, "").slice(0, 18)} error={e("confirm")} />,
       )}
       {pair(
-        <TextField fill="#F4F4F2" borderless id="payout-ifsc" label={label("IFSC code", true)} placeholder="e.g. HDFC0001234" value={v.ifsc} onChange={set("ifsc")} readOnly={ro} filter={filters.code(11)} error={e("ifsc")} />,
-        <SelectField fill="#F4F4F2" borderless label={label("Account type", true)} value={types[type] ? type : Object.keys(types)[0]} options={Object.entries(types).map(([k, l]) => ({ value: k, label: l }))} onChange={setType} disabled={ro} />,
+        <TextField fill="var(--mist)" borderless id="payout-ifsc" label={label("IFSC code", true)} placeholder="e.g. HDFC0001234" value={v.ifsc} onChange={set("ifsc")} readOnly={ro} filter={filters.code(11)} error={e("ifsc")} />,
+        <SelectField fill="var(--mist)" borderless label={label("Account type", true)} value={types[type] ? type : Object.keys(types)[0]} options={Object.entries(types).map(([k, l]) => ({ value: k, label: l }))} onChange={setType} disabled={ro} />,
       )}
       {pair(
-        <TextField fill="#F4F4F2" borderless id="payout-gstin" label="GST Number (Optional)" placeholder="15 characters" value={v.gstin} onChange={set("gstin")} readOnly={ro} filter={filters.code(15)} error={e("gstin")} />,
-        <TextField fill="#F4F4F2" borderless id="payout-gst-name" label="GST Business Name (Optional)" value={v.gstName} onChange={set("gstName")} readOnly={ro} filter={filters.max(120)} />,
+        <TextField fill="var(--mist)" borderless id="payout-gstin" label="GST Number (Optional)" placeholder="15 characters" value={v.gstin} onChange={set("gstin")} readOnly={ro} filter={filters.code(15)} error={e("gstin")} />,
+        <TextField fill="var(--mist)" borderless id="payout-gst-name" label="GST Business Name (Optional)" value={v.gstName} onChange={set("gstName")} readOnly={ro} filter={filters.max(120)} />,
       )}
       {pair(
-        <TextField fill="#F4F4F2" borderless
+        <TextField fill="var(--mist)" borderless
           id="payout-pan"
           label={label("PAN Number", !hasPan)}
           placeholder="e.g. ABCDE1234F"
@@ -148,7 +148,7 @@ export function BankTaxInfoSection() {
           helper={hasPan ? `Saved (${d.pan_masked}). Leave empty to keep it.` : undefined}
           error={e("pan")}
         />,
-        <TextField fill="#F4F4F2" borderless id="payout-upi" label="UPI Id" placeholder="e.g. name@okhdfcbank" value={v.upi} onChange={set("upi")} readOnly={ro} filter={(n) => n.replace(/[^A-Za-z0-9._@-]/g, "").slice(0, 80)} error={e("upi")} />,
+        <TextField fill="var(--mist)" borderless id="payout-upi" label="UPI Id" placeholder="e.g. name@okhdfcbank" value={v.upi} onChange={set("upi")} readOnly={ro} filter={(n) => n.replace(/[^A-Za-z0-9._@-]/g, "").slice(0, 80)} error={e("upi")} />,
       )}
       <SwitchTile title="Show my UPI and bank details to guests" subtitle="When online payments are off, guests see these after sending a booking request so they can pay you directly." checked={share} onChange={setShare} disabled={ro} />
       {canEdit ? (

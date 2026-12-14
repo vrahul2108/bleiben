@@ -50,7 +50,7 @@ export async function openRazorpayCheckout(o: {
       name: o.name,
       description: o.description,
       prefill: { name: o.prefillName ?? "", email: o.prefillEmail ?? "", contact: o.prefillPhone ?? "" },
-      theme: { color: "#1B4435" },
+      theme: { color: "#0E4C43" },
       handler: (r: any) => finish(Object.fromEntries(Object.entries(r ?? {}).map(([k, v]) => [k, `${v}`]))),
       modal: { ondismiss: () => finish(null) },
     });
