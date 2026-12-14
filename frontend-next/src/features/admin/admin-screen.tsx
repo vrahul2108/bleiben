@@ -664,7 +664,7 @@ function ChannelPricing({ api }: { api: ApiClient }) {
     <div className="card col" id="admin-channel-pricing" style={{ padding: 20, gap: 12 }}>
       <div style={{ fontWeight: 600, fontSize: 17 }}>Subscription pricing</div>
       <div className="muted" style={{ fontSize: 13.5 }}>
-        {`Hosts subscribe by paying for every property they list, on the property's track. Hotels, B&Bs, lodges and resorts are priced per property; homes, villas, apartments and cottages per unit. Until they pay, only Properties and Billing are open. Channex costs Bleiben the same on both tracks at ${breakEven || "—"} units. Prices exclude GST; yearly billing gets the discount below (${pct}%).`}
+        {`Hosts subscribe by paying for every property they list, on the property's track. Hotels, B&Bs, lodges and resorts are priced per property; homes, villas, apartments and cottages per unit. Until they pay, only Properties and Billing are open. Channex costs Bleiben the same on both tracks at ${breakEven || "—"} units. Hosts pay these prices as shown (no GST is added); yearly billing gets the discount below (${pct}%).`}
       </div>
       <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "stretch" }}>
         <TrackPriceCard

@@ -24,8 +24,8 @@ import { openWizardRoute } from "../stays/wizard-route";
 /** Every module uses the same centred content width (the calendar keeps the full width). */
 const CONTENT_MAX_WIDTH = 1440;
 
-/** Open before the host pays: listing properties, paying, and help. */
-const OPEN_WHEN_LOCKED = new Set(["properties", "billing", "support"]);
+// Until the host pays (or Bleiben gives them a trial or a plan), only these stay open.
+const OPEN_WHEN_LOCKED = new Set(["properties", "billing"]);
 
 function planLabel(p: Json): string {
   const ends = p.status_ends == null ? null : Math.floor((new Date(p.status_ends).getTime() - Date.now()) / 86400000) + 1;
@@ -129,7 +129,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
   };
 
   const allowed = (s: HostSection) => s.permission == null || (m?.can(s.permission) ?? false);
-  /** Until the host pays, everything but Properties, Billing and Help is locked. */
+  /** Until the host pays, everything but Properties and Billing is locked. */
   const locked = plan?.locked === true;
   const isLocked = (key: string) => locked && !OPEN_WHEN_LOCKED.has(key);
   const current = hostSections.find((s) => s.key === section)!;

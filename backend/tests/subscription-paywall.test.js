@@ -98,7 +98,7 @@ test("a new host lists properties, is locked until paying for each listing on it
     assert.equal(order.body.price.channel_units, 3);
     const subtotal = CHANNEL_HOTEL_PRICE.month + 3 * CHANNEL_UNIT_PRICE.month;
     assert.equal(order.body.price.subtotal, subtotal);
-    assert.equal(order.body.amount, Math.round(subtotal * 1.18 * 100) / 100);
+    assert.equal(order.body.amount, subtotal, "no GST");
     const paid = await call("POST", `/api/billing/checkout/${order.body.id}/verify`, { test_outcome: "success" });
     assert.equal(paid.status, 200, JSON.stringify(paid.body));
 

@@ -77,11 +77,11 @@ function invoiceHtml(i) {
   const r = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(i.number)}</title>
 <style>body{font-family:system-ui,sans-serif;color:#203C31;max-width:720px;margin:40px auto;padding:0 20px}h1{margin:0}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{padding:8px;border-bottom:1px solid #DEDFD4;text-align:left}.r{text-align:right}.muted{color:#6A7369}</style></head>
-<body><h1>${esc(config.appName)}</h1><p class="muted">Tax invoice</p>
+<body><h1>${esc(config.appName)}</h1><p class="muted">${Number(i.gst) > 0 ? "Tax invoice" : "Invoice"}</p>
 <p><b>Invoice</b> ${esc(i.number)}<br><b>Date</b> ${esc(i.issued_on)}<br><b>Billed to</b> ${esc(i.billed_to?.name)}${i.billed_to?.gstin ? `<br>GSTIN ${esc(i.billed_to.gstin)}` : ""}${i.billed_to?.address ? `<br>${esc(i.billed_to.address)}` : ""}</p>
 <table><tr><th>Description</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>
 ${invoiceLines(i).map(([label, qty, rate, amount], k) => `<tr><td>${esc(label)}${k === 0 ? `<br><span class="muted">${esc(i.period_start)} – ${esc(i.period_end)}</span>` : ""}</td><td class="r">${qty}</td><td class="r">${r(rate)}</td><td class="r">${r(amount)}</td></tr>`).join("")}
-<tr><td colspan="3" class="r">GST (${Math.round(GST_RATE * 100)}%)</td><td class="r">${r(i.gst)}</td></tr>
+${Number(i.gst) > 0 ? `<tr><td colspan="3" class="r">GST</td><td class="r">${r(i.gst)}</td></tr>` : ""}
 <tr><td colspan="3" class="r"><b>Total paid</b></td><td class="r"><b>${r(i.total)}</b></td></tr></table>
 <p class="muted">Payment ${esc(i.payment_id)} · ${esc(i.provider)}</p></body></html>`;
 }

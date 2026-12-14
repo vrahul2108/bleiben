@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/app-provider";
-import { Button, Icon, useWidth } from "@/components/ui";
+import { Button, Icon, IconButton, useWidth } from "@/components/ui";
 import type { ApiClient, Json } from "@/lib/api";
 import type { Membership } from "@/lib/auth";
 import { downloadText } from "@/lib/download";
@@ -25,6 +25,35 @@ const statusText: Record<string, string> = {
  * list — hotel-type properties per property, vacation rentals per unit, at
  * the prices the platform admin sets. Paying unlocks the rest of Bleiben.
  */
+const HISTORY: Record<string, { title: string; icon: string; tone: "good" | "warn" | "bad" | "info" }> = {
+  signed_up: { title: "Account created", icon: "person_add", tone: "info" },
+  trial_started: { title: "Free trial started", icon: "hourglass_top", tone: "info" },
+  subscribed: { title: "Subscribed", icon: "check_circle", tone: "good" },
+  renewed: { title: "Renewed", icon: "autorenew", tone: "good" },
+  switched_plan: { title: "Switched plan", icon: "swap_horiz", tone: "good" },
+  upgraded: { title: "Upgraded", icon: "trending_up", tone: "good" },
+  downgraded: { title: "Downgraded", icon: "trending_down", tone: "info" },
+  changed: { title: "Plan updated", icon: "edit", tone: "info" },
+  cancelled: { title: "Cancelled", icon: "event_busy", tone: "warn" },
+  resumed: { title: "Cancellation undone", icon: "undo", tone: "good" },
+  payment_failed: { title: "Payment failed", icon: "error", tone: "bad" },
+  admin_changed: { title: "Updated by Bleiben", icon: "support_agent", tone: "info" },
+};
+const TONES = {
+  good: { color: "var(--forest)", bg: "var(--sage)" },
+  warn: { color: "var(--warning-ink)", bg: "var(--warning-soft)" },
+  bad: { color: "var(--danger)", bg: "var(--danger-soft)" },
+  info: { color: "var(--muted)", bg: "var(--paper, #f1f3ec)" },
+};
+
+/** A history entry in plain words (admin emails left out). */
+function historyItem(h: Json) {
+  const action = `${h.action}`;
+  const meta = HISTORY[action] ?? { title: action.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), icon: "history", tone: "info" as const };
+  const detail = `${h.detail ?? ""}`.replace(/^By admin [^:]*:\s*/, "").replace(/ · invoice (BLB-[\w-]+)/, " · invoice $1");
+  return { ...meta, ...TONES[meta.tone], detail, date: prettyDate(`${h.at}`.substring(0, 10), true) };
+}
+
 function paidText(paid: Json): string {
   const parts: string[] = [];
   if (Number(paid.hotel_properties)) parts.push(`${paid.hotel_properties} hotel propert${Number(paid.hotel_properties) === 1 ? "y" : "ies"}`);
@@ -143,7 +172,6 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
       </div>
     );
   const usage = s.usage;
-  const limits = s.limits;
   const status = s.status as string;
   const bad = status === "grace" || status === "expired";
   const daysLeft = s.status_ends == null ? null : Math.floor((new Date(s.status_ends).getTime() - Date.now()) / 86400000) + 1;
@@ -169,11 +197,13 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
   const hotelMonth = Number((p.channel_hotel_price as Json)?.month ?? 0);
   const unitMonth = Number((p.channel_unit_price as Json)?.month ?? 0);
   const per = interval === "year" ? "year" : "month";
-  const subtotal = hotelPrice * channelHotels + unitPrice * channelUnits;
-  const gst = Math.round(subtotal * Number(p.gst_rate) * 100) / 100;
-  const total = Math.round((subtotal + gst) * 100) / 100;
+  // No GST on subscriptions: the total is the price.
+  const total = Math.round((hotelPrice * channelHotels + unitPrice * channelUnits) * 100) / 100;
   const plan = ((p.plans as Json[]) ?? [])[0];
-  const renewing = s.paid_for != null && ["active", "cancelling"].includes(status) && s.interval === interval;
+  const paidUp = ["active", "cancelling"].includes(status);
+  const tone = bad ? "var(--danger)" : status === "unpaid" ? "var(--warning-ink)" : "var(--forest)";
+  const toneBg = bad ? "var(--danger-soft)" : status === "unpaid" ? "var(--warning-soft)" : "var(--sage)";
+  const history = ((s.history as Json[]) ?? []).map(historyItem);
   const nothingListed = channelHotels + channelUnits === 0;
 
   const modelCard = (o: { id: string; title: string; sub: string; price: number; monthPrice: number; unitWord: string; rows: Json[]; rowText: (l: Json) => string; count: number; countLabel: string; empty: string }) => {
@@ -214,29 +244,50 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
   return (
     <div style={{ padding: `20px ${wide ? 32 : 12}px` }}>
       <div className="page-head" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.04em", fontSize: 30, fontWeight: 600 }}>Subscription &amp; Billing</div>
-      <div style={{ padding: 18, background: bad ? "var(--danger-soft)" : "#fff", border: `1px solid ${bad ? "var(--danger)" : "var(--border)"}`, borderRadius: "var(--r-card)" }}>
-        <div className="row">
-          <span id="plan-name" className="grow" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 20, fontWeight: 600 }}>{`${s.plan_name}`}</span>
-          <span style={{ fontWeight: 600, color: bad ? "var(--danger)" : "var(--forest)" }}>{statusText[status] ?? status}</span>
+      <div id="billing-plan-card" className="col" style={{ padding: 20, gap: 14, background: "#fff", border: `1px solid ${bad ? "var(--danger)" : "var(--border)"}`, borderRadius: "var(--r-card)" }}>
+        <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+          <div className="center" style={{ width: 44, height: 44, borderRadius: 12, background: toneBg }}>
+            <Icon name={s.locked ? "lock" : "workspace_premium"} size={22} color={tone} />
+          </div>
+          <div className="col grow" style={{ minWidth: 200 }}>
+            <span id="plan-name" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 21, fontWeight: 600 }}>{`${s.plan_name}`}</span>
+            <span className="muted" style={{ fontSize: 13.5 }}>{desc}</span>
+          </div>
+          <span id="plan-status" style={{ padding: "5px 12px", borderRadius: 999, background: toneBg, color: tone, fontWeight: 600, fontSize: 13 }}>{statusText[status] ?? status}</span>
         </div>
-        <div style={{ marginTop: 6 }}>{desc}</div>
-        <div className="muted" style={{ marginTop: 10 }}>
-          {`Using ${usage.properties} propert${usage.properties === 1 ? "y" : "ies"}${limits.max_properties != null ? ` of ${limits.max_properties}` : ""} · ${usage.units} unit(s)${limits.max_units != null ? ` of ${limits.max_units}` : ""} · on channels: ${usage.channel_hotels ?? 0} hotel(s)${limits.max_channel_hotels != null ? ` of ${limits.max_channel_hotels}` : ""}, ${usage.channel_units ?? 0} rental unit(s)${limits.max_channel_units != null ? ` of ${limits.max_channel_units}` : ""}`}
+        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+          {[
+            ["Hotel properties", String(usage.hotel_properties ?? 0)],
+            ["Rental units", String(usage.rental_units ?? 0)],
+            paidUp ? [status === "cancelling" ? "Ends on" : "Renews on", prettyDate(s.current_period_end, true)] : status === "trialing" ? ["Trial ends", prettyDate(s.trial_ends_at, true)] : ["Monthly price", money(Number((p.channel_hotel_price as Json)?.month ?? 0) * Number(usage.hotel_properties ?? 0) + Number((p.channel_unit_price as Json)?.month ?? 0) * Number(usage.rental_units ?? 0))],
+          ].map(([label, value]) => (
+            <div key={label} className="col" style={{ flex: "1 1 150px", padding: "10px 14px", background: "var(--paper, #f7f7f2)", borderRadius: 12 }}>
+              <span className="muted" style={{ fontSize: 12.5 }}>{label}</span>
+              <span style={{ fontWeight: 700, fontSize: 16 }}>{value}</span>
+            </div>
+          ))}
         </div>
         {s.channel_over_limit ? (
-          <div id="billing-channel-over" style={{ marginTop: 6, color: "var(--warning-ink)", fontWeight: 600 }}>
-            {`You have more on channels than your plan covers. Everything keeps syncing; add channel hotels or channel units below to connect more.`}
+          <div id="billing-channel-over" style={{ color: "var(--warning-ink)", fontWeight: 600, fontSize: 13.5 }}>
+            You have more on channels than your plan covers. Everything keeps syncing; renew below to include it all.
           </div>
         ) : null}
         {owner && status === "active" ? (
-          <Button kind="text-danger" onClick={() => cancelOrResume(true)}>
-            Cancel plan
-          </Button>
+          <div className="row" style={{ gap: 12, flexWrap: "wrap", borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+            <span className="muted grow" style={{ fontSize: 13 }}>{`Cancel any time — everything keeps working until ${prettyDate(s.current_period_end, true)}.`}</span>
+            <Button id="billing-cancel" kind="outline" small icon="cancel" onClick={() => cancelOrResume(true)}>
+              Cancel plan
+            </Button>
+          </div>
         ) : null}
         {owner && status === "cancelling" ? (
-          <Button kind="text" onClick={() => cancelOrResume(false)}>
-            Keep my plan
-          </Button>
+          <div className="row" style={{ gap: 12, flexWrap: "wrap", padding: "10px 14px", background: "var(--warning-soft)", borderRadius: 12 }}>
+            <Icon name="event_busy" size={20} color="var(--warning-ink)" />
+            <span className="grow" style={{ fontSize: 13.5, color: "var(--warning-ink)", fontWeight: 500 }}>{`Your plan is cancelled. Bleiben stays unlocked until ${prettyDate(s.current_period_end, true)}, then locks.`}</span>
+            <Button id="billing-resume" kind="outline" small onClick={() => cancelOrResume(false)}>
+              Keep my plan
+            </Button>
+          </div>
         ) : null}
       </div>
       <div style={{ height: 22 }} />
@@ -292,14 +343,13 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
       <div id="billing-summary" className="col" style={{ marginTop: 14, padding: 18, gap: 6, background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)", maxWidth: 520 }}>
         <div className="row"><span className="grow">{`Hotel · ${channelHotels} × ${money(hotelPrice)}`}</span><span>{money(hotelPrice * channelHotels)}</span></div>
         <div className="row"><span className="grow">{`Vacation rental · ${channelUnits} × ${money(unitPrice)}`}</span><span>{money(unitPrice * channelUnits)}</span></div>
-        <div className="row muted"><span className="grow">{`GST ${Math.round(Number(p.gst_rate) * 100)}%`}</span><span>{money(gst)}</span></div>
         <div className="row" style={{ fontWeight: 700, fontSize: 17, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
           <span className="grow">{`Total per ${per}`}</span>
           <span id="billing-total">{money(total)}</span>
         </div>
         {nothingListed ? <div className="muted" style={{ fontSize: 13 }}>List a property with at least one room first — your price follows what you list.</div> : null}
         <Button id="billing-pay" block disabled={!owner || busy || nothingListed || !plan} onClick={() => buy(String(plan.id))}>
-          {renewing ? `Pay ${money(total)} to renew` : `Pay ${money(total)} & unlock Bleiben`}
+          {paidUp ? `Pay ${money(total)} to renew` : `Pay ${money(total)} & unlock Bleiben`}
         </Button>
       </div>
       {!owner ? (
@@ -307,29 +357,44 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
           Only the owner can subscribe.
         </div>
       ) : null}
-      <div style={{ height: 26 }} />
-      <div style={{ fontSize: 18, fontWeight: 700 }}>Invoices</div>
-      {(invoices ?? []).length === 0 ? <div className="muted">No invoices yet.</div> : null}
-      {(invoices ?? []).map((i) => (
-        <div key={i.id} className="row" style={{ padding: "10px 0", gap: 8 }}>
-          <div className="grow">
-            <div>{`${i.number} · ${money(Number(i.total))}`}</div>
-            <div className="muted" style={{ fontSize: 13.5 }}>{`${prettyDate(i.issued_on, true)} · ${i.description}`}</div>
-          </div>
-          <Button kind="text" icon="download" onClick={() => invoice(i)}>
-            Download
-          </Button>
+      <div style={{ height: 28 }} />
+      <div className="row" style={{ gap: 14, alignItems: "flex-start", flexWrap: "wrap" }}>
+        <div id="billing-invoices" className="col" style={{ flex: "1 1 420px", padding: 18, gap: 4, background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)" }}>
+          <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 6 }}>Invoices</div>
+          {(invoices ?? []).length === 0 ? <div className="muted" style={{ fontSize: 13.5, padding: "6px 0" }}>No invoices yet. Your first one appears here after you pay.</div> : null}
+          {(invoices ?? []).map((i, k) => (
+            <div key={i.id} className="row" style={{ gap: 12, padding: "10px 0", borderTop: k === 0 ? "none" : "1px solid var(--border)" }}>
+              <div className="center" style={{ width: 36, height: 36, borderRadius: 10, background: "var(--sage)", flexShrink: 0 }}>
+                <Icon name="receipt_long" size={18} color="var(--forest)" />
+              </div>
+              <div className="col grow" style={{ minWidth: 0 }}>
+                <span style={{ fontWeight: 600 }}>{`${i.number}`}</span>
+                <span className="muted ellipsis" style={{ fontSize: 12.5 }}>{`${prettyDate(i.issued_on, true)} · ${prettyDate(i.period_start, true)} – ${prettyDate(i.period_end, true)}`}</span>
+              </div>
+              <span style={{ fontWeight: 700 }}>{money(Number(i.total))}</span>
+              <IconButton icon="download" title={`Download ${i.number}`} onClick={() => invoice(i)} />
+            </div>
+          ))}
         </div>
-      ))}
-      <div style={{ height: 20 }} />
-      <div style={{ fontSize: 18, fontWeight: 700 }}>History</div>
-      {((s.history as Json[]) ?? []).map((h, k) => (
-        <div key={k} style={{ padding: "3px 0", fontSize: 13.5 }}>
-          {`${prettyDate(`${h.at}`.substring(0, 10), true)} · ${`${h.action}`.replace(/_/g, " ")}${`${h.detail ?? ""}` === "" ? "" : ` — ${h.detail}`}`}
+        <div id="billing-history" className="col" style={{ flex: "1 1 420px", padding: 18, gap: 4, background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)" }}>
+          <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 6 }}>History</div>
+          {history.length === 0 ? <div className="muted" style={{ fontSize: 13.5 }}>Nothing yet.</div> : null}
+          {history.map((h, k) => (
+            <div key={k} className="row" style={{ gap: 12, padding: "8px 0", alignItems: "flex-start" }}>
+              <div className="center" style={{ width: 30, height: 30, borderRadius: 15, background: h.bg, flexShrink: 0 }}>
+                <Icon name={h.icon} size={16} color={h.color} />
+              </div>
+              <div className="col grow" style={{ minWidth: 0 }}>
+                <span style={{ fontWeight: 600, fontSize: 14 }}>{h.title}</span>
+                {h.detail ? <span className="muted" style={{ fontSize: 12.5 }}>{h.detail}</span> : null}
+              </div>
+              <span className="muted" style={{ fontSize: 12.5, whiteSpace: "nowrap" }}>{h.date}</span>
+            </div>
+          ))}
         </div>
-      ))}
-      <div style={{ height: 10 }} />
-      <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{`Prices exclude ${Math.round(Number(p.gst_rate) * 100)}% GST. If a paid period ends without renewing you get ${p.grace_days} days of read-only access before Bleiben locks and the booking page closes.`}</div>
+      </div>
+      <div style={{ height: 12 }} />
+      <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{`Prices are what you pay — no GST is added. If a paid period ends without renewing you get ${p.grace_days} days of read-only access before Bleiben locks and the booking page closes.`}</div>
     </div>
   );
 }

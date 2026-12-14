@@ -5,7 +5,7 @@ import { TRACK_HOTEL, billingTrack } from "../channex/tracks.js";
  * Subscription & Billing (MVP plan §2.11).
  *
  * PLACEHOLDER PRICES — set the real numbers here before launch.
- * Prices are per unit (room unit) and exclude GST; GST is added on invoices.
+ * Subscriptions are charged without GST: the price shown is the price paid.
  */
 const ALL_FEATURES = ["dashboard", "calendar", "properties", "reservations", "booking_page", "channel_manager", "notifications", "expenses", "inbox", "team"];
 
@@ -163,7 +163,8 @@ export const TRIAL_CHANNEL_HOTELS = 1;
 
 export const TRIAL_DAYS = 14;
 export const GRACE_DAYS = 7;
-export const GST_RATE = 0.18;
+/** No GST on Bleiben subscriptions (older invoices may still show it). */
+export const GST_RATE = 0;
 const TRIAL_LIMITS = { max_properties: null, max_units: 20 };
 
 const day = (iso) => String(iso).slice(0, 10);

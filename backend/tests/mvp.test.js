@@ -366,13 +366,14 @@ test("subscription: trial, plans, checkout + invoice, limits, cancel, read-only 
     const plans = await h.as("GET", "/api/billing/plans");
     assert.equal(plans.body.trial_days, 14);
 
-    // One plan, priced per listing: this cottage is a vacation rental, so 2 units × ₹99 + 18% GST.
+    // One plan, priced per listing: this cottage is a vacation rental, so 2 units × ₹99, no GST.
     assert.deepEqual(plans.body.plans.map((p) => p.id), ["listing"]);
     assert.equal(sub.body.usage.rental_units, 2);
     assert.equal(sub.body.usage.hotel_properties, 0);
     assert.equal(plans.body.channel_unit_price.year, Math.round(99 * 12 * 0.83));
     const q = await h.as("POST", "/api/billing/quote", { plan: "listing", interval: "month", channel_units: 2 });
-    assert.equal(q.body.total, 233.64);
+    assert.equal(q.body.total, 198);
+    assert.equal(q.body.gst, 0);
     assert.equal((await h.as("POST", "/api/billing/quote", { plan: "standard", interval: "month", units: 2 })).status, 400, "the old per-unit plan can't be bought");
 
     const co = await h.as("POST", "/api/billing/checkout", { plan: "listing", interval: "month", channel_units: 3 });
@@ -389,7 +390,8 @@ test("subscription: trial, plans, checkout + invoice, limits, cancel, read-only 
     assert.match(inv.body[0].number, /^BLB-\d{4}-00001$/);
     assert.match(inv.body[0].description, /2 rental units/);
     const html = await h.as("GET", `/api/billing/invoices/${inv.body[0].id}?format=html`);
-    assert.match(html.body, /Tax invoice/);
+    assert.match(html.body, /Invoice/);
+    assert.doesNotMatch(html.body, /GST/);
     assert.match(html.body, /Rental units/);
 
     // Every feature is in; listing more than was paid for is flagged, not blocked.
