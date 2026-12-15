@@ -463,7 +463,7 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
       <div className="dash-kpi-value">{value}</div>
       <div className="row" style={{ gap: 6, marginTop: 2 }}>
         {ch}
-        <span className="grow ellipsis" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+        <span className="grow ellipsis dash-kpi-sub" style={{ fontSize: 12.5, color: "var(--muted)" }}>
           {sub}
         </span>
       </div>

@@ -256,8 +256,10 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
           )}
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="row" style={{ gap: 6, fontSize: 13.5 }}>
-              <span className="muted">{current.inNav ? "Workspace" : "Manage"}</span>
-              <Icon name="chevron_right" size={16} color="var(--hint)" />
+              <span className="muted crumb-group">{current.inNav ? "Workspace" : "Manage"}</span>
+              <span className="crumb-group" style={{ display: "inline-flex" }}>
+                <Icon name="chevron_right" size={16} color="var(--hint)" />
+              </span>
               <span className="ellipsis" style={{ fontWeight: 600 }}>{current.label}</span>
             </div>
           </div>

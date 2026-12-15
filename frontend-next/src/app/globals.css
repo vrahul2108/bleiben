@@ -3943,3 +3943,16 @@ button.g-field:hover,
 @media (max-width: 760px) {
   .bill-summary { grid-template-columns: 1fr; gap: 14px; }
 }
+
+/* Phones: host pages */
+.cm-date-range { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; max-width: 100%; }
+.cm-date-range .cm-date { min-width: 0; }
+@media (max-width: 480px) {
+  .crumb-group { display: none !important; }
+  .dash-kpi-sub { white-space: normal; }
+  /* Columns keep their natural width; the table scrolls sideways instead of overlapping. */
+  .dash-table { column-gap: 6px; font-size: 12px; overflow-x: auto; }
+  .dash-table > span { min-width: max-content; }
+  .dash-table > .lbl { min-width: 0; }
+  .dash-table-src { grid-template-columns: minmax(64px, 1fr) repeat(5, max-content); }
+}
