@@ -298,9 +298,12 @@ function Dashboard({ api, properties }: { api: ApiClient; properties: Json[] }) 
                 onChange={setPid}
               />
             </div>
-            <input className="cm-date" type="date" aria-label="From" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
-            <span className="muted">–</span>
-            <input className="cm-date" type="date" aria-label="To" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} />
+            {/* The range stays together, so the dash never wraps onto a line of its own. */}
+            <span className="cm-date-range">
+              <input className="cm-date" type="date" aria-label="From" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+              <span className="muted">–</span>
+              <input className="cm-date" type="date" aria-label="To" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} />
+            </span>
           </div>
           <div className="row" style={{ gap: 24, flexWrap: "wrap", alignItems: "center" }}>
             <Donut parts={channels.map((c, i) => ({ value: Number(c.bookings), color: color(i) }))} total={Number(src.total)} />
