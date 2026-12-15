@@ -70,3 +70,33 @@ class SurfacePanel extends StatelessWidget {
     );
   }
 }
+
+/// Filter fields in equal columns: as many as fit at [minWidth] each (at
+/// least two on phones), so a filter bar never wraps into a ragged row.
+class FilterGrid extends StatelessWidget {
+  const FilterGrid({super.key, required this.children, this.minWidth = 170, this.maxCols = 6, this.gap = 12});
+
+  final List<Widget> children;
+  final double minWidth;
+  final int maxCols;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      var cols = ((c.maxWidth + gap) / (minWidth + gap)).floor().clamp(1, maxCols);
+      if (cols < 2 && c.maxWidth >= 300) cols = 2;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var i = 0; i < children.length; i += cols) ...[
+          if (i > 0) SizedBox(height: gap),
+          Row(children: [
+            for (var j = i; j < i + cols; j++) ...[
+              if (j > i) SizedBox(width: gap),
+              Expanded(child: j < children.length ? children[j] : const SizedBox()),
+            ],
+          ]),
+        ],
+      ]);
+    });
+  }
+}

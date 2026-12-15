@@ -5,6 +5,7 @@ import '../../core/util/date_range.dart';
 import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/donut_chart.dart';
+import '../../core/widgets/guest_shell.dart';
 import '../auth/auth_models.dart';
 import '../bookings/booking_dialogs.dart';
 import '../bookings/bookings_api.dart';
@@ -114,8 +115,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final wide = width >= 1150;
     final d = _d;
     if (d == null) {
       return Center(
@@ -132,41 +131,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
       );
     }
-    final main = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (d['overview'] != null) ...[_overviews(d, width), const SizedBox(height: 18)],
-      _kpis(d, width),
-      const SizedBox(height: 18),
-      _twoUp(wide || width >= 900, _sources(d), _money(d)),
-      const SizedBox(height: 18),
-      _twoUp(width >= 1300, _properties(d), _monthly(d)),
-    ]);
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 12, vertical: 20),
-        children: [
-          _header(d),
-          for (final a in (d['alerts'] as List).cast<Map>()) _alert(a),
-          const SizedBox(height: 12),
-          _quickActions(),
-          const SizedBox(height: 14),
-          Toolbar(child: _filters(d)),
-          if (_loading) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator(minHeight: 2)),
-          const SizedBox(height: 16),
-          if (wide)
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: main),
-              const SizedBox(width: 18),
-              SizedBox(width: 300, child: _today(d)),
-            ])
-          else ...[
-            _today(d),
+    return LayoutBuilder(builder: (context, box) {
+      final cw = box.maxWidth;
+      final pad = cw >= 1150 ? 32.0 : cw >= 700 ? 20.0 : 14.0;
+      // Today gets its own column only when the figures still have room beside it.
+      final side = cw >= 1180;
+      final mainW = (side ? cw - 2 * pad - 338 : cw - 2 * pad);
+      final main = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _kpis(d, mainW),
+        const SizedBox(height: 18),
+        if (d['overview'] != null) ...[_overviews(d, mainW, today: side ? null : _today(d)), const SizedBox(height: 18)],
+        _pair(mainW, _sources(d), _money(d)),
+        const SizedBox(height: 18),
+        _pair(mainW, _properties(d), _monthly(d)),
+      ]);
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(pad, cw >= 700 ? 28 : 16, pad, 40),
+          children: [
+            _header(d),
+            for (final a in (d['alerts'] as List).cast<Map>()) _alert(a),
+            const SizedBox(height: 6),
+            _quickActions(mainW + (side ? 338 : 0)),
             const SizedBox(height: 18),
-            main,
+            _filters(d, cw - 2 * pad),
+            if (_loading) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator(minHeight: 2)),
+            const SizedBox(height: 18),
+            if (side)
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: main),
+                const SizedBox(width: 18),
+                SizedBox(width: 320, child: _today(d)),
+              ])
+            else
+              main,
           ],
-        ],
-      ),
-    );
+        ),
+      );
+    });
   }
 
   Widget _header(Map<String, dynamic> d) {
@@ -175,7 +178,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final first = widget.hostName.trim().split(' ').first;
     return PageHeader(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('$greet${first.isEmpty ? '' : ', $first'}', style: AppFonts.sans(fontSize: 32, fontWeight: FontWeight.w600)),
+        const Eyebrow('Dashboard'),
+        const SizedBox(height: 4),
+        Text('$greet${first.isEmpty ? '' : ', $first'}', style: GuestText.headline(MediaQuery.sizeOf(context).width >= 700 ? 34 : 26)),
         Text('${widget.membership.orgName} · ${prettyDate(d['today'] as String, year: true)}', style: AppFonts.sans(color: AppTheme.muted)),
       ]),
     );
@@ -193,19 +198,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ]),
       );
 
-  Widget _quickActions() {
+  Widget _quickActions(double w) {
     final m = widget.membership;
     Widget tile(String title, String sub, IconData icon, VoidCallback? onTap, Key key) => SizedBox(
-          child: Card(
-            margin: EdgeInsets.zero,
+          child: Material(
+            color: Colors.white.withValues(alpha: 0.85),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xB3D8E0EC))),
             child: InkWell(
               key: key,
               onTap: onTap,
-              borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+              borderRadius: BorderRadius.circular(16),
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Row(children: [
-                  CircleAvatar(radius: 18, backgroundColor: AppTheme.sage, child: Icon(icon, size: 18, color: AppTheme.forest)),
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(color: const Color(0xFFDFEBFE), borderRadius: BorderRadius.circular(12)),
+                    child: Icon(icon, size: 19, color: AppTheme.forest),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -226,18 +237,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       tile('Properties', 'Manage listings and rates', Icons.holiday_village_outlined, () => widget.onOpenSection('properties'), const Key('qa-properties')),
     ];
     // Equal cards across the full width (2 per row on narrow screens).
-    final width = MediaQuery.sizeOf(context).width;
-    return _grid(tiles, width >= 900 ? tiles.length : 2);
+    return _grid(tiles, w >= 900 ? tiles.length : 2);
   }
 
-  Widget _filters(Map<String, dynamic> d) {
+  Widget _filters(Map<String, dynamic> d, double w) {
     final r = d['range'] as Map;
     final cmp = r['compare'] as Map;
     final f = d['filters'] as Map;
     final cities = (f['cities'] as List).cast<String>();
     final props = (f['properties'] as List).cast<Map>();
-    Widget drop(String label, String value, Map<String, String> items, ValueChanged<String> on, {double w = 180}) => SizedBox(
-          width: w,
+    Widget drop(String label, String value, Map<String, String> items, ValueChanged<String> on) => SizedBox(
           child: DropdownButtonFormField<String>(
             key: ValueKey('$label-$value'),
             initialValue: items.containsKey(value) ? value : items.keys.first,
@@ -247,12 +256,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onChanged: (v) => v == null ? null : on(v),
           ),
         );
-    return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      Text('Showing', style: AppFonts.sans(color: AppTheme.muted)),
-      drop('Count bookings by', _count, _countBy, (v) {
-        _count = v;
-        _load();
-      }),
+    final fields = [
       drop('Period', _period, _periods, (v) async {
         if (v == 'custom') {
           final now = DateTime.now();
@@ -263,45 +267,93 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
         _period = v;
         _load();
-      }, w: 160),
-      Text('${prettyDate(r['from'] as String)} – ${prettyDate(r['to'] as String, year: true)}',
-          style: AppFonts.sans(fontWeight: FontWeight.w600)),
-      Text('vs ${prettyDate(cmp['from'] as String)} – ${prettyDate(cmp['to'] as String)}', style: AppFonts.sans(color: AppTheme.muted, fontSize: 13)),
+      }),
+      drop('Count bookings by', _count, _countBy, (v) {
+        _count = v;
+        _load();
+      }),
       drop('Location', _city, {'': 'All locations', for (final c in cities) c: c}, (v) {
         _city = v;
         _load();
-      }, w: 160),
+      }),
       drop('Property', _property, {'': 'All properties (${props.length})', for (final p in props) '${p['id']}': p['title'] as String}, (v) {
         _property = v;
         _load();
-      }, w: 200),
-      if (_city.isNotEmpty || _property.isNotEmpty || _period != 'last_30' || _count != 'check_in')
-        TextButton(
-          onPressed: () {
-            _city = '';
-            _property = '';
-            _period = 'last_30';
-            _count = 'check_in';
-            _load();
-          },
-          child: const Text('Clear all'),
-        ),
-      OutlinedButton.icon(
-          key: const Key('refresh-figures'), onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh, size: 18), label: const Text('Refresh figures')),
-    ]);
+      }),
+    ];
+    final cols = w >= 1000 ? 4 : w >= 340 ? 2 : 1;
+    return Container(
+      key: const Key('dash-filters'),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        border: Border.all(color: const Color(0xCCD8E0EC)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var i = 0; i < fields.length; i += cols) ...[
+          if (i > 0) const SizedBox(height: 12),
+          Row(children: [
+            for (var j = i; j < i + cols; j++) ...[
+              if (j > i) const SizedBox(width: 12),
+              Expanded(child: j < fields.length ? fields[j] : const SizedBox()),
+            ],
+          ]),
+        ],
+        const SizedBox(height: 10),
+        const Divider(height: 1),
+        const SizedBox(height: 6),
+        Wrap(spacing: 12, runSpacing: 4, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            const Icon(Icons.calendar_today_outlined, size: 16, color: AppTheme.forest),
+            Text('${prettyDate(r['from'] as String)} – ${prettyDate(r['to'] as String, year: true)}', style: AppFonts.sans(fontWeight: FontWeight.w600)),
+            Text('vs ${prettyDate(cmp['from'] as String)} – ${prettyDate(cmp['to'] as String)}', style: AppFonts.sans(color: AppTheme.muted, fontSize: 13)),
+          ]),
+          Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            if (_city.isNotEmpty || _property.isNotEmpty || _period != 'last_30' || _count != 'check_in')
+              TextButton(
+                onPressed: () {
+                  _city = '';
+                  _property = '';
+                  _period = 'last_30';
+                  _count = 'check_in';
+                  _load();
+                },
+                child: const Text('Clear all'),
+              ),
+            OutlinedButton.icon(
+                key: const Key('refresh-figures'), onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh, size: 18), label: const Text('Refresh figures')),
+          ]),
+        ]),
+      ]),
+    );
   }
+
+  static const _cardDecoration = BoxDecoration(
+    gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xF5FFFFFF), Color(0xEBF8FAFE)]),
+    borderRadius: BorderRadius.all(Radius.circular(AppTheme.radiusCard)),
+    border: Border.fromBorderSide(BorderSide(color: Color(0xB3D8E0EC))),
+    boxShadow: [BoxShadow(color: Color(0x1F26364B), blurRadius: 28, offset: Offset(0, 10), spreadRadius: -18)],
+  );
 
   Widget _card({required String title, required Widget child, Widget? trailing, String? help, Key? key}) => Container(
         key: key,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: AppTheme.border), borderRadius: BorderRadius.circular(AppTheme.radiusCard)),
+        padding: const EdgeInsets.all(20),
+        decoration: _cardDecoration,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(child: Text(title, style: AppFonts.sans(fontSize: 16, fontWeight: FontWeight.w700))),
-            if (trailing != null) trailing,
-          ]),
-          if (help != null) Text(help, style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)),
-          const SizedBox(height: 10),
+          // Title and its toggle share a line when they fit; the toggle wraps below otherwise.
+          if (trailing == null)
+            Text(title, style: GuestText.headline(19))
+          else
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [Text(title, style: GuestText.headline(19)), trailing],
+            ),
+          if (help != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(help, style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted))),
+          const SizedBox(height: 14),
           child,
         ]),
       );
@@ -316,7 +368,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// Booking, payment and property overviews (MVP plan §2.1).
-  Widget _overviews(Map<String, dynamic> d, double width) {
+  Widget _overviews(Map<String, dynamic> d, double width, {Widget? today}) {
     final o = (d['overview'] as Map).cast<String, dynamic>();
     final p = (d['payments'] as Map).cast<String, dynamic>();
     final inv = (d['inventory'] as Map).cast<String, dynamic>();
@@ -328,7 +380,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Text(value, key: key, style: AppFonts.sans(fontWeight: FontWeight.w700, color: color)),
           ]),
         );
-    final cards = [
+    final cards = <Widget>[
       _card(
         key: const Key('booking-overview'),
         title: 'Bookings',
@@ -370,7 +422,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ]),
       ),
     ];
-    return _grid(cards, width >= 1150 ? 3 : width >= 700 ? 2 : 1);
+    if (today != null) cards.add(today);
+    return _grid(cards, today == null && width >= 700 ? 3 : width >= 700 ? 2 : 1);
   }
 
   /// Equal-width, equal-height cards, [cols] per row.
@@ -392,15 +445,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final k = (d['kpis'] as Map).cast<String, Map>();
     Widget kpi(String title, String value, String sub, Widget change, String help, Key key) => Container(
           key: key,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: AppTheme.border), borderRadius: BorderRadius.circular(AppTheme.radiusCard)),
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          decoration: _cardDecoration,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(title, style: AppFonts.sans(fontSize: 13.5, color: AppTheme.muted))),
               Tooltip(message: help, child: const Icon(Icons.info_outline, size: 15, color: AppTheme.hint)),
             ]),
             const SizedBox(height: 4),
-            Text(value, style: AppFonts.sans(fontSize: 22, fontWeight: FontWeight.w700)),
+            Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: GuestText.headline(26)),
             const SizedBox(height: 2),
             Row(children: [change, const SizedBox(width: 6), Expanded(child: Text(sub, overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted)))]),
           ]),
@@ -476,8 +529,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _twoUp(bool side, Widget a, Widget b) =>
-      side ? IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: a), const SizedBox(width: 18), Expanded(child: b)])) : Column(children: [a, const SizedBox(height: 18), b]);
+  /// Two cards side by side only when each gets a comfortable width; otherwise stacked.
+  Widget _pair(double w, Widget a, Widget b) => w >= 900
+      ? IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: a), const SizedBox(width: 18), Expanded(child: b)]))
+      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [a, const SizedBox(height: 18), b]);
 
   static Color _color(int i) => DonutChart.colorAt(i);
 
@@ -573,7 +628,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
       title: 'Where money goes',
       help: 'By expense date',
       child: m.isEmpty
-          ? Text('No expenses recorded in this range.', style: AppFonts.sans(color: AppTheme.muted))
+          ? Container(
+              constraints: const BoxConstraints(minHeight: 160),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0x73EDF1F8),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppTheme.border),
+              ),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: const Color(0xFFDFEBFE), borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.receipt_long_outlined, size: 20, color: AppTheme.forest),
+                ),
+                const SizedBox(height: 10),
+                Text('No expenses recorded in this range.', textAlign: TextAlign.center, style: AppFonts.sans(color: AppTheme.muted)),
+                if (widget.membership.can('expenses.write')) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(onPressed: widget.onAddExpense, icon: const Icon(Icons.add, size: 18), label: const Text('Add expense')),
+                ],
+              ]),
+            )
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               DonutChart(
                 key: const Key('money-donut'),
@@ -681,9 +758,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       'Net operating income ${money(x['noi'] as num)}${x['margin'] == null ? '' : ' (${x['margin']}%)'}',
                   child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                     Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      Container(width: 10, height: chartH * ((x['revenue'] as num) / maxV) + 1, color: AppTheme.forest),
+                      Container(
+                          width: 9,
+                          height: chartH * ((x['revenue'] as num) / maxV) + 2,
+                          decoration: const BoxDecoration(color: AppTheme.forest, borderRadius: BorderRadius.vertical(top: Radius.circular(4)))),
                       const SizedBox(width: 2),
-                      Container(width: 10, height: chartH * ((x['expenses'] as num) / maxV) + 1, color: AppTheme.clay),
+                      Container(
+                          width: 9,
+                          height: chartH * ((x['expenses'] as num) / maxV) + 2,
+                          decoration: const BoxDecoration(color: AppTheme.clay, borderRadius: BorderRadius.vertical(top: Radius.circular(4)))),
                     ]),
                     const SizedBox(height: 4),
                     Text(_months[i], style: AppFonts.sans(fontSize: 11.5, color: AppTheme.muted)),

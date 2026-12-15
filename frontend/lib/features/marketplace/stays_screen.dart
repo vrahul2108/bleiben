@@ -10,7 +10,7 @@ import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/util/date_range.dart';
 import '../bookings/bookings_api.dart' show money, prettyDate, ymd;
-import '../home/home_sections.dart' show BleibenWordmark;
+import '../../core/widgets/guest_shell.dart';
 
 /// Guests for a search or a stay: adults (14+), children (2–13), infants, pets.
 class GuestCount {
@@ -310,238 +310,202 @@ class _StaysScreenState extends State<StaysScreen> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= 1100;
-    final pad = width >= 900 ? 32.0 : 14.0;
+    final pad = width >= 560 ? 24.0 : 14.0;
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: Column(children: [
-        _topBar(pad),
-        Expanded(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(
-              child: CustomScrollView(slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(pad, 18, pad, 0),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Text('Book your stay', textAlign: TextAlign.center, style: AppFonts.display(fontSize: width >= 700 ? 34 : 26, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 4),
-                      Text('Homestays, villas and cottages booked directly with their hosts.',
-                          textAlign: TextAlign.center, style: AppFonts.sans(color: AppTheme.muted)),
-                      const SizedBox(height: 16),
-                      Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 860), child: _searchBar(width))),
-                      const SizedBox(height: 16),
-                      _cityChips(),
-                      const SizedBox(height: 10),
-                      _filterRow(wide),
-                      const Divider(height: 24),
-                      _resultHeader(),
-                      const SizedBox(height: 12),
+      backgroundColor: AppTheme.canvas,
+      body: GuestCanvas(
+        child: Column(children: [
+          _topBar(pad),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1328),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(
+                    child: CustomScrollView(slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(pad, 24, pad, 0),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            _searchBar(width),
+                            const SizedBox(height: 20),
+                            _cityChips(),
+                            const SizedBox(height: 8),
+                            _filterRow(wide),
+                            const Divider(height: 28),
+                            _resultHeader(),
+                            const SizedBox(height: 18),
+                          ]),
+                        ),
+                      ),
+                      if (_error != null)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: pad),
+                            child: GlassCard(
+                              child: Column(children: [
+                                Text(_error!, textAlign: TextAlign.center, style: AppFonts.sans(color: AppTheme.danger)),
+                                TextButton(onPressed: _search, child: const Text('Try again')),
+                              ]),
+                            ),
+                          ),
+                        )
+                      else if (_items.isEmpty && !_loading)
+                        SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(horizontal: pad), child: GlassCard(child: _empty())))
+                      else
+                        SliverPadding(
+                          padding: EdgeInsets.symmetric(horizontal: pad),
+                          sliver: SliverGrid(
+                            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 360,
+                              mainAxisSpacing: 24,
+                              crossAxisSpacing: 24,
+                              childAspectRatio: width < 420 ? 0.74 : 0.7,
+                            ),
+                            delegate: SliverChildBuilderDelegate((_, i) => _StayCard(stay: _items[i], dated: _dates != null, onOpen: () => _open(_items[i])), childCount: _items.length),
+                          ),
+                        ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 28),
+                          child: Center(
+                            child: _loading
+                                ? const CircularProgressIndicator()
+                                : _items.length < _total
+                                    ? OutlinedButton(
+                                        key: const Key('load-more'),
+                                        style: OutlinedButton.styleFrom(shape: const StadiumBorder(), backgroundColor: Colors.white),
+                                        onPressed: () {
+                                          _page++;
+                                          _search(more: true);
+                                        },
+                                        child: const Text('Show more stays'),
+                                      )
+                                    : const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
                     ]),
                   ),
-                ),
-                if (_error != null)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.all(40),
-                      child: Column(children: [
-                        Text(_error!, textAlign: TextAlign.center, style: AppFonts.sans(color: AppTheme.danger)),
-                        TextButton(onPressed: _search, child: const Text('Try again')),
-                      ]),
-                    ),
-                  )
-                else if (_items.isEmpty && !_loading)
-                  SliverToBoxAdapter(child: _empty())
-                else
-                  SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: pad),
-                    sliver: SliverGrid(
-                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 330,
-                        mainAxisSpacing: 22,
-                        crossAxisSpacing: 18,
-                        childAspectRatio: width < 420 ? 0.82 : 0.78,
+                  if (wide && _showMap)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(0, 24, pad, 24),
+                      child: SizedBox(
+                        width: width.clamp(0, 1328) * 0.36,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(24),
+                          child: _StaysMap(key: ValueKey(_items.map((e) => e['slug']).join(',')), stays: _items, onOpen: _open),
+                        ),
                       ),
-                      delegate: SliverChildBuilderDelegate((_, i) => _StayCard(stay: _items[i], dated: _dates != null, onOpen: () => _open(_items[i])), childCount: _items.length),
                     ),
-                  ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Center(
-                      child: _loading
-                          ? const CircularProgressIndicator()
-                          : _items.length < _total
-                              ? OutlinedButton(
-                                  key: const Key('load-more'),
-                                  onPressed: () {
-                                    _page++;
-                                    _search(more: true);
-                                  },
-                                  child: const Text('Show more stays'),
-                                )
-                              : const SizedBox.shrink(),
-                    ),
-                  ),
-                ),
-              ]),
+                ]),
+              ),
             ),
-            if (wide && _showMap)
-              SizedBox(width: width * 0.36, child: _StaysMap(key: ValueKey(_items.map((e) => e['slug']).join(',')), stays: _items, onOpen: _open)),
-          ]),
-        ),
-      ]),
+          ),
+        ]),
+      ),
     );
   }
 
-  Widget _topBar(double pad) => Container(
-        padding: EdgeInsets.symmetric(horizontal: pad, vertical: 12),
-        decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: AppTheme.border))),
-        child: SafeArea(
-          bottom: false,
-          child: Row(children: [
-            InkWell(onTap: () => Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false), child: const BleibenWordmark()),
-            const Spacer(),
-            TextButton(onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false), child: const Text('List your property')),
-          ]),
+  Widget _topBar(double pad) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: GuestNavBar(
+          active: GuestNavLink.stays,
+          trailing: TextButton(onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false), child: const Text('List your property')),
         ),
       );
 
   Widget _searchBar(double width) {
     final cities = [for (final c in (_filters?['cities'] as List?) ?? const []) '${(c as Map)['name']}'];
-    final narrow = width < 700;
-    Widget cell(String label, String value, VoidCallback onTap, Key key) => InkWell(
-          key: key,
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(40),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(label, style: AppFonts.sans(fontSize: 11.5, fontWeight: FontWeight.w700)),
-              Text(value, overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontSize: 14, color: AppTheme.muted)),
-            ]),
-          ),
-        );
-    final where = Autocomplete<String>(
-      initialValue: TextEditingValue(text: _where.text),
-      optionsBuilder: (v) {
-        final t = v.text.trim().toLowerCase();
-        if (t.isEmpty) return cities.take(8);
-        return cities.where((c) => c.toLowerCase().contains(t)).take(8);
-      },
-      onSelected: (v) {
-        _where.text = v;
-        _search();
-      },
-      fieldViewBuilder: (context, c, focus, onSubmit) {
-        c.addListener(() => _where.text = c.text);
-        return TextField(
-          key: const Key('stays-where'),
-          controller: c,
-          focusNode: focus,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _search(),
-          decoration: const InputDecoration(
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            filled: false,
-            labelText: 'Where',
-            hintText: 'Search destination or property',
-            isDense: true,
-          ),
-        );
-      },
-    );
-    final dates = cell(
-      'Dates',
-      _dates == null ? 'Add dates' : '${prettyDate(ymd(_dates!.start))} – ${prettyDate(ymd(_dates!.end))}',
-      _pickDates,
-      const Key('stays-dates'),
-    );
-    final guests = cell('Guests', _guests.label, _pickGuests, const Key('stays-guests'));
-    final go = Padding(
-      padding: const EdgeInsets.all(6),
-      child: IconButton.filled(
-        key: const Key('stays-search'),
-        style: IconButton.styleFrom(backgroundColor: AppTheme.forest, minimumSize: const Size(48, 48)),
-        tooltip: 'Search',
-        onPressed: _search,
-        icon: const Icon(Icons.search, color: Colors.white),
+    final where = StitchField(
+      icon: Icons.location_on_outlined,
+      label: 'Where to?',
+      child: Autocomplete<String>(
+        initialValue: TextEditingValue(text: _where.text),
+        optionsBuilder: (v) {
+          final t = v.text.trim().toLowerCase();
+          if (t.isEmpty) return cities.take(8);
+          return cities.where((c) => c.toLowerCase().contains(t)).take(8);
+        },
+        onSelected: (v) {
+          _where.text = v;
+          _search();
+        },
+        fieldViewBuilder: (context, c, focus, onSubmit) {
+          c.addListener(() => _where.text = c.text);
+          return TextField(
+            key: const Key('stays-where'),
+            controller: c,
+            focusNode: focus,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _search(),
+            style: AppFonts.sans(fontSize: 14),
+            decoration: const InputDecoration(
+              isDense: true,
+              filled: false,
+              contentPadding: EdgeInsets.zero,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              hintText: 'Search destination or property',
+            ),
+          );
+        },
       ),
     );
-    final deco = BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(narrow ? 18 : 40),
-      border: Border.all(color: const Color(0xFFD8E0EC)),
-      boxShadow: const [BoxShadow(color: Color(0x1426364B), blurRadius: 24, offset: Offset(0, 8)), BoxShadow(color: Color(0x0A26364B), blurRadius: 6, offset: Offset(0, 2))],
+    final checkIn = StitchField(key: const Key('stays-dates'), icon: Icons.calendar_today_outlined, label: 'Check in', value: _dates == null ? 'Add date' : prettyDate(ymd(_dates!.start)), onTap: _pickDates);
+    final checkOut = StitchField(key: const Key('stays-dates-out'), icon: Icons.calendar_today_outlined, label: 'Check out', value: _dates == null ? 'Add date' : prettyDate(ymd(_dates!.end)), onTap: _pickDates);
+    final guests = StitchField(key: const Key('stays-guests'), icon: Icons.person_outline, label: 'Guests', value: _guests.label, onTap: _pickGuests);
+    final go = ElevatedButton.icon(
+      key: const Key('stays-search'),
+      onPressed: _search,
+      style: ElevatedButton.styleFrom(minimumSize: const Size(0, 56), padding: const EdgeInsets.symmetric(horizontal: 22)),
+      icon: const Icon(Icons.search, size: 20),
+      label: const Text('Update search'),
     );
-    if (narrow) {
-      return Container(
-        decoration: deco,
-        padding: const EdgeInsets.all(8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: where),
-          const Divider(height: 1),
-          Row(children: [Expanded(child: dates), Expanded(child: guests), go]),
-        ]),
-      );
-    }
-    return Container(
-      decoration: deco,
-      child: Row(children: [
-        Expanded(flex: 4, child: Padding(padding: const EdgeInsets.only(left: 22), child: where)),
-        const SizedBox(height: 36, child: VerticalDivider()),
-        Expanded(flex: 3, child: dates),
-        const SizedBox(height: 36, child: VerticalDivider()),
-        Expanded(flex: 3, child: guests),
-        go,
-      ]),
+    return GlassCard(
+      radius: 24,
+      padding: const EdgeInsets.all(12),
+      child: width >= 900
+          ? Row(children: [
+              Expanded(flex: 14, child: where),
+              const SizedBox(width: 8),
+              Expanded(flex: 10, child: checkIn),
+              const SizedBox(width: 8),
+              Expanded(flex: 10, child: checkOut),
+              const SizedBox(width: 8),
+              Expanded(flex: 9, child: guests),
+              const SizedBox(width: 8),
+              go,
+            ])
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              where,
+              const SizedBox(height: 8),
+              Row(children: [Expanded(child: checkIn), const SizedBox(width: 8), Expanded(child: checkOut)]),
+              const SizedBox(height: 8),
+              guests,
+              const SizedBox(height: 8),
+              go,
+            ]),
     );
   }
 
   Widget _cityChips() {
     final cities = ((_filters?['cities'] as List?) ?? const []).cast<Map>();
-    Widget chip(String key, String label, String? photo, int? count) {
-      final selected = _city == key;
-      return Padding(
-        padding: const EdgeInsets.only(right: 14),
-        child: InkWell(
+    Widget chip(String key, String label) => StitchChip(
           key: Key('city-${key.isEmpty ? 'all' : key}'),
-          borderRadius: BorderRadius.circular(12),
+          label: label,
+          icon: key.isEmpty ? null : Icons.location_on_outlined,
+          selected: _city == key,
           onTap: () {
             setState(() => _city = key);
             _search();
           },
-          child: SizedBox(
-            width: 84,
-            child: Column(children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppTheme.sage,
-                  border: Border.all(color: selected ? AppTheme.forest : Colors.transparent, width: 2.5),
-                  image: photo == null ? null : DecorationImage(image: NetworkImage(mediaUrl(photo)), fit: BoxFit.cover),
-                ),
-                child: photo == null ? const Icon(Icons.travel_explore, color: AppTheme.forest) : null,
-              ),
-              const SizedBox(height: 6),
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontSize: 12.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
-              Container(height: 2, width: 28, margin: const EdgeInsets.only(top: 3), color: selected ? AppTheme.forest : Colors.transparent),
-            ]),
-          ),
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: 96,
-      child: ListView(scrollDirection: Axis.horizontal, children: [
-        chip('', 'All stays', null, null),
-        for (final c in cities) chip('${c['name']}', '${c['name']}', c['photo'] as String?, (c['count'] as num?)?.toInt()),
-      ]),
-    );
+        );
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      chip('', 'All stays'),
+      for (final c in cities) chip('${c['name']}', '${c['name']}'),
+    ]);
   }
 
   Widget _filterRow(bool wide) {
@@ -552,8 +516,10 @@ class _StaysScreenState extends State<StaysScreen> {
             key: key,
             onPressed: onTap,
             style: OutlinedButton.styleFrom(
-              backgroundColor: active ? AppTheme.sage : null,
-              side: BorderSide(color: active ? AppTheme.forest : AppTheme.border),
+              backgroundColor: active ? AppTheme.secondaryContainer : const Color(0xE6F5F8FD),
+              foregroundColor: active ? AppTheme.onSecondaryContainer : AppTheme.muted,
+              textStyle: AppFonts.sans(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.3),
+              side: BorderSide(color: active ? AppTheme.borderStrong : AppTheme.border),
               shape: const StadiumBorder(),
               visualDensity: VisualDensity.compact,
             ),
@@ -619,8 +585,8 @@ class _StaysScreenState extends State<StaysScreen> {
       Expanded(
         child: Text.rich(
           TextSpan(children: [
-            TextSpan(text: place.isEmpty ? 'Stays across India' : 'Stays in $place', style: AppFonts.sans(fontSize: 17, fontWeight: FontWeight.w700)),
-            TextSpan(text: '  ($_total ${_total == 1 ? 'property' : 'properties'})', style: AppFonts.sans(color: AppTheme.muted)),
+            TextSpan(text: place.isEmpty ? 'Stays across India' : 'Stays in $place', style: GuestText.headline(28)),
+            TextSpan(text: '  ($_total ${_total == 1 ? 'property' : 'properties'})', style: GuestText.bodySm()),
           ]),
           key: const Key('stays-count'),
         ),
@@ -700,9 +666,9 @@ class _StayCardState extends State<_StayCard> {
   Widget build(BuildContext context) {
     final s = widget.stay;
     final photos = ((s['photos'] as List?) ?? const []).cast<String>();
-    final facts = ['${s['guests']} Guests', if (s['bedrooms'] != null) '${s['bedrooms']} Bedroom${s['bedrooms'] == 1 ? '' : 's'}'].join(' · ');
+    final facts = ['Up to ${s['guests']} guests', if (s['bedrooms'] != null) '${s['bedrooms']} bedroom${s['bedrooms'] == 1 ? '' : 's'}'].join(' · ');
     Widget arrow(IconData icon, VoidCallback onTap) => Material(
-          color: Colors.white.withValues(alpha: .9),
+          color: Colors.white.withValues(alpha: .92),
           shape: const CircleBorder(),
           child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: Padding(padding: const EdgeInsets.all(4), child: Icon(icon, size: 18))),
         );
@@ -710,85 +676,105 @@ class _StayCardState extends State<_StayCard> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: const Duration(milliseconds: 180),
         transform: Matrix4.translationValues(0, _hover ? -2 : 0, 0),
         decoration: BoxDecoration(
-          color: Colors.white,
+          gradient: AppTheme.glassGradient,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFD8E0EC)),
-          boxShadow: _hover ? const [BoxShadow(color: Color(0x1426364B), blurRadius: 24, offset: Offset(0, 8)), BoxShadow(color: Color(0x0A26364B), blurRadius: 6, offset: Offset(0, 2))] : const [BoxShadow(color: Color(0x0D26364B), blurRadius: 2, offset: Offset(0, 1))],
+          border: Border.all(color: Colors.white),
+          boxShadow: [BoxShadow(color: Color(_hover ? 0x4026364B : 0x2626364B), blurRadius: _hover ? 40 : 34, offset: const Offset(0, 14), spreadRadius: -14)],
         ),
         child: InkWell(
-        key: Key('stay-${s['slug']}'),
-        onTap: widget.onOpen,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(padding: const EdgeInsets.all(8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          AspectRatio(
-            aspectRatio: 1.12,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Stack(fit: StackFit.expand, children: [
-                if (photos.isEmpty)
-                  Container(color: AppTheme.sage, child: const Icon(Icons.home_work_outlined, size: 40, color: AppTheme.forest))
-                else
-                  PageView.builder(
-                    controller: _pages,
-                    itemCount: photos.length,
-                    onPageChanged: (i) => setState(() => _i = i),
-                    itemBuilder: (_, i) => Image.network(mediaUrl(photos[i]), fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(color: AppTheme.sage, child: const Icon(Icons.image_not_supported_outlined))),
-                  ),
-                if (s['instant_booking'] == true)
-                  Positioned(
-                    top: 10,
-                    left: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.bolt, size: 14, color: AppTheme.clay),
-                        Text('Instant booking', style: AppFonts.sans(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                      ]),
-                    ),
-                  ),
-                if (_hover && photos.length > 1) ...[
-                  if (_i > 0)
-                    Positioned(left: 8, top: 0, bottom: 0, child: Center(child: arrow(Icons.chevron_left, () => _pages.previousPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut)))),
-                  if (_i < photos.length - 1)
-                    Positioned(right: 8, top: 0, bottom: 0, child: Center(child: arrow(Icons.chevron_right, () => _pages.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut)))),
-                ],
-                if (photos.length > 1)
-                  Positioned(
-                    bottom: 8,
-                    left: 0,
-                    right: 0,
-                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      for (var k = 0; k < photos.length; k++)
-                        Container(
-                          width: 6,
-                          height: 6,
-                          margin: const EdgeInsets.symmetric(horizontal: 2),
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: k == _i ? 1 : .55)),
+          key: Key('stay-${s['slug']}'),
+          onTap: widget.onOpen,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Stack(fit: StackFit.expand, children: [
+                    if (photos.isEmpty)
+                      Container(color: const Color(0xFFE3EAF6), child: const Icon(Icons.home_work_outlined, size: 40, color: AppTheme.forest))
+                    else
+                      PageView.builder(
+                        controller: _pages,
+                        itemCount: photos.length,
+                        onPageChanged: (i) => setState(() => _i = i),
+                        itemBuilder: (_, i) => Image.network(mediaUrl(photos[i]), fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(color: const Color(0xFFE3EAF6), child: const Icon(Icons.image_not_supported_outlined))),
+                      ),
+                    if (s['instant_booking'] == true)
+                      Positioned(
+                        top: 12,
+                        left: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(color: const Color(0xEBF5F8FD), borderRadius: BorderRadius.circular(6), border: Border.all(color: Colors.white)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.bolt, size: 14, color: AppTheme.tertiary),
+                            Text('Instant booking', style: AppFonts.sans(fontSize: 12, fontWeight: FontWeight.w700)),
+                          ]),
                         ),
+                      ),
+                    if (_hover && photos.length > 1) ...[
+                      if (_i > 0)
+                        Positioned(left: 8, top: 0, bottom: 0, child: Center(child: arrow(Icons.chevron_left, () => _pages.previousPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut)))),
+                      if (_i < photos.length - 1)
+                        Positioned(right: 8, top: 0, bottom: 0, child: Center(child: arrow(Icons.chevron_right, () => _pages.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut)))),
+                    ],
+                    if (photos.length > 1)
+                      Positioned(
+                        bottom: 8,
+                        left: 0,
+                        right: 0,
+                        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          for (var k = 0; k < photos.length; k++)
+                            Container(
+                              width: 6,
+                              height: 6,
+                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                              decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: k == _i ? 1 : .55)),
+                            ),
+                        ]),
+                      ),
+                  ]),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(child: Eyebrow('${s['location'] ?? ''}')),
+                    if (widget.dated && s['total'] != null) Text('Available', style: GuestText.label(color: AppTheme.forest)),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text('${s['title']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: GuestText.headline(24)),
+                  const SizedBox(height: 2),
+                  Text(facts, style: GuestText.bodySm()),
+                ]),
+              ),
+              const Divider(height: 1, indent: 10, endIndent: 10),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 2),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text.rich(TextSpan(children: [
+                        TextSpan(text: money(s['price_per_night'] as num), style: AppFonts.sans(fontWeight: FontWeight.w700, fontSize: 18, color: AppTheme.secondary)),
+                        TextSpan(text: ' / night', style: GuestText.bodySm()),
+                      ])),
+                      if (widget.dated && s['total'] != null)
+                        Text('${money(s['total'] as num)} total · ${s['nights']} night${s['nights'] == 1 ? '' : 's'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: GuestText.bodySm()),
                     ]),
                   ),
-              ]),
-            ),
+                  SoftButton(label: 'View stay', onTap: widget.onOpen),
+                ]),
+              ),
+            ]),
           ),
-          const SizedBox(height: 8),
-          Text('${s['title']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontWeight: FontWeight.w700, fontSize: 15)),
-          Text('${s['location']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFonts.sans(color: AppTheme.muted, fontSize: 13)),
-          Text(facts, style: AppFonts.sans(color: AppTheme.muted, fontSize: 13)),
-          const SizedBox(height: 4),
-          Text.rich(TextSpan(children: [
-            TextSpan(text: money(s['price_per_night'] as num), style: AppFonts.sans(fontWeight: FontWeight.w700, fontSize: 15)),
-            TextSpan(text: ' / night', style: AppFonts.sans(color: AppTheme.muted, fontSize: 13)),
-          ])),
-          if (widget.dated && s['total'] != null)
-            Text('${money(s['total'] as num)} total · ${s['nights']} night${s['nights'] == 1 ? '' : 's'}',
-                style: AppFonts.sans(color: AppTheme.muted, fontSize: 12.5, decoration: TextDecoration.underline)),
-        ]),
-      )),
+        ),
       ),
     );
   }

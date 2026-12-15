@@ -13,7 +13,7 @@ import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/util/razorpay.dart';
 import '../bookings/bookings_api.dart' show money, prettyDate, ymd;
-import '../home/home_sections.dart' show BleibenWordmark;
+import '../../core/widgets/guest_shell.dart';
 import '../marketplace/stays_screen.dart' show GuestCount, mediaUrl, pickGuests;
 
 /// Guest-facing direct booking page (`/p/<slug>`): MVP plan §6 —
@@ -301,55 +301,89 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   Widget build(BuildContext context) {
     final s = _stay;
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: Column(children: [
-        _topBar(),
-        Expanded(
-          child: s == null
-              ? Center(
-                  child: _error == null
-                      ? const CircularProgressIndicator()
-                      : Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(_error!, textAlign: TextAlign.center, style: AppFonts.sans(fontSize: 17, color: AppTheme.muted)),
-                        ),
-                )
-              : LayoutBuilder(builder: (context, c) {
-                  final wide = c.maxWidth >= 960;
-                  final pad = wide ? 32.0 : 14.0;
-                  if (!wide) {
-                    return SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(pad, 16, pad, 30),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        _header(s, wide: false),
-                        const SizedBox(height: 16),
-                        _panel(s),
-                        const SizedBox(height: 20),
-                        _details(s, wide: false),
-                      ]),
-                    );
-                  }
-                  // Wide: details scroll, the booking card stays in place on the right.
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1240),
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Expanded(
-                          child: SingleChildScrollView(
-                            padding: EdgeInsets.fromLTRB(pad, 20, 12, 40),
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_header(s, wide: true), const SizedBox(height: 20), _details(s, wide: true)]),
+      backgroundColor: AppTheme.canvas,
+      body: GuestCanvas(
+        child: Column(children: [
+          _topBar(),
+          Expanded(
+            child: s == null
+                ? Center(
+                    child: _error == null
+                        ? const CircularProgressIndicator()
+                        : Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(_error!, textAlign: TextAlign.center, style: AppFonts.sans(fontSize: 17, color: AppTheme.muted)),
+                          ),
+                  )
+                : LayoutBuilder(builder: (context, c) {
+                    final wide = c.maxWidth >= 960;
+                    final pad = c.maxWidth >= 560 ? 24.0 : 14.0;
+                    // Checkout steps: the Stitch "Confirm your stay" page.
+                    if (_step != _Step.browse && s['booking_mode'] != 'closed') {
+                      final title = switch (_step) { _Step.details => 'Confirm your stay', _Step.pay => 'Complete your payment', _ => 'Your stay' };
+                      final main = GlassCard(radius: 24, padding: const EdgeInsets.all(24), child: _panelBody(s));
+                      return SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(pad, 24, pad, 40),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1232),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                              const Eyebrow('Reservation summary'),
+                              const SizedBox(height: 8),
+                              Text(title, style: GuestText.headline(wide ? 44 : 30)),
+                              const SizedBox(height: 24),
+                              if (wide)
+                                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Expanded(flex: 3, child: main),
+                                  const SizedBox(width: 24),
+                                  Expanded(flex: 2, child: _summaryCard(s)),
+                                ])
+                              else ...[
+                                _summaryCard(s),
+                                const SizedBox(height: 16),
+                                main,
+                              ],
+                            ]),
                           ),
                         ),
-                        SizedBox(
-                          width: 410,
-                          child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(16, 20, pad, 30), child: _panel(s)),
+                      );
+                    }
+                    if (!wide) {
+                      return SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(pad, 16, pad, 30),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          _gallery0(s, wide: false),
+                          const SizedBox(height: 20),
+                          _header(s, wide: false),
+                          const SizedBox(height: 16),
+                          _panel(s),
+                          const SizedBox(height: 8),
+                          _details(s, wide: false),
+                        ]),
+                      );
+                    }
+                    // Wide: gallery across the top, then details with the booking card on the right.
+                    return SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(pad, 16, pad, 40),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1232),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            _gallery0(s, wide: true),
+                            const SizedBox(height: 32),
+                            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_header(s, wide: true), _details(s, wide: true)])),
+                              const SizedBox(width: 40),
+                              SizedBox(width: 400, child: _panel(s)),
+                            ]),
+                          ]),
                         ),
-                      ]),
-                    ),
-                  );
-                }),
-        ),
-      ]),
+                      ),
+                    );
+                  }),
+          ),
+        ]),
+      ),
     );
   }
 
@@ -362,76 +396,108 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     }
   }
 
-  Widget _topBar() => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: AppTheme.border))),
-        child: SafeArea(
-          bottom: false,
-          child: Row(children: [
-            const BleibenWordmark(),
-            const Spacer(),
-            TextButton.icon(key: const Key('back-to-stays'), onPressed: _toStays, icon: const Icon(Icons.travel_explore, size: 18), label: const Text('More stays')),
-          ]),
+  Widget _topBar() => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: GuestNavBar(
+          active: GuestNavLink.stays,
+          trailing: TextButton.icon(key: const Key('back-to-stays'), onPressed: _toStays, icon: const Icon(Icons.travel_explore, size: 18), label: const Text('More stays')),
         ),
       );
 
-  /// Breadcrumb, title, place and the photo gallery.
-  Widget _header(Map<String, dynamic> s, {required bool wide}) {
+  /// The stay, its photo and room — right column of the checkout.
+  Widget _summaryCard(Map<String, dynamic> s) {
     final photos = (s['photos'] as List).cast<String>();
-    final crumbs = Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-      InkWell(onTap: _toStays, child: Text('Stays', style: AppFonts.sans(fontSize: 13, color: AppTheme.forest, decoration: TextDecoration.underline))),
-      if ('${s['city']}'.isNotEmpty) Text('  ›  ${s['city']}', style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
-      Text('  ›  ${s['title']}', overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
-    ]);
-    Widget img(int i, {BorderRadius? r}) => GestureDetector(
-          onTap: () => _gallery(photos, i),
-          child: ClipRRect(
-            borderRadius: r ?? BorderRadius.zero,
-            child: Image.network(mediaUrl(photos[i]), fit: BoxFit.cover, width: double.infinity, height: double.infinity,
-                errorBuilder: (_, __, ___) => Container(color: AppTheme.sage, child: const Icon(Icons.image_outlined, color: AppTheme.muted))),
+    final room = (s['rooms'] as List).cast<Map>().where((r) => (r['id'] as num).toInt() == _roomId).firstOrNull;
+    return GlassCard(
+      radius: 24,
+      padding: const EdgeInsets.all(20),
+      child: Row(children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            width: 88,
+            height: 72,
+            child: photos.isEmpty
+                ? Container(color: const Color(0xFFE3EAF6), child: const Icon(Icons.home_work_outlined, color: AppTheme.forest))
+                : Image.network(mediaUrl(photos.first), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
           ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Eyebrow([s['city'], s['property_type']].where((e) => e != null && '$e'.isNotEmpty).join(' · ')),
+            const SizedBox(height: 2),
+            Text('${s['location'] ?? ''}'.isEmpty ? 'Your stay' : '${s['location']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: GuestText.headline(20)),
+            if (room != null) Text('${room['name']}', style: GuestText.bodySm()),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  /// Photo gallery (Stitch: one large photo and a 2×2 grid).
+  Widget _gallery0(Map<String, dynamic> s, {required bool wide}) {
+    final photos = (s['photos'] as List).cast<String>();
+    Widget img(int i) => GestureDetector(
+          onTap: () => _gallery(photos, i),
+          child: Image.network(mediaUrl(photos[i]), fit: BoxFit.cover, width: double.infinity, height: double.infinity,
+              errorBuilder: (_, __, ___) => Container(color: const Color(0xFFE3EAF6), child: const Icon(Icons.image_outlined, color: AppTheme.muted))),
         );
     Widget gallery;
     if (photos.isEmpty) {
-      gallery = Container(height: 220, decoration: BoxDecoration(color: AppTheme.sage, borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.home_work_outlined, size: 48, color: AppTheme.forest));
+      gallery = Container(width: double.infinity, height: wide ? 320 : 220, color: const Color(0xFFE3EAF6), child: const Icon(Icons.home_work_outlined, size: 48, color: AppTheme.forest));
     } else if (wide && photos.length >= 5) {
       gallery = SizedBox(
-        height: 400,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Row(children: [
-            Expanded(flex: 2, child: img(0)),
-            const SizedBox(width: 8),
-            Expanded(child: Column(children: [Expanded(child: img(1)), const SizedBox(height: 8), Expanded(child: img(2))])),
-            const SizedBox(width: 8),
-            Expanded(child: Column(children: [Expanded(child: img(3)), const SizedBox(height: 8), Expanded(child: img(4))])),
-          ]),
-        ),
+        height: 460,
+        child: Row(children: [
+          Expanded(flex: 2, child: img(0)),
+          const SizedBox(width: 8),
+          Expanded(child: Column(children: [Expanded(child: img(1)), const SizedBox(height: 8), Expanded(child: img(2))])),
+          const SizedBox(width: 8),
+          Expanded(child: Column(children: [Expanded(child: img(3)), const SizedBox(height: 8), Expanded(child: img(4))])),
+        ]),
       );
     } else {
-      gallery = SizedBox(height: wide ? 400 : 240, child: img(0, r: BorderRadius.circular(16)));
+      gallery = SizedBox(height: wide ? 460 : 260, child: img(0));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      crumbs,
-      const SizedBox(height: 10),
-      Text(s['title'] as String, style: AppFonts.display(fontSize: wide ? 32 : 26, fontWeight: FontWeight.w600)),
-      const SizedBox(height: 2),
-      Text([s['location'], 'India'].where((e) => e != null && '$e'.isNotEmpty).join(', '), style: AppFonts.sans(color: AppTheme.muted, fontSize: 14.5)),
-      const SizedBox(height: 14),
-      Stack(children: [
-        gallery,
-        if (photos.length > 1)
-          Positioned(
-            right: 14,
-            bottom: 14,
-            child: ElevatedButton.icon(
-              key: const Key('view-photos'),
-              onPressed: () => _gallery(photos, 0),
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppTheme.ink, minimumSize: const Size(0, 38), elevation: 2),
-              icon: const Icon(Icons.photo_library_outlined, size: 18),
-              label: Text('View ${photos.length} photos'),
+      Row(children: [
+        TextButton.icon(onPressed: _toStays, icon: const Icon(Icons.arrow_back, size: 17), label: const Text('Back to search results')),
+      ]),
+      const SizedBox(height: 8),
+      Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(24), border: Border.all(color: Colors.white), boxShadow: AppTheme.softShadow),
+        child: Stack(children: [
+          gallery,
+          if (photos.length > 1)
+            Positioned(
+              right: 16,
+              bottom: 16,
+              child: ElevatedButton.icon(
+                key: const Key('view-photos'),
+                onPressed: () => _gallery(photos, 0),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppTheme.ink, minimumSize: const Size(0, 38), elevation: 2),
+                icon: const Icon(Icons.photo_library_outlined, size: 18),
+                label: Text('View all ${photos.length} photos'),
+              ),
             ),
-          ),
+        ]),
+      ),
+    ]);
+  }
+
+  /// Eyebrow, title, place.
+  Widget _header(Map<String, dynamic> s, {required bool wide}) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Eyebrow([s['city'], s['property_type']].where((e) => e != null && '$e'.isNotEmpty).join(' · ')),
+      const SizedBox(height: 8),
+      Text(s['title'] as String, style: GuestText.headline(wide ? 44 : 30)),
+      const SizedBox(height: 6),
+      Row(children: [
+        const Icon(Icons.location_on_outlined, size: 16, color: AppTheme.muted),
+        const SizedBox(width: 4),
+        Flexible(child: Text([s['location'], 'India'].where((e) => e != null && '$e'.isNotEmpty).join(', '), style: AppFonts.sans(color: AppTheme.muted, fontSize: 14))),
       ]),
     ]);
   }
@@ -472,9 +538,9 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   }
 
   Widget _section(String title, List<Widget> children, {Key? key}) => Column(key: key, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Divider(height: 40),
-        Text(title, style: AppFonts.sans(fontSize: 20, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 10),
+        const Divider(height: 56),
+        Text(title, style: GuestText.headline(28)),
+        const SizedBox(height: 14),
         ...children,
       ]);
 
@@ -737,18 +803,17 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     final q = _quotes[id];
     final selected = _roomId == id;
     final available = q?['available'] == true;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-        side: BorderSide(color: selected ? AppTheme.forest : AppTheme.border, width: selected ? 2 : 1),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: GlassCard(
+        padding: const EdgeInsets.all(16),
+        border: Border.all(color: selected ? AppTheme.forest : Colors.white, width: selected ? 2 : 1),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(r['name'] as String, style: AppFonts.sans(fontSize: 16, fontWeight: FontWeight.w700)),
+              Eyebrow(selected ? 'Selected' : 'Room option', color: selected ? AppTheme.forest : AppTheme.tertiary),
+              const SizedBox(height: 6),
+              Text(r['name'] as String, style: GuestText.headline(22)),
               Text('Up to ${r['max_guests']} guests · from ${money(r['price_from'] as num)} / night', style: AppFonts.sans(color: AppTheme.muted, fontSize: 13.5)),
               if (q != null)
                 Text(
@@ -773,18 +838,13 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   }
 
   Widget _panel(Map<String, dynamic> s) {
+    return GlassCard(key: const Key('booking-card'), radius: 24, padding: const EdgeInsets.all(22), child: _panelBody(s));
+  }
+
+  /// What the booking card / checkout shows for the current step.
+  Widget _panelBody(Map<String, dynamic> s) {
     final mode = s['booking_mode'] as String;
-    Widget card(Widget child) => Container(
-          key: const Key('booking-card'),
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: AppTheme.border),
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 24, offset: Offset(0, 8))],
-          ),
-          child: child,
-        );
+    Widget card(Widget child) => child;
     if (mode == 'closed') {
       return card(Text("This stay isn't taking online bookings right now. Please contact the host.", style: AppFonts.sans(color: AppTheme.muted)));
     }

@@ -107,18 +107,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-Widget _section(String title, List<Widget> children, {String? help}) => Padding(
-      padding: const EdgeInsets.only(bottom: 18),
+/// A settings section as a Stitch card.
+Widget _section(String title, List<Widget> children, {String? help}) => Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xF5FFFFFF), Color(0xEBF8FAFE)]),
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        border: Border.all(color: const Color(0xB3D8E0EC)),
+        boxShadow: const [BoxShadow(color: Color(0x1F26364B), blurRadius: 28, offset: Offset(0, 10), spreadRadius: -18)],
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(title, style: AppFonts.sans(fontSize: 16, fontWeight: FontWeight.w700)),
-        if (help != null) Text(help, style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
-        const SizedBox(height: 10),
+        Text(title, style: AppFonts.display(fontSize: 19, height: 1.25)),
+        if (help != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(help, style: AppFonts.sans(fontSize: 13, color: AppTheme.muted))),
+        const SizedBox(height: 14),
         ...children,
       ]),
     );
 
 Widget _pane(List<Widget> children) => ListView(padding: const EdgeInsets.only(top: 18, bottom: 40), children: [
-      Align(alignment: Alignment.topLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children))),
+      Align(alignment: Alignment.topLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 980), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children))),
     ]);
 
 class _OrgTab extends StatefulWidget {

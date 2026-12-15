@@ -25,7 +25,7 @@ import '../reservations/reservations_screen.dart';
 import '../home/home_content.dart';
 import '../home/home_nav.dart';
 import '../home/home_overlays.dart';
-import '../home/home_sections.dart' show BleibenWordmark;
+import '../home/home_sections.dart' show BleibenMark, BleibenWordmark;
 import '../home/home_widgets.dart';
 import '../properties/properties_controller.dart';
 import '../properties/properties_screen.dart';
@@ -420,12 +420,8 @@ class _HostSidebar extends StatelessWidget {
                         message: 'Bleiben home',
                         child: Padding(
                           padding: const EdgeInsets.all(6),
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(color: AppTheme.forest, borderRadius: BorderRadius.circular(9)),
-                            child: const Icon(Icons.home_outlined, size: 21, color: Color(0xFFFFFFFF)),
-                          ),
+                          // Collapsed rail: just the Bleiben "b" mark.
+                          child: const BleibenMark(size: 36),
                         ),
                       )
                     : const Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: BleibenWordmark()),

@@ -6,7 +6,6 @@ import '../../core/config/api_config.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_models.dart';
-import '../account/account_controller.dart';
 
 /// Account settings actions (`/api/account`). Every successful change is
 /// pushed into [AuthController.applyUser] so the avatar and name refresh

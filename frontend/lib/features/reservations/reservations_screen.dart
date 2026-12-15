@@ -175,9 +175,12 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
           ]),
         ),
         const SizedBox(height: 12),
-        Toolbar(child: Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          SizedBox(
-            width: wide ? 320 : double.infinity,
+        Toolbar(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: wide ? 460 : double.infinity),
+              child: SizedBox(
+            width: double.infinity,
             child: TextField(
               key: const Key('reservation-search'),
               controller: _search,
@@ -186,20 +189,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
               decoration: const InputDecoration(hintText: 'Search guest, phone, email or booking ID', prefixIcon: Icon(Icons.search), isDense: true),
             ),
           ),
-          _dropdown('Property', '${_propertyId ?? ''}', {'': 'All properties', for (final p in _catalog) '${p.id}': p.title}, (v) {
-            _propertyId = int.tryParse(v);
-            _roomId = null;
-          }),
-          _dropdown('Room', '${_roomId ?? ''}', {
-            '': 'All rooms',
-            for (final p in _catalog)
-              if (_propertyId == null || p.id == _propertyId)
-                for (final r in p.rooms) '${r.id}': '${p.title} · ${r.name}',
-          }, (v) => _roomId = int.tryParse(v)),
-          _dropdown('Booked via', _source, {'all': 'All channels', ...bookingSources}, (v) => _source = v),
-          _dropdown('Status', _status, {'all': 'Any status', ...statusLabels}, (v) => _status = v),
-          _dropdown('Payment', _payment, _paymentFilters, (v) => _payment = v),
-          _dropdown('Sort', _sort, const {'check_in': 'Check-in date', 'booked': 'Newest booked'}, (v) => _sort = v),
+            ),
           OutlinedButton.icon(
             onPressed: () async {
               final now = DateTime.now();
@@ -231,6 +221,24 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
               },
               child: const Text('Clear filters'),
             ),
+          ]),
+          const SizedBox(height: 12),
+          FilterGrid(children: [
+          _dropdown('Property', '${_propertyId ?? ''}', {'': 'All properties', for (final p in _catalog) '${p.id}': p.title}, (v) {
+            _propertyId = int.tryParse(v);
+            _roomId = null;
+          }),
+          _dropdown('Room', '${_roomId ?? ''}', {
+            '': 'All rooms',
+            for (final p in _catalog)
+              if (_propertyId == null || p.id == _propertyId)
+                for (final r in p.rooms) '${r.id}': '${p.title} · ${r.name}',
+          }, (v) => _roomId = int.tryParse(v)),
+          _dropdown('Booked via', _source, {'all': 'All channels', ...bookingSources}, (v) => _source = v),
+          _dropdown('Status', _status, {'all': 'Any status', ...statusLabels}, (v) => _status = v),
+          _dropdown('Payment', _payment, _paymentFilters, (v) => _payment = v),
+          _dropdown('Sort', _sort, const {'check_in': 'Check-in date', 'booked': 'Newest booked'}, (v) => _sort = v),
+          ]),
         ])),
         const SizedBox(height: 14),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
@@ -263,7 +271,6 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
   }
 
   Widget _dropdown(String label, String value, Map<String, String> items, void Function(String) set) => SizedBox(
-        width: 180,
         child: DropdownButtonFormField<String>(
           initialValue: value,
           isExpanded: true,

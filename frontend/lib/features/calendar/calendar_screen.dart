@@ -224,7 +224,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
       for (final p in props)
         if (_propFilter == null || p.id == _propFilter) ...p.rooms.map((r) => (id: r.id, label: '${p.title} · ${r.name}')),
     ];
-    return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
       SegmentedButton<String>(
         key: const Key('calendar-view'),
         segments: const [
@@ -264,11 +265,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
           _sel = null;
         }),
       ),
-      if (_view == 'month') ...[
-        IconButton(key: const Key('prev-month'), tooltip: 'Previous month', onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left)),
-        Text('${months[_month.month - 1]} ${_month.year}', key: const Key('month-label'), style: AppFonts.sans(fontWeight: FontWeight.w700, fontSize: 16)),
-        IconButton(key: const Key('next-month'), tooltip: 'Next month', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
-      ],
       SizedBox(
         width: wide ? 300 : double.infinity,
         child: TextField(
@@ -283,6 +279,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
           ),
         ),
       ),
+    ]),
+    const SizedBox(height: 10),
+    Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (_view == 'month') ...[
+        IconButton(key: const Key('prev-month'), tooltip: 'Previous month', onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left)),
+        Text('${months[_month.month - 1]} ${_month.year}', key: const Key('month-label'), style: AppFonts.sans(fontWeight: FontWeight.w700, fontSize: 16)),
+        IconButton(key: const Key('next-month'), tooltip: 'Next month', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
+      ],
       if (_view == 'timeline') ...[
         OutlinedButton.icon(
             key: const Key('prev-15'), onPressed: () => _shift(-_days), icon: const Icon(Icons.chevron_left), label: Text('Previous $_days days')),
@@ -310,6 +314,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             label: const Text('Create booking'),
           ),
         ),
+    ]),
     ]);
   }
 
