@@ -2,7 +2,7 @@
 
 import { HostControlCenter } from "@/features/host/host-control-center";
 
-/** /host opens Properties first (as in the Flutter app). */
+/** /host opens the Dashboard first. */
 export default function HostPage() {
-  return <HostControlCenter initialSection="properties" />;
+  return <HostControlCenter initialSection="dashboard" />;
 }

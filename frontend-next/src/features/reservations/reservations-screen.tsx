@@ -34,7 +34,8 @@ const payLabel = (s: string) => (s === "paid" ? "Paid" : s === "partial" ? "Part
  */
 export function ReservationsScreen({ api, membership }: { api: BookingsApi; membership: Membership }) {
   const app = useApp();
-  const wide = useWidth() >= 900;
+  const width = useWidth();
+  const wide = width >= 900;
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("all");
   const [source, setSource] = useState("all");
@@ -120,13 +121,13 @@ export function ReservationsScreen({ api, membership }: { api: BookingsApi; memb
   const d = data;
   const dropdown = (label: string, value: string, items: Record<string, string> | [string, string][], set: (v: string) => void) => {
     const pairs = Array.isArray(items) ? items : Object.entries(items);
-    return <SelectField dense label={label} value={pairs.some(([k]) => k === value) ? value : pairs[0]?.[0]} options={pairs.map(([v, l]) => ({ value: v, label: l }))} onChange={set} style={{ width: 180 }} />;
+    return <SelectField dense label={label} value={pairs.some(([k]) => k === value) ? value : pairs[0]?.[0]} options={pairs.map(([v, l]) => ({ value: v, label: l }))} onChange={set} style={{ width: "100%", minWidth: 0 }} />;
   };
 
   return (
-    <div style={{ padding: `20px ${wide ? 32 : 12}px` }}>
+    <div style={{ padding: `${width >= 700 ? 28 : 16}px ${wide ? 32 : width >= 700 ? 20 : 14}px 40px` }}>
       <div className="row page-head" style={{ gap: 8, flexWrap: "wrap" }}>
-        <span className="grow" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.04em", fontSize: 30, fontWeight: 600 }}>
+        <span className="grow" style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.04em", fontSize: 30, fontWeight: 600, flexBasis: wide ? undefined : "100%" }}>
           Reservations
         </span>
         <span id="reservations-view">
@@ -152,52 +153,59 @@ export function ReservationsScreen({ api, membership }: { api: BookingsApi; memb
             ))}
           </div>
           <div style={{ height: 12 }} />
-          <div className="wrap toolbar" style={{ gap: 10 }}>
-            <TextField id="reservation-search" value={search} onChange={setSearch} onSubmit={() => load()} placeholder="Search guest, phone, email or booking ID" prefix={<Icon name="search" />} dense style={{ width: wide ? 320 : "100%" }} />
-            {dropdown("Property", propertyId == null ? "" : String(propertyId), [["", "All properties"], ...catalog.map((p): [string, string] => [String(p.id), p.title])], (v) => {
-              setPropertyId(v ? Number(v) : null);
-              setRoomId(null);
-            })}
-            {dropdown(
-              "Room",
-              roomId == null ? "" : String(roomId),
-              [["", "All rooms"], ...catalog.filter((p) => propertyId == null || p.id === propertyId).flatMap((p) => p.rooms.map((r): [string, string] => [String(r.id), `${p.title} · ${r.name}`]))],
-              (v) => setRoomId(v ? Number(v) : null),
-            )}
-            {dropdown("Booked via", source, { all: "All channels", ...bookingSources }, setSource)}
-            {dropdown("Status", status, { all: "Any status", ...statusLabels }, setStatus)}
-            {dropdown("Payment", payment, paymentFilters, setPayment)}
-            {dropdown("Sort", sort, { check_in: "Check-in date", booked: "Newest booked" }, setSort)}
-            <Button
-              kind="outline"
-              icon="date_range"
-              small
-              onClick={async () => {
-                const now = new Date();
-                const r = await pickDateRange(app, { firstDate: new Date(now.getFullYear() - 2, 0, 1), lastDate: new Date(now.getFullYear() + 2, 0, 1), initial: checkIn, help: "Check-in between" });
-                if (r) setCheckIn(r);
-              }}
-            >
-              {checkIn == null ? "Check-in dates" : `${prettyDate(ymd(checkIn.start))} – ${prettyDate(ymd(checkIn.end))}`}
-            </Button>
-            {filtered ? (
-              <Button
-                kind="text"
-                onClick={() => {
-                  setSearch("");
-                  searchRef.current = "";
-                  setSource("all");
-                  setStatus("all");
-                  setPropertyId(null);
-                  setRoomId(null);
-                  setPayment("all");
-                  setCheckIn(null);
-                  load();
-                }}
-              >
-                Clear filters
-              </Button>
-            ) : null}
+          <div className="dash-filters">
+            <div className="row" style={{ gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+              <TextField id="reservation-search" value={search} onChange={setSearch} onSubmit={() => load()} placeholder="Search guest, phone, email or booking ID" prefix={<Icon name="search" />} dense style={{ flex: "1 1 280px", minWidth: 0 }} />
+              <span className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                <Button
+                  kind="outline"
+                  icon="date_range"
+                  small
+                  onClick={async () => {
+                    const now = new Date();
+                    const r = await pickDateRange(app, { firstDate: new Date(now.getFullYear() - 2, 0, 1), lastDate: new Date(now.getFullYear() + 2, 0, 1), initial: checkIn, help: "Check-in between" });
+                    if (r) setCheckIn(r);
+                  }}
+                >
+                  {checkIn == null ? "Check-in dates" : `${prettyDate(ymd(checkIn.start))} – ${prettyDate(ymd(checkIn.end))}`}
+                </Button>
+                {filtered ? (
+                  <Button
+                    kind="text"
+                    small
+                    onClick={() => {
+                      setSearch("");
+                      searchRef.current = "";
+                      setSource("all");
+                      setStatus("all");
+                      setPropertyId(null);
+                      setRoomId(null);
+                      setPayment("all");
+                      setCheckIn(null);
+                      load();
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : null}
+              </span>
+            </div>
+            <div className="filter-grid-auto">
+              {dropdown("Property", propertyId == null ? "" : String(propertyId), [["", "All properties"], ...catalog.map((p): [string, string] => [String(p.id), p.title])], (v) => {
+                setPropertyId(v ? Number(v) : null);
+                setRoomId(null);
+              })}
+              {dropdown(
+                "Room",
+                roomId == null ? "" : String(roomId),
+                [["", "All rooms"], ...catalog.filter((p) => propertyId == null || p.id === propertyId).flatMap((p) => p.rooms.map((r): [string, string] => [String(r.id), `${p.title} · ${r.name}`]))],
+                (v) => setRoomId(v ? Number(v) : null),
+              )}
+              {dropdown("Booked via", source, { all: "All channels", ...bookingSources }, setSource)}
+              {dropdown("Status", status, { all: "Any status", ...statusLabels }, setStatus)}
+              {dropdown("Payment", payment, paymentFilters, setPayment)}
+              {dropdown("Sort", sort, { check_in: "Check-in date", booked: "Newest booked" }, setSort)}
+            </div>
           </div>
           <div style={{ height: 14 }} />
           {loading ? (

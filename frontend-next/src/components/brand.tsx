@@ -128,7 +128,7 @@ export function runAccountAction(
       else o.router.push("/login?mode=signup");
       break;
     case "hostControl":
-      o.router.push(o.signedIn ? "/host/properties" : "/login?mode=signup");
+      o.router.push(o.signedIn ? "/host/dashboard" : "/login?mode=signup");
       break;
     case "accountSettings":
       o.router.push("/account");

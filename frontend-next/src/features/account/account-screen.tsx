@@ -3,7 +3,8 @@
 import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp, useAuth } from "@/components/app-provider";
-import { AccountMenuButton, BleibenWordmark, runAccountAction, showAccountSheet } from "@/components/brand";
+import { AccountMenuButton, runAccountAction, showAccountSheet } from "@/components/brand";
+import { GuestNav } from "@/components/guest-shell";
 import { openWizardRoute } from "../stays/wizard-route";
 import { pickDate } from "@/components/date-picker";
 import { Button, Icon, Loading, SelectField, SwitchTile, TextField, useWidth } from "@/components/ui";
@@ -100,16 +101,8 @@ export function AccountSettingsScreen() {
     </div>
   );
   return (
-    <div className="col" style={{ minHeight: "100vh", background: "var(--canvas)" }}>
-      <div className="row site-header" style={{ marginLeft: topWide ? 36 : 8, marginRight: topWide ? 36 : 8, flexShrink: 0 }}>
-        <button className="side-brand" onClick={() => router.back()} style={{ cursor: "pointer" }}>
-          <BleibenWordmark />
-        </button>
-        <span className="grow" />
-        {/* Placeholder for now, like the rest of the menu. */}
-        {topWide ? <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: 0.2, marginRight: 24 }}>List Your Property</span> : null}
-        <AccountMenuButton onPressed={openMenu} initial={initialOf(auth.displayName)} />
-      </div>
+    <div className="col g-page">
+      <GuestNav active="account" returnTo="/account" menu={<AccountMenuButton onPressed={openMenu} initial={initialOf(auth.displayName)} />} />
       <div style={{ padding: `${wide ? 40 : 20}px ${wide ? 32 : 16}px` }}>
         <div style={{ maxWidth: 1140, margin: "0 auto" }}>
           {wide ? (

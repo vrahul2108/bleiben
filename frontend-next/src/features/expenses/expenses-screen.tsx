@@ -279,7 +279,7 @@ export function ExpensesScreen({ api, membership, openAddOnStart = false, onAddC
   const items = ((d?.items as Json[]) ?? []).map(entryFromJson);
   const drop = (label: string, value: string, opts: Record<string, string> | [string, string][], set: (v: string) => void) => {
     const pairs = Array.isArray(opts) ? opts : Object.entries(opts);
-    return <SelectField dense label={label} value={pairs.some(([k]) => k === value) ? value : pairs[0]?.[0]} options={pairs.map(([v, l]) => ({ value: v, label: l }))} onChange={set} style={{ width: 190 }} />;
+    return <SelectField dense label={label} value={pairs.some(([k]) => k === value) ? value : pairs[0]?.[0]} options={pairs.map(([v, l]) => ({ value: v, label: l }))} onChange={set} style={{ width: "100%", minWidth: 0 }} />;
   };
 
   // Breakdown
@@ -439,8 +439,21 @@ export function ExpensesScreen({ api, membership, openAddOnStart = false, onAddC
           </Button>
         ) : null}
       </div>
-      <div className="wrap toolbar" style={{ gap: 10 }}>
-        <TextField id="expense-search" value={search} onChange={setSearch} onSubmit={() => load()} placeholder="Search expenses by type, amount or payment method" prefix={<Icon name="search" />} dense style={{ width: wide ? 340 : "100%" }} />
+      <div className="dash-filters">
+      <div className="row" style={{ gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+        <TextField id="expense-search" value={search} onChange={setSearch} onSubmit={() => load()} placeholder="Search expenses by type, amount or payment method" prefix={<Icon name="search" />} dense style={{ flex: "1 1 280px", minWidth: 0 }} />
+        <span className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+          <Button kind="outline" icon="tune" small onClick={() => setMore(!more)}>
+            {moreCount === 0 ? "More filters" : `More filters, ${moreCount} applied`}
+          </Button>
+          {anyFilter ? (
+            <Button kind="text" small onClick={reset}>
+              Clear all
+            </Button>
+          ) : null}
+        </span>
+      </div>
+      <div className="dash-filter-grid">
         {drop("Property", property, [["", "All properties"], ...props.map((p): [string, string] => [String(p.id), p.title])], setProperty)}
         {drop("Category", category, [["all", "All categories"], ...categories.map((c): [string, string] => [c, c])], setCategory)}
         {drop("Payment mode", mode, { all: "All payment modes", ...modes }, setMode)}
@@ -454,22 +467,14 @@ export function ExpensesScreen({ api, membership, openAddOnStart = false, onAddC
           }
           setPeriod(v);
         })}
-        <Button kind="outline" icon="tune" small onClick={() => setMore(!more)}>
-          {moreCount === 0 ? "More filters" : `More filters, ${moreCount} applied`}
-        </Button>
-        {anyFilter ? (
-          <Button kind="text" onClick={reset}>
-            Clear all
-          </Button>
-        ) : null}
       </div>
       {more ? (
         <>
-          <div className="wrap" style={{ gap: 10, marginTop: 10 }}>
+          <div className="wrap" style={{ gap: 10, marginTop: 12, paddingTop: 12, borderTop: "1px dashed var(--border)" }}>
             <TextField dense label="Over (₹)" value={over} onChange={setOver} filter={filters.amount} inputMode="decimal" onSubmit={() => load()} style={{ width: 150 }} />
             <TextField dense label="Under (₹)" value={under} onChange={setUnder} filter={filters.amount} inputMode="decimal" onSubmit={() => load()} style={{ width: 150 }} />
-            {drop("Attachments", attachments, { any: "Any", with: "With attachments", without: "Without attachments" }, setAttachments)}
-            {drop("Sort by", sort, { date_desc: "Newest first", date_asc: "Oldest first", amount_desc: "Highest amount", amount_asc: "Lowest amount" }, setSort)}
+            <div style={{ width: 200, maxWidth: "100%" }}>{drop("Attachments", attachments, { any: "Any", with: "With attachments", without: "Without attachments" }, setAttachments)}</div>
+            <div style={{ width: 200, maxWidth: "100%" }}>{drop("Sort by", sort, { date_desc: "Newest first", date_asc: "Oldest first", amount_desc: "Highest amount", amount_asc: "Lowest amount" }, setSort)}</div>
             <button className={`chip choice${recurring ? " selected" : ""}`} title="Your fixed commitments" onClick={() => setRecurring(!recurring)}>
               {recurring ? <Icon name="check" size={15} /> : null}
               Only monthly recurring
@@ -481,6 +486,7 @@ export function ExpensesScreen({ api, membership, openAddOnStart = false, onAddC
           <div style={{ fontSize: 12, color: "var(--muted)", paddingTop: 4 }}>Amount range matches the entry total, not individual expense lines.</div>
         </>
       ) : null}
+      </div>
       <div style={{ height: 14 }} />
       {d != null && items.length && d.breakdown != null ? breakdown() : null}
       {loading ? (

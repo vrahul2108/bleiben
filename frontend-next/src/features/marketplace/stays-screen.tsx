@@ -4,8 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/components/app-provider";
 import { MapView } from "@/components/map-view";
-import { BleibenWordmark } from "@/components/brand";
-import { AccountMenu } from "@/components/account-menu";
+import { GuestPage } from "@/components/guest-shell";
+import { GuestSearchBar } from "@/components/guest-search";
 import { pickDateRange } from "@/components/date-picker";
 import { Button, Icon, Loading, PopupMenu, TextField, useWidth } from "@/components/ui";
 import { ApiException, Json } from "@/lib/api";
@@ -26,7 +26,6 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
   const router = useRouter();
   const width = useWidth();
   const wide = width >= 1100;
-  const pad = width >= 900 ? 32 : 14;
   const [where, setWhere] = useState(initialQuery.get("q") ?? "");
   const [city, setCity] = useState(initialQuery.get("city") ?? "");
   const [dates, setDates] = useState<DateRange | null>(() => {
@@ -42,16 +41,12 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
   const [instant, setInstant] = useState(initialQuery.get("instant") === "true");
   const [sort, setSort] = useState(initialQuery.get("sort") ?? "recommended");
   const [showMap, setShowMap] = useState(true);
-  // Like Homeyhuts: the landing page is a plain grid; the map only appears
-  // beside the results once a place is searched (typed place or city chip).
-  const [searchedPlace, setSearchedPlace] = useState(() => initialQuery.get("city") ?? initialQuery.get("q") ?? "");
   const [filters, setFilters] = useState<Json | null>(null);
   const [items, setItems] = useState<Json[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [whereFocus, setWhereFocus] = useState(false);
   const generation = useRef(0);
   const whereRef = useRef(where);
   whereRef.current = where;
@@ -92,7 +87,6 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
         setItems([]);
         // Keeps the address bar at /stays?… so a search can be shared or refreshed.
         const q = query();
-        setSearchedPlace(q.city ?? q.q ?? "");
         delete q.guests;
         const s = new URLSearchParams(q).toString();
         window.history.replaceState(null, "", s ? `/stays?${s}` : "/stays");
@@ -158,134 +152,54 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
   };
   const anyFilter = type !== "" || bedrooms > 0 || minPrice != null || maxPrice != null || instant;
 
-  // ── Search bar ──
+  // ── Search bar (Stitch: four boxed fields + "Update search") ──
   const cities = ((filters?.cities as Json[]) ?? []).map((c) => `${c.name}`);
-  const narrow = width < 700;
-  const t = where.trim().toLowerCase();
-  const suggestions = (t ? cities.filter((c) => c.toLowerCase().includes(t)) : cities).slice(0, 8);
-  const cell = (label: string, value: string, onTap: () => void, id: string) => (
-    <button id={id} onClick={onTap} className="col grow" style={{ padding: "8px 18px", background: "none", border: "none", borderRadius: 40, cursor: "pointer", textAlign: "left", minWidth: 0 }}>
-      <span style={{ fontSize: 11.5, fontWeight: 700 }}>{label}</span>
-      <span className="ellipsis" style={{ fontSize: 14, color: "var(--muted)" }}>
-        {value}
-      </span>
-    </button>
-  );
-  const whereField = (
-    <div style={{ position: "relative", flex: 4, minWidth: 0 }}>
-      <div className="col" style={{ padding: narrow ? "4px 10px" : "6px 0 6px 22px" }}>
-        <label htmlFor="stays-where" style={whereFocus || where ? { fontSize: 12, color: "var(--forest)" } : { fontSize: 15, color: "var(--muted)", position: "absolute", top: narrow ? 14 : 18, pointerEvents: "none" }}>
-          Where
-        </label>
-        <input
-          id="stays-where"
-          value={where}
-          placeholder={whereFocus ? "Search destination or property" : ""}
-          autoComplete="off"
-          onFocus={() => setWhereFocus(true)}
-          onBlur={() => setTimeout(() => setWhereFocus(false), 150)}
-          onChange={(e) => setWhere(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              setWhereFocus(false);
-              search();
-            }
-          }}
-          style={{ border: "none", outline: "none", fontSize: 14, padding: "2px 0", background: "transparent" }}
-        />
-      </div>
-      {whereFocus && suggestions.length ? (
-        <div className="menu" style={{ top: "100%", left: 0, minWidth: 260 }}>
-          {suggestions.map((c) => (
-            <button
-              key={c}
-              className="menu-item"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                setWhere(c);
-                whereRef.current = c;
-                setWhereFocus(false);
-                search();
-              }}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-  const datesCell = cell("Dates", dates == null ? "Add dates" : `${prettyDate(ymd(dates.start))} – ${prettyDate(ymd(dates.end))}`, pickDates, "stays-dates");
-  const guestsCell = cell("Guests", guestLabel(guests), doPickGuests, "stays-guests");
-  const go = (
-    <button id="stays-search" title="Search" onClick={() => search()} className="center" style={{ margin: 6, width: 48, height: 48, borderRadius: 24, background: "var(--forest)", border: "none", cursor: "pointer", flexShrink: 0 }}>
-      <Icon name="search" color="#fff" />
-    </button>
-  );
-  const deco: React.CSSProperties = { background: "#fff", borderRadius: narrow ? 18 : 40, border: "1px solid var(--line)", boxShadow: "var(--elev-2)" };
-  const vdiv = <span style={{ width: 1, height: 36, background: "var(--border)", flexShrink: 0 }} />;
-  const searchBar = narrow ? (
-    <div className="col" style={{ ...deco, padding: 8 }}>
-      {whereField}
-      <hr className="divider" />
-      <div className="row">
-        {datesCell}
-        {guestsCell}
-        {go}
-      </div>
-    </div>
-  ) : (
-    <div className="row" style={deco}>
-      {whereField}
-      {vdiv}
-      <div style={{ flex: 3, display: "flex", minWidth: 0 }}>{datesCell}</div>
-      {vdiv}
-      <div style={{ flex: 3, display: "flex", minWidth: 0 }}>{guestsCell}</div>
-      {go}
-    </div>
+  const searchBar = (
+    <GuestSearchBar
+      where={where}
+      onWhere={(v) => {
+        setWhere(v);
+        whereRef.current = v;
+      }}
+      onWhereSubmit={() => search()}
+      suggestions={cities}
+      checkIn={dates == null ? "Add date" : prettyDate(ymd(dates.start))}
+      checkOut={dates == null ? "Add date" : prettyDate(ymd(dates.end))}
+      onPickDates={pickDates}
+      guests={guestLabel(guests)}
+      onPickGuests={doPickGuests}
+      onGo={() => search()}
+      goLabel="Update search"
+      ids={{ where: "stays-where", checkIn: "stays-dates", checkOut: "stays-dates-out", guests: "stays-guests", go: "stays-search" }}
+    />
   );
 
-  // ── City chips ──
-  const cityChip = (key: string, label: string, photo: string | null) => {
-    const selected = city === key;
-    return (
-      <button key={key || "all"} id={`city-${key || "all"}`} onClick={() => setCity(key)} className="col" style={{ width: 84, marginRight: 14, alignItems: "center", background: "none", border: "none", cursor: "pointer", flexShrink: 0 }}>
-        <span
-          className="center"
-          style={{ width: 56, height: 56, borderRadius: 28, background: photo ? `var(--sage) url(${mediaUrl(photo)}) center/cover` : "var(--sage)", border: `2.5px solid ${selected ? "var(--forest)" : "transparent"}` }}
-        >
-          {photo ? null : <Icon name="travel_explore" color="var(--forest)" />}
-        </span>
-        <span className="ellipsis" style={{ marginTop: 6, fontSize: 12.5, fontWeight: selected ? 700 : 500, maxWidth: 84 }}>
-          {label}
-        </span>
-        <span style={{ height: 2, width: 28, marginTop: 3, background: selected ? "var(--forest)" : "transparent" }} />
-      </button>
-    );
-  };
-
-  // ── Filter row ──
+  // ── Chips: cities, then the filters ──
   const types = ((filters?.property_types as Json[]) ?? []) as Json[];
-  const pill = (label: string, icon: string, active = false, onTap?: () => void, id?: string) => (
-    <button id={id} onClick={onTap} className="row" style={{ gap: 6, marginRight: 8, marginBottom: 8, padding: "7px 14px", borderRadius: 999, border: `1px solid ${active ? "var(--forest)" : "var(--border)"}`, background: active ? "var(--sage)" : "#fff", cursor: "pointer", fontSize: 14 }}>
-      <Icon name={icon} size={16} />
+  const chip = (label: string, icon: string | null, active: boolean, onTap?: () => void, id?: string) => (
+    <button id={id} type="button" aria-pressed={active} onClick={onTap} className={`g-chip${active ? " on" : ""}`}>
+      {icon ? <Icon name={icon} size={15} /> : null}
       {label}
     </button>
   );
-  const filterRow = (
-    <div className="wrap">
-      {pill(minPrice == null && maxPrice == null ? "Price" : `${minPrice == null ? "Up to" : money(minPrice)}${maxPrice == null ? "+" : ` – ${money(maxPrice)}`}`, "currency_rupee", minPrice != null || maxPrice != null, pickPrice, "filter-price")}
+  const cityChips = [
+    <React.Fragment key="all">{chip("All stays", null, city === "", () => setCity(""), "city-all")}</React.Fragment>,
+    ...((filters?.cities as Json[]) ?? []).map((c) => <React.Fragment key={`${c.name}`}>{chip(`${c.name}`, "location_on", city === `${c.name}`, () => setCity(`${c.name}`), `city-${c.name}`)}</React.Fragment>),
+  ];
+  const filterChips = (
+    <>
+      {chip(minPrice == null && maxPrice == null ? "Price" : `${minPrice == null ? "Up to" : money(minPrice)}${maxPrice == null ? "+" : ` – ${money(maxPrice)}`}`, "tune", minPrice != null || maxPrice != null, pickPrice, "filter-price")}
       <PopupMenu items={[{ value: "", label: "Any type" }, ...types.map((x) => ({ value: `${x.name}`, label: `${x.name} (${x.count})` }))]} onSelect={(v: string) => setType(v)} align="left">
-        <span id="filter-type">{pill(type === "" ? "Property type" : type, "home_work", type !== "")}</span>
+        <span id="filter-type">{chip(type === "" ? "Property type" : type, "home_work", type !== "")}</span>
       </PopupMenu>
       <PopupMenu items={[{ value: 0, label: "Any" }, ...[1, 2, 3, 4, 5].map((n) => ({ value: n, label: `${n}+ bedrooms` }))]} onSelect={(v: number) => setBedrooms(v)} align="left">
-        <span id="filter-bedrooms">{pill(bedrooms === 0 ? "Rooms & beds" : `${bedrooms}+ bedrooms`, "bed", bedrooms > 0)}</span>
+        <span id="filter-bedrooms">{chip(bedrooms === 0 ? "Rooms & beds" : `${bedrooms}+ bedrooms`, "bed", bedrooms > 0)}</span>
       </PopupMenu>
-      {pill("Instant booking", "bolt", instant, () => setInstant(!instant), "filter-instant")}
+      {chip("Instant booking", "bolt", instant, () => setInstant(!instant), "filter-instant")}
       {anyFilter ? (
         <Button
           kind="text"
-          style={{ marginBottom: 8 }}
+          small
           onClick={() => {
             setType("");
             setBedrooms(0);
@@ -297,136 +211,124 @@ export function StaysScreen({ initialQuery }: { initialQuery: URLSearchParams })
           Clear filters
         </Button>
       ) : null}
-    </div>
+    </>
   );
 
   const place = city || where.trim();
   const pinned = items.filter((s) => typeof s.lat === "number" && typeof s.lng === "number");
-  // No result has a map pin yet: an empty map adds nothing, so leave it out.
-  const mapAllowed = wide && searchedPlace !== "" && pinned.length > 0;
+  // Stitch: results on the left, a map card on the right. No stay has a pin yet → no map.
+  const mapAllowed = wide && pinned.length > 0;
   const mapOn = mapAllowed && showMap;
   const resultHeader = (
-    <div className="row" style={{ gap: 8 }}>
+    <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
       <div id="stays-count" className="grow">
-        <span style={{ fontSize: 17, fontWeight: 700 }}>{place ? `Stays in ${place}` : "Stays across India"}</span>
-        <span className="muted">{`  (${total} ${total === 1 ? "property" : "properties"})`}</span>
+        <h1 className="t-headline-md" style={{ margin: 0, display: "inline" }}>{place ? `Stays in ${place}` : "Stays across India"}</h1>
+        <span className="t-body-sm tabular">{`  ${total} ${total === 1 ? "stay" : "stays"} available${dates ? ` · ${prettyDate(ymd(dates.start))} – ${prettyDate(ymd(dates.end))}` : ""}`}</span>
       </div>
       <PopupMenu items={Object.entries(SORTS).map(([v, l]) => ({ value: v, label: l }))} onSelect={(v: string) => setSort(v)}>
-        <button id="stays-sort" className="row" style={{ gap: 6, padding: "6px 8px", background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}>
-          <Icon name="sort" size={18} />
-          {`Sort by: ${SORTS[sort]}`}
+        <button id="stays-sort" className="g-chip">
+          <Icon name="sort" size={15} />
+          {`Sort: ${SORTS[sort]}`}
         </button>
       </PopupMenu>
       {mapAllowed ? (
-        <Button id="toggle-map" kind="text" icon="map" small onClick={() => setShowMap(!showMap)}>
+        <button id="toggle-map" className="g-chip" onClick={() => setShowMap(!showMap)}>
+          <Icon name="map" size={15} />
           {showMap ? "Hide map" : "Show map"}
-        </Button>
+        </button>
       ) : null}
     </div>
   );
 
-  // SliverGridDelegateWithMaxCrossAxisExtent(330, spacing 18): as many columns as needed to keep cards ≤ 330 px.
-  const listWidth = width - (mapOn ? width * 0.36 : 0) - pad * 2;
-  const gridCols = Math.max(1, Math.ceil((listWidth + 18) / (330 + 18)));
-
+  const gridCols = width < 640 ? 1 : mapOn ? (width >= 1500 ? 3 : 2) : width >= 1200 ? 4 : width >= 900 ? 3 : 2;
 
   return (
-    <div className="col" style={{ height: "100vh", background: "transparent" }}>
-      <div className="row site-header" style={{ marginLeft: Math.max(pad - 6, 8), marginRight: Math.max(pad - 6, 8), flexShrink: 0 }}>
-        <button className="side-brand" onClick={() => router.push("/")} style={{ cursor: "pointer" }}>
-          <BleibenWordmark />
-        </button>
-        <span className="grow" />
-        <AccountMenu returnTo="/stays" />
-      </div>
-      <div className="grow row" style={{ alignItems: "stretch", minHeight: 0 }}>
-        <div className="grow" style={{ overflowY: "auto", minWidth: 0 }}>
-          <div style={{ padding: `18px ${pad}px 0` }}>
-            <div className="display" style={{ textAlign: "center", fontSize: width >= 700 ? 34 : 26, fontWeight: 600 }}>
-              Book your stay
-            </div>
-            <div className="muted" style={{ textAlign: "center", marginTop: 4 }}>
-              Homestays, villas and cottages booked directly with their hosts.
-            </div>
-            <div style={{ maxWidth: 860, margin: "16px auto 0" }}>{searchBar}</div>
-            <div className="row hide-scrollbar" style={{ overflowX: "auto", marginTop: 16, height: 96 }}>
-              {cityChip("", "All stays", null)}
-              {((filters?.cities as Json[]) ?? []).map((c) => cityChip(`${c.name}`, `${c.name}`, c.photo ?? null))}
-            </div>
-            <div style={{ height: 10 }} />
-            {filterRow}
-            <hr className="divider" style={{ margin: "12px 0" }} />
-            {resultHeader}
-            <div style={{ height: 12 }} />
-          </div>
-          {error ? (
-            <div className="col" style={{ padding: 40, alignItems: "center", textAlign: "center" }}>
-              <div style={{ color: "var(--danger)" }}>{error}</div>
-              <Button kind="text" onClick={() => search()}>
-                Try again
-              </Button>
-            </div>
-          ) : items.length === 0 && !loading ? (
-            <div className="col" style={{ padding: "50px 20px", alignItems: "center", textAlign: "center" }}>
-              <Icon name="travel_explore" size={46} color="var(--muted)" />
-              <div style={{ fontSize: 18, fontWeight: 600, marginTop: 10 }}>No stays match your search</div>
-              <div className="muted" style={{ marginTop: 4 }}>
-                Try other dates, fewer guests or clear a filter.
-              </div>
-              <Button
-                kind="text"
-                style={{ marginTop: 10 }}
-                onClick={() => {
-                  setWhere("");
-                  whereRef.current = "";
-                  setCity("");
-                  setDates(null);
-                  setType("");
-                  setBedrooms(0);
-                  setMinPrice(null);
-                  setMaxPrice(null);
-                  setInstant(false);
-                  search();
-                }}
-              >
-                Show all stays
-              </Button>
-            </div>
-          ) : (
-            <div style={{ padding: `0 ${pad}px`, display: "grid", gap: "22px 18px", gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
-              {items.map((s) => (
-                <StayCard key={s.slug} stay={s} dates={dates ?? { start: today(), end: addDays(today(), 1) }} onOpen={() => open(s)} onShare={() => share(s)} />
-              ))}
-            </div>
-          )}
-          <div className="center" style={{ padding: "24px 0" }}>
-            {loading ? (
-              <Loading style={{ padding: 0 }} />
-            ) : items.length < total ? (
-              <Button
-                id="load-more"
-                kind="outline"
-                onClick={() => {
-                  const n = page + 1;
-                  setPage(n);
-                  search(true, n);
-                }}
-              >
-                Show more stays
-              </Button>
-            ) : null}
+    <GuestPage active="stays" returnTo="/stays">
+      <section className="g-wrap" style={{ paddingTop: 24 }}>
+        {searchBar}
+        <div className="row" style={{ justifyContent: "space-between", gap: 16, flexWrap: "wrap", padding: "20px 0", borderBottom: "1px solid var(--outline-variant, #d8e0ec)" }}>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            {cityChips}
+            <span style={{ width: 1, height: 24, background: "var(--outline-variant, #d8e0ec)", margin: "0 4px" }} />
+            {filterChips}
           </div>
         </div>
-        {mapOn ? (
-          <div style={{ width: width * 0.36, flexShrink: 0, borderLeft: "1px solid var(--border)", position: "relative" }}>
-            <MapView key={items.map((e) => e.slug).join(",")} pins={pinned.map((s) => ({ lat: s.lat, lng: s.lng, label: money(Number(s.price_per_night)), onClick: () => open(s) }))} />
-            {pinned.length === 0 ? (
-              <div style={{ position: "absolute", left: 12, right: 12, top: 12, padding: 10, background: "#fff", borderRadius: 10, fontSize: 12.5, color: "var(--muted)", zIndex: 500 }}>These stays have no map pin yet.</div>
-            ) : null}
+      </section>
+      <section id="results" className="g-wrap" style={{ paddingTop: 28 }}>
+        {resultHeader}
+        <div style={{ display: "grid", gridTemplateColumns: mapOn ? "1.35fr 1fr" : "1fr", gap: 24, alignItems: "start", marginTop: 20 }}>
+          <div style={{ minWidth: 0 }}>
+            {error ? (
+              <div className="g-panel col" style={{ alignItems: "center", textAlign: "center" }}>
+                <div style={{ color: "var(--danger)" }}>{error}</div>
+                <Button kind="text" onClick={() => search()}>
+                  Try again
+                </Button>
+              </div>
+            ) : items.length === 0 && !loading ? (
+              <div className="g-panel col" style={{ padding: "50px 20px", alignItems: "center", textAlign: "center" }}>
+                <Icon name="travel_explore" size={46} color="var(--muted)" />
+                <div className="t-title-lg" style={{ marginTop: 10 }}>No stays match your search</div>
+                <div className="muted" style={{ marginTop: 4 }}>
+                  Try other dates, fewer guests or clear a filter.
+                </div>
+                <Button
+                  kind="text"
+                  style={{ marginTop: 10 }}
+                  onClick={() => {
+                    setWhere("");
+                    whereRef.current = "";
+                    setCity("");
+                    setDates(null);
+                    setType("");
+                    setBedrooms(0);
+                    setMinPrice(null);
+                    setMaxPrice(null);
+                    setInstant(false);
+                    search();
+                  }}
+                >
+                  Show all stays
+                </Button>
+              </div>
+            ) : (
+              <div style={{ display: "grid", gap: 24, gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
+                {items.map((s) => (
+                  <StayCard key={s.slug} stay={s} dates={dates ?? { start: today(), end: addDays(today(), 1) }} onOpen={() => open(s)} onShare={() => share(s)} />
+                ))}
+              </div>
+            )}
+            <div className="center" style={{ padding: "28px 0 0" }}>
+              {loading ? (
+                <Loading style={{ padding: 0 }} />
+              ) : items.length < total ? (
+                <button
+                  id="load-more"
+                  className="g-pill-btn"
+                  style={{ boxShadow: "var(--elev-1)" }}
+                  onClick={() => {
+                    const n = page + 1;
+                    setPage(n);
+                    search(true, n);
+                  }}
+                >
+                  Show more stays
+                </button>
+              ) : null}
+            </div>
           </div>
-        ) : null}
-      </div>
-    </div>
+          {mapOn ? (
+            <div className="g-map">
+              <MapView key={items.map((e) => e.slug).join(",")} pins={pinned.map((s) => ({ lat: s.lat, lng: s.lng, label: money(Number(s.price_per_night)), onClick: () => open(s) }))} />
+              <div className="g-card row" style={{ position: "absolute", left: 12, top: 12, padding: "6px 12px", zIndex: 500, borderRadius: 10, gap: 6 }}>
+                <Icon name="map" size={15} color="var(--secondary)" />
+                <span className="t-label-md">{place ? `${place} map view` : "Map view"}</span>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </section>
+    </GuestPage>
   );
 }
 
@@ -459,7 +361,7 @@ function StayCard({ stay: s, dates, onOpen, onShare }: { stay: Json; dates: Date
   const [i, setI] = useState(0);
   const [hover, setHover] = useState(false);
   const photos = ((s.photos as string[]) ?? []) as string[];
-  const facts = [`${s.guests} Guests`, ...(s.bedrooms != null ? [`${s.bedrooms} Bedroom${s.bedrooms === 1 ? "" : "s"}`] : [])].join(" · ");
+  const facts = [`Up to ${s.guests} guests`, ...(s.bedrooms != null ? [`${s.bedrooms} bedroom${s.bedrooms === 1 ? "" : "s"}`] : [])].join(" · ");
   const arrow = (icon: string, onTap: () => void, side: "left" | "right") => (
     <button
       onClick={(e) => {
@@ -467,14 +369,14 @@ function StayCard({ stay: s, dates, onOpen, onShare }: { stay: Json; dates: Date
         onTap();
       }}
       className="center"
-      style={{ position: "absolute", [side]: 8, top: "50%", transform: "translateY(-50%)", width: 26, height: 26, borderRadius: 13, background: "rgba(255,255,255,.9)", border: "none", cursor: "pointer" }}
+      style={{ position: "absolute", [side]: 8, top: "50%", transform: "translateY(-50%)", width: 28, height: 28, borderRadius: 14, background: "rgba(255,255,255,.92)", border: "none", cursor: "pointer" }}
     >
       <Icon name={icon} size={18} />
     </button>
   );
   return (
-    <div id={`stay-${s.slug}`} className="stay-card" onClick={onOpen} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} style={{ cursor: "pointer", borderRadius: 18, background: "#fff", border: "1px solid var(--line)", boxShadow: "var(--elev-1)", padding: 8 }}>
-      <div style={{ position: "relative", aspectRatio: "1.12", borderRadius: 12, overflow: "hidden", background: "var(--sage)" }} className="center">
+    <article id={`stay-${s.slug}`} className="g-card g-stay stay-card" onClick={onOpen} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <div className="g-stay-media center">
         {photos.length === 0 ? (
           <Icon name="home_work" size={40} color="var(--forest)" />
         ) : (
@@ -482,9 +384,9 @@ function StayCard({ stay: s, dates, onOpen, onShare }: { stay: Json; dates: Date
           <img src={mediaUrl(photos[i])} alt="" className="stay-photo" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
         )}
         {s.instant_booking === true ? (
-          <span className="row" style={{ position: "absolute", top: 10, left: 10, padding: "4px 9px", background: "#fff", borderRadius: 20, gap: 2 }}>
-            <Icon name="bolt" size={14} color="var(--clay)" />
-            <span style={{ fontSize: 11.5, fontWeight: 700 }}>Instant booking</span>
+          <span className="g-stay-tag">
+            <Icon name="bolt" size={14} color="var(--tertiary)" />
+            Instant booking
           </span>
         ) : null}
         <button
@@ -494,8 +396,7 @@ function StayCard({ stay: s, dates, onOpen, onShare }: { stay: Json; dates: Date
             e.stopPropagation();
             onShare();
           }}
-          className="center"
-          style={{ position: "absolute", top: 8, right: 8, width: 32, height: 32, borderRadius: 16, background: "rgba(255,255,255,.92)", border: "none", cursor: "pointer" }}
+          className="g-stay-fab"
         >
           <Icon name="share" size={17} />
         </button>
@@ -513,19 +414,29 @@ function StayCard({ stay: s, dates, onOpen, onShare }: { stay: Json; dates: Date
           </div>
         ) : null}
       </div>
-      <div className="ellipsis stay-title" style={{ marginTop: 8, fontWeight: 700, fontSize: 15 }}>{`${s.title}`}</div>
-      <div className="ellipsis" style={{ color: "var(--muted)", fontSize: 13 }}>{`${s.location}`}</div>
-      <div style={{ color: "var(--muted)", fontSize: 13 }}>{facts}</div>
-      <div style={{ marginTop: 4 }}>
-        <b style={{ fontSize: 15 }}>{money(Number(s.price_per_night))}</b>
-        <span style={{ color: "var(--muted)", fontSize: 13 }}> / night</span>
-      </div>
-      {s.total != null ? (
-        <div id={`stay-total-${s.slug}`} style={{ color: "var(--muted)", fontSize: 12.5 }}>
-          <b style={{ color: "var(--ink)", fontWeight: 600 }}>{money(Number(s.total))}</b>
-          {` total (${prettyDate(ymd(dates.start))} – ${prettyDate(ymd(dates.end))})`}
+      <div className="g-stay-body">
+        <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
+          <span className="t-eyebrow ellipsis">{`${s.location ?? ""}`}</span>
+          {s.total != null ? <span className="t-label-md" style={{ color: "var(--forest)", flexShrink: 0 }}>Available</span> : null}
         </div>
-      ) : null}
-    </div>
+        <h2 className="t-headline-md ellipsis stay-title" style={{ margin: 0, fontSize: 24, lineHeight: "30px" }}>{`${s.title}`}</h2>
+        <p className="t-body-sm" style={{ margin: 0 }}>{facts}</p>
+      </div>
+      <div className="g-stay-foot">
+        <div style={{ minWidth: 0 }}>
+          <div>
+            <span className="g-price">{money(Number(s.price_per_night))}</span>
+            <span className="t-body-sm"> / night</span>
+          </div>
+          {s.total != null ? (
+            <div id={`stay-total-${s.slug}`} className="t-body-sm ellipsis">
+              <b style={{ color: "var(--ink)" }}>{money(Number(s.total))}</b>
+              {` total (${prettyDate(ymd(dates.start))} – ${prettyDate(ymd(dates.end))})`}
+            </div>
+          ) : null}
+        </div>
+        <span className="g-soft-btn">View stay</span>
+      </div>
+    </article>
   );
 }

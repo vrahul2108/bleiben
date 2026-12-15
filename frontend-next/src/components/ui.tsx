@@ -39,7 +39,9 @@ export function Button({
   title,
   type = "button",
   id,
+  className,
 }: {
+  className?: string;
   children?: ReactNode;
   onClick?: (e: React.MouseEvent) => void;
   kind?: BtnKind;
@@ -63,7 +65,7 @@ export function Button({
     clay: "clay",
   }[kind];
   return (
-    <button id={id} type={type} title={title} className={`btn ${cls}${block ? " block" : ""}${small ? " sm" : ""}`} style={style} disabled={disabled || busy} onClick={onClick}>
+    <button id={id} type={type} title={title} className={`btn ${cls}${block ? " block" : ""}${small ? " sm" : ""}${className ? ` ${className}` : ""}`} style={style} disabled={disabled || busy} onClick={onClick}>
       {busy ? <Spinner small light={kind === "primary" || kind === "danger" || kind === "clay"} /> : icon ? <Icon name={icon} size={18} /> : null}
       {busy && kind === "primary" ? null : children}
     </button>

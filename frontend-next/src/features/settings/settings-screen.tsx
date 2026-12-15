@@ -23,14 +23,14 @@ function when(iso: string | null | undefined) {
 const policyLabels: Record<string, string> = { flexible: "Flexible", moderate: "Moderate", strict: "Strict", non_refundable: "Non-refundable" };
 
 const Section = ({ title, help, children }: { title: string; help?: string; children: ReactNode }) => (
-  <div style={{ marginBottom: 18 }}>
-    <div style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
-    {help ? <div style={{ fontSize: 13, color: "var(--muted)" }}>{help}</div> : null}
-    <div style={{ height: 10 }} />
+  <div className="dash-card" style={{ marginBottom: 16 }}>
+    <div className="dash-card-title">{title}</div>
+    {help ? <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{help}</div> : null}
+    <div style={{ height: 14 }} />
     {children}
   </div>
 );
-const Pane = ({ children }: { children: ReactNode }) => <div style={{ padding: "18px 0 40px", maxWidth: 640 }}>{children}</div>;
+const Pane = ({ children }: { children: ReactNode }) => <div style={{ padding: "18px 0 40px", maxWidth: 980 }}>{children}</div>;
 
 /**
  * Host Control Center → Settings: organisation, property defaults,

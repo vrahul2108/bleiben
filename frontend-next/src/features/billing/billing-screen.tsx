@@ -340,17 +340,21 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
           empty: "No homes, villas or apartments with rooms listed.",
         })}
       </div>
-      <div id="billing-summary" className="col" style={{ marginTop: 14, padding: 18, gap: 6, background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)", maxWidth: 520 }}>
-        <div className="row"><span className="grow">{`Hotel · ${channelHotels} × ${money(hotelPrice)}`}</span><span>{money(hotelPrice * channelHotels)}</span></div>
-        <div className="row"><span className="grow">{`Vacation rental · ${channelUnits} × ${money(unitPrice)}`}</span><span>{money(unitPrice * channelUnits)}</span></div>
-        <div className="row" style={{ fontWeight: 700, fontSize: 17, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
-          <span className="grow">{`Total per ${per}`}</span>
-          <span id="billing-total">{money(total)}</span>
+      <div id="billing-summary" className="bill-summary dash-card" style={{ marginTop: 14 }}>
+        <div className="col" style={{ gap: 6, minWidth: 0 }}>
+          <div className="row"><span className="grow">{`Hotel · ${channelHotels} × ${money(hotelPrice)}`}</span><span>{money(hotelPrice * channelHotels)}</span></div>
+          <div className="row"><span className="grow">{`Vacation rental · ${channelUnits} × ${money(unitPrice)}`}</span><span>{money(unitPrice * channelUnits)}</span></div>
+          <div className="row" style={{ fontWeight: 700, fontSize: 17, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+            <span className="grow">{`Total per ${per}`}</span>
+            <span id="billing-total">{money(total)}</span>
+          </div>
         </div>
-        {nothingListed ? <div className="muted" style={{ fontSize: 13 }}>List a property with at least one room first — your price follows what you list.</div> : null}
-        <Button id="billing-pay" block disabled={!owner || busy || nothingListed || !plan} onClick={() => buy(String(plan.id))}>
-          {paidUp ? `Pay ${money(total)} to renew` : `Pay ${money(total)} & unlock Bleiben`}
-        </Button>
+        <div className="col" style={{ gap: 8, justifyContent: "center" }}>
+          {nothingListed ? <div className="muted" style={{ fontSize: 13 }}>List a property with at least one room first — your price follows what you list.</div> : null}
+          <Button id="billing-pay" block disabled={!owner || busy || nothingListed || !plan} onClick={() => buy(String(plan.id))}>
+            {paidUp ? `Pay ${money(total)} to renew` : `Pay ${money(total)} & unlock Bleiben`}
+          </Button>
+        </div>
       </div>
       {!owner ? (
         <div className="muted" style={{ paddingTop: 8 }}>
@@ -358,7 +362,7 @@ export function BillingScreen({ api, membership, onChanged }: { api: ApiClient; 
         </div>
       ) : null}
       <div style={{ height: 28 }} />
-      <div className="row" style={{ gap: 14, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <div className="row" style={{ gap: 14, alignItems: "stretch", flexWrap: "wrap" }}>
         <div id="billing-invoices" className="col" style={{ flex: "1 1 420px", padding: 18, gap: 4, background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)" }}>
           <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 6 }}>Invoices</div>
           {(invoices ?? []).length === 0 ? <div className="muted" style={{ fontSize: 13.5, padding: "6px 0" }}>No invoices yet. Your first one appears here after you pay.</div> : null}
