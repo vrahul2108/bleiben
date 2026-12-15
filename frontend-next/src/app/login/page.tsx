@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/app-provider";
-import { Button, IconButton, SelectField, Spinner, TextField } from "@/components/ui";
+import { BleibenWordmark } from "@/components/brand";
+import { Button, SelectField, Spinner, TextField } from "@/components/ui";
 import type { CodeSent } from "@/lib/auth";
 
 const COUNTRY_CODES = ["+91", "+971", "+1", "+44", "+61", "+65"];
@@ -124,7 +125,7 @@ function LoginScreen() {
 
   const formBody = (
     <>
-      <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 22, fontWeight: 600, textAlign: "center" }}>{isLogin ? "Log in" : "Sign up"}</div>
+      <div className="eyebrow">{isLogin ? "Log in with your email" : "Sign up with your email"}</div>
       <div style={{ height: 18 }} />
       {isLogin ? (
         <TextField label="Email *" value={identifier} onChange={setIdentifier} autoFocus type="email" autoComplete="email" onSubmit={requestOtp} error={errors.identifier} />
@@ -157,21 +158,21 @@ function LoginScreen() {
         </Button>
       </div>
       {!isLogin ? (
-        <div style={{ fontSize: 12, color: "rgba(32,60,49,.5)", textAlign: "center" }}>By signing up, you agree to the Terms &amp; Conditions and Privacy policy.</div>
+        <div style={{ fontSize: 12, color: "rgba(38,54,75,.5)", textAlign: "center" }}>By signing up, you agree to the Terms &amp; Conditions and Privacy policy.</div>
       ) : null}
     </>
   );
 
   const otpBody = sent ? (
     <>
-      <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 22, fontWeight: 600, textAlign: "center" }}>Enter OTP</div>
+      <div style={{ fontFamily: "var(--font-display)", fontSize: 26, lineHeight: "32px" }}>Enter OTP</div>
       <div style={{ height: 8 }} />
-      <div style={{ fontSize: 14.5, color: "rgba(32,60,49,.7)", textAlign: "center" }}>
+      <div style={{ fontSize: 14.5, color: "var(--muted)" }}>
         Please enter the OTP sent to {sent.sentTo}
         {sent.channel === "phone" ? " by SMS" : ""}
       </div>
       {sent.devCode ? (
-        <div style={{ marginTop: 12, padding: 12, background: "rgba(188,116,87,.1)", borderRadius: 12, fontSize: 13, color: "var(--clay)" }}>
+        <div style={{ marginTop: 12, padding: 12, background: "rgba(244,170,53,.1)", borderRadius: 12, fontSize: 13, color: "var(--clay)" }}>
           Development mode — {sent.channel === "phone" ? "no SMS provider" : "no mail server"} yet. Your OTP is {sent.devCode}.
         </div>
       ) : null}
@@ -210,18 +211,42 @@ function LoginScreen() {
   ) : null;
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--canvas)" }}>
-      <div style={{ height: 56, padding: "8px 4px" }}>
-        <IconButton icon="arrow_back" title="Back" onClick={() => (sent ? setSent(null) : router.back())} />
-      </div>
-      <div className="center" style={{ padding: "8px 28px 40px" }}>
-        <div className="col auth-card" style={{ width: "100%", maxWidth: 480 }}>
-          <div className="display" style={{ fontFamily: "var(--font-display)", fontSize: 44, fontWeight: 600, letterSpacing: -2.4, textAlign: "center" }} aria-label="Bleiben">
-            bleiben<span style={{ color: "var(--terra)", letterSpacing: 0 }}>.</span>
+    <div className="auth-page">
+      <div className="auth-split">
+        {/* Brand panel (Stitch guest sign-in): emerald, logo badge, glass tagline card. */}
+        <aside className="auth-brand" aria-hidden="true">
+          <div className="side-brand" style={{ cursor: "default", alignSelf: "flex-start" }}>
+            <BleibenWordmark />
           </div>
-          <div style={{ height: 6 }} />
-          <div style={{ color: "rgba(32,60,49,.6)", fontSize: 16, textAlign: "center" }}>{mode === "signup" ? "Create your account" : "Welcome back"}</div>
-          <div style={{ height: 28 }} />
+          <div className="auth-brand-card">
+            <div className="eyebrow" style={{ color: "var(--amber)" }}>Stay beyond ordinary</div>
+            <div style={{ fontFamily: "var(--font-display)", fontSize: 24, lineHeight: "30px", color: "var(--pearl)", marginTop: 8 }}>
+              Run every stay from one calm calendar.
+            </div>
+          </div>
+        </aside>
+        <div className="col auth-form">
+          <div className="row" style={{ justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <Button kind="text" icon="arrow_back" onClick={() => (sent ? setSent(null) : router.back())} style={{ marginLeft: -12 }}>
+              Back
+            </Button>
+            {sent == null ? (
+              <div className="seg" role="tablist" aria-label="Log in or sign up">
+                <button role="tab" aria-selected={isLogin} className={isLogin ? "on" : ""} disabled={auth.busy} onClick={() => !isLogin && switchMode("login")}>
+                  Log in
+                </button>
+                <button role="tab" aria-selected={!isLogin} className={!isLogin ? "on" : ""} disabled={auth.busy} onClick={() => isLogin && switchMode("signup")}>
+                  Sign up
+                </button>
+              </div>
+            ) : null}
+          </div>
+          <div style={{ height: 22 }} />
+          <h1 style={{ fontSize: 40, lineHeight: "44px", letterSpacing: "-1px" }} aria-label="Bleiben">
+            {mode === "signup" ? "Create your account" : "Welcome back"}
+            <span style={{ color: "var(--amber)", letterSpacing: 0 }}>.</span>
+          </h1>
+          <div style={{ height: 24 }} />
           {sent == null ? formBody : otpBody}
           {auth.error ? (
             <>

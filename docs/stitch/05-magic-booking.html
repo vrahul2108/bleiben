@@ -1,0 +1,303 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BLEIBEN - Magic Booking</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'bleiben-emerald': '#0E4C43',
+        'on-bleiben-emerald': '#FFFFFF',
+        'bleiben-amber': '#F4AA35',
+        'champagne': '#E5CFAA',
+        'pearl': '#FCFBF8',
+        'cream-badge': '#F9F5EE',
+        'light-primary': '#0E4C43',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D7E6D9',
+        'light-on-primary-container': '#0E4C43',
+        'light-secondary': '#415C82',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DFEBFE',
+        'light-on-secondary-container': '#2B3E58',
+        'light-tertiary': '#785626',
+        'light-on-tertiary': '#F1F1F1',
+        'light-tertiary-container': '#FFF7E7',
+        'light-on-tertiary-container': '#70542C',
+        'light-surface': '#F7F8FC',
+        'light-on-surface': '#26364B',
+        'light-surface-container-low': '#FFFFFF',
+        'light-surface-container': '#EDF1F8',
+        'light-surface-container-high': '#E3EAF6',
+        'light-on-surface-variant': '#4E5D75',
+        'light-outline': '#C7D2E2',
+        'light-outline-variant': '#D8E0EC',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '18px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '72px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Buenard"', 'sans-serif'],
+        'headline': ['"Buenard"', 'sans-serif'],
+        'title': ['"Buenard"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-1.8px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-1.0px', fontWeight: '400' }],
+        'headline-lg': ['44px', { lineHeight: '48px', letterSpacing: '-1.2px', fontWeight: '400' }],
+        'headline-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.8px', fontWeight: '400' }],
+        'headline-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '400' }],
+        'title-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'title-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '700' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '1.5px', fontWeight: '700' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'surface-enter': '420ms',
+        'scene-crossfade': '900ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'scene-crossfade': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0.65, 0.3, 1)',
+        'scene-crossfade': 'cubic-bezier(0.25, 0.6, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Buenard:wght@400;700&amp;family=Lato:wght@400;700&amp;family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .lumiere-canvas {
+      background-image:
+        radial-gradient(ellipse at 6% 22%, rgba(216, 230, 255, 0.62) 0%, transparent 34%),
+        radial-gradient(ellipse at 92% 52%, rgba(239, 224, 197, 0.64) 0%, transparent 33%);
+    }
+    .glass-nav {
+      background: linear-gradient(130deg, rgba(255, 255, 255, 0.92) 0%, rgba(247, 250, 255, 0.84) 58%, rgba(242, 237, 223, 0.78) 100%);
+      backdrop-filter: blur(28px) saturate(145%);
+      -webkit-backdrop-filter: blur(28px) saturate(145%);
+    }
+    .glass-card {
+      background: linear-gradient(150deg, rgba(255, 255, 255, 0.94) 0%, rgba(245, 248, 255, 0.90) 70%, rgba(255, 249, 238, 0.84) 100%);
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] lumiere-canvas flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Announcement Bar -->
+    <div class="bg-light-surface-container border-b border-light-outline-variant px-gutter-lg py-2">
+      <div class="max-w-7xl mx-auto flex items-center justify-between gap-gutter-md">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">STAY BEYOND ORDINARY</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Private design preview  Sample listings</span>
+      </div>
+    </div>
+
+    <!-- Shared Glassmorphic Navbar -->
+    <div class="px-gutter-lg pt-4">
+      <header class="glass-nav max-w-7xl mx-auto rounded-xl border border-light-surface-container-low px-5 py-3 shadow-lg flex items-center justify-between gap-gutter-lg">
+        <a href="../home-desktop/HomepageDesktop.html" aria-label="BLEIBEN home" class="inline-flex items-center gap-2.5 bg-cream-badge border border-light-surface-container-low rounded-md px-2.5 py-1.5 shadow-sm shrink-0">
+          <img src="assets/img-bc8e026d.png" alt="BLEIBEN icon" class="w-11 h-11 rounded-md object-contain">
+          <img src="assets/img-2ec88f67.png" alt="bleiben - Stay Beyond Ordinary" class="w-36 h-auto object-contain">
+        </a>
+
+        <nav aria-label="Primary navigation" class="flex items-center gap-gutter-xl">
+          <a href="../search-desktop/PropertySearchDesktop.html" class="text-light-on-surface hover:text-light-tertiary transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Explore stays</span>
+          </a>
+          <a href="#magic-offers" class="text-light-primary border-b-2 border-light-primary pb-0.5">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Magic Booking</span>
+          </a>
+          <a href="../trips-desktop/MyTripsDesktop.html" class="text-light-on-surface hover:text-light-tertiary transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">My Trips</span>
+          </a>
+          <a href="../host-desktop/HostRegistrationDesktop.html" class="text-light-on-surface hover:text-light-tertiary transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">For hosts</span>
+          </a>
+          <a href="../auth-desktop/GuestAuthDesktop.html" class="text-light-on-surface hover:text-light-tertiary transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Sign in</span>
+          </a>
+        </nav>
+
+        <a href="../wishlist-desktop/WishlistDesktop.html" data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" aria-label="View saved stays" class="inline-flex items-center gap-gutter-sm px-3.5 py-2 rounded-full bg-light-surface-container-low/85 border border-light-surface-container-low text-light-secondary shadow-sm hover:bg-light-surface-container-low transition-colors shrink-0">
+          <span class="material-symbols-outlined text-body-lg" aria-hidden="true">favorite_border</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Saved</span>
+          <span data-design-text-token="label-md" class="w-5 h-5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-md grid place-items-center tabular-nums">2</span>
+        </a>
+      </header>
+    </div>
+
+    <main id="magic-offers" class="flex-1 max-w-7xl w-full mx-auto px-gutter-lg py-10 flex flex-col gap-10">
+
+      <!-- Editorial Magic Booking Hero + Unlock Card -->
+      <section class="glass-card border border-light-surface-container-low rounded-xl p-8 shadow-xl grid grid-cols-1 lg:grid-cols-[1.2fr_0.9fr] gap-gutter-xl items-center">
+        <div class="flex flex-col gap-4">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">MAGIC BOOKING  PRIVATE ACCESS</span>
+          <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-light-on-surface text-balance">Extraordinary stays. Private prices.</h1>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant max-w-prose text-pretty">Unlock quiet, invitation-only savings on select villas and cottages without publicly discounting the property&#39;s standard rate.</p>
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-primary-container text-light-on-primary-container">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">lock_open</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Public listing prices remain unchanged</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="bg-light-surface-container-low/90 border border-light-outline-variant rounded-xl p-6 shadow-md flex flex-col gap-4">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-secondary">ENTER INVITE CODE</span>
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Unlock your private rate</h2>
+          <div class="flex gap-2">
+            <input type="text" value="MAGICDEMO" aria-label="Magic Booking code" class="flex-1 bg-light-surface border border-light-outline rounded-md px-3.5 py-2.5 font-mono text-body-md text-light-on-surface focus:border-light-primary focus:ring-0">
+            <button type="button" class="bg-light-primary text-light-on-primary px-5 py-2.5 rounded-md shadow-sm hover:opacity-95 transition-opacity">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Unlock</span>
+            </button>
+          </div>
+          <div class="bg-light-tertiary-container/80 border border-light-outline-variant rounded-md px-3.5 py-2.5 flex items-center justify-between">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-tertiary-container">Active code: <strong class="font-mono">MAGICDEMO</strong></span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">15% private privilege</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Private Offer Cards -->
+      <section class="flex flex-col gap-6">
+        <div class="flex items-end justify-between border-b border-light-outline-variant pb-4">
+          <div class="flex flex-col gap-1">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">UNLOCKED FOR YOUR DATES</span>
+            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Private offers this season</h2>
+          </div>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">3 stays available with MAGICDEMO</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+          <!-- Card 1 -->
+          <article class="glass-card border border-light-surface-container-low rounded-lg p-2.5 shadow-lg flex flex-col h-full">
+            <div class="relative aspect-[7/5] rounded-md overflow-hidden bg-light-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrC_OAX2Ud5FQ5OT5k7UxfBexQrw4eGp-LzS1-0GIfkG9X1-tC-sTRwCYTG15wvJug__-vjIgqaq0k9-cMBFyH3CaeZzUpLNgJle3ZZysXSmZa3YXySkpqjVugcYhswyWGc3fDb-C607U_5p0GzP1Ikj83c_L0Xg8FbU8gEoBerPydk5f3zMQ2T9cJkYKB0vECEo76-_Zj5NeJ1BoiFihFBsi7NDVZwlDSjIj43kewiV" alt="The Pine House" class="w-full h-full object-cover">
+              <span data-design-text-token="label-md" class="absolute top-3 left-3 bg-light-primary-container text-light-on-primary-container font-label text-label-md px-3 py-1 rounded-sm">15% private rate</span>
+            </div>
+            <div class="px-2.5 pt-4 pb-2 flex flex-col gap-1 flex-1">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">MUSSOORIE  VILLA</span>
+              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">The Pine House</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Up to 6 guests  Fireplace  Glass deck</p>
+            </div>
+            <footer class="px-2.5 pt-3 pb-2 mt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
+              <div class="flex flex-col tabular-nums">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant line-through">?8,499 / night</span>
+                <div class="flex items-baseline gap-1">
+                  <span data-design-text-token="title-md" class="font-body text-title-md font-bold text-light-primary">?7,224</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">/ night</span>
+                </div>
+              </div>
+              <a href="../checkout-desktop/BookingCheckoutDesktop.html" class="bg-light-primary text-light-on-primary px-4 py-2 rounded-md">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Book private rate</span>
+              </a>
+            </footer>
+          </article>
+
+          <!-- Card 2 -->
+          <article class="glass-card border border-light-surface-container-low rounded-lg p-2.5 shadow-lg flex flex-col h-full">
+            <div class="relative aspect-[7/5] rounded-md overflow-hidden bg-light-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAZoRYyW4LH0K-u8RfvHdlhI11KZBprmVXAaNChVqD34UysPLWJ6rKWYGl0g-shDh3cCsIDiOEFgiZoeDPkQ1OAdGSxjuBRQsUvUkSum-SPFXzBZuQbO6YdQ7ejuF-WmCuP8YQScyzyb-XpKZcTGeOv5_2HLFpHaZpze__nxJskvzyflN3CEKPrc_guRW65jEc_647Vji2eFTz4NRm-g92OiCt6_6GP7nxPrKvz5SKj5BU" alt="Orchard and Stone" class="w-full h-full object-cover">
+              <span data-design-text-token="label-md" class="absolute top-3 left-3 bg-light-primary-container text-light-on-primary-container font-label text-label-md px-3 py-1 rounded-sm">15% private rate</span>
+            </div>
+            <div class="px-2.5 pt-4 pb-2 flex flex-col gap-1 flex-1">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">MUKTESHWAR  COTTAGE</span>
+              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Orchard &amp; Stone</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Up to 4 guests  Fruit orchard  Garden</p>
+            </div>
+            <footer class="px-2.5 pt-3 pb-2 mt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
+              <div class="flex flex-col tabular-nums">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant line-through">?4,699 / night</span>
+                <div class="flex items-baseline gap-1">
+                  <span data-design-text-token="title-md" class="font-body text-title-md font-bold text-light-primary">?3,994</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">/ night</span>
+                </div>
+              </div>
+              <a href="../checkout-desktop/BookingCheckoutDesktop.html" class="bg-light-primary text-light-on-primary px-4 py-2 rounded-md">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Book private rate</span>
+              </a>
+            </footer>
+          </article>
+
+          <!-- Card 3 -->
+          <article class="glass-card border border-light-surface-container-low rounded-lg p-2.5 shadow-lg flex flex-col h-full">
+            <div class="relative aspect-[7/5] rounded-md overflow-hidden bg-light-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCaiU0EysAwRgX5U-xod3WAdQAZ9fIXvs7isTbKKOPO_FwHf9YiPXz3rrkNZwCI_ZCI9P3sXGXyK_xSFNs3svP2AovAQHV4f_9Ur6sMhHK9WTVX8Y6QYXcItJOYObWldyJUrvp7RrKZb_Ko2j5mtt3nFlg6kH6yHgJLeAgxSpppdqZ9ggJhioECL4OBIf5h4G5eXmzIUhw4uUdKMWfCVbCXJm-R40ZAtnQtqRqnqn1dLytHSYkc" alt="Cedar Ridge Sanctuary" class="w-full h-full object-cover">
+              <span data-design-text-token="label-md" class="absolute top-3 left-3 bg-light-primary-container text-light-on-primary-container font-label text-label-md px-3 py-1 rounded-sm">15% private rate</span>
+            </div>
+            <div class="px-2.5 pt-4 pb-2 flex flex-col gap-1 flex-1">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">LANDOUR  COTTAGE</span>
+              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Cedar Ridge Sanctuary</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Up to 4 guests  Cedar veranda  Study</p>
+            </div>
+            <footer class="px-2.5 pt-3 pb-2 mt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
+              <div class="flex flex-col tabular-nums">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant line-through">?7,250 / night</span>
+                <div class="flex items-baseline gap-1">
+                  <span data-design-text-token="title-md" class="font-body text-title-md font-bold text-light-primary">?6,162</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">/ night</span>
+                </div>
+              </div>
+              <a href="../checkout-desktop/BookingCheckoutDesktop.html" class="bg-light-primary text-light-on-primary px-4 py-2 rounded-md">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Book private rate</span>
+              </a>
+            </footer>
+          </article>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-light-surface-container border-t border-light-surface-container-low px-gutter-lg py-8">
+      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-gutter-md">
+        <a href="../home-desktop/HomepageDesktop.html" aria-label="BLEIBEN home" class="inline-flex items-center gap-2.5 bg-cream-badge border border-light-surface-container-low rounded-md px-3 py-2 shadow-sm">
+          <img src="assets/img-bc8e026d.png" alt="BLEIBEN icon" class="w-10 h-10 rounded-md object-contain">
+          <img src="assets/img-2ec88f67.png" alt="bleiben - Stay Beyond Ordinary" class="w-32 h-auto object-contain">
+        </a>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Private design preview  No real reservation or payment</span>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

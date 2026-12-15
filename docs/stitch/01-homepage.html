@@ -1,0 +1,601 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BLEIBEN - Stay Beyond Ordinary</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'bleiben-emerald': '#0E4C43',
+        'on-bleiben-emerald': '#FFFFFF',
+        'bleiben-amber': '#F4AA35',
+        'champagne': '#E5CFAA',
+        'pearl': '#FCFBF8',
+        'cream-badge': '#F9F5EE',
+        'light-primary': '#0E4C43',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D7E6D9',
+        'light-on-primary-container': '#0E4C43',
+        'light-secondary': '#415C82',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DFEBFE',
+        'light-on-secondary-container': '#2B3E58',
+        'light-tertiary': '#785626',
+        'light-on-tertiary': '#F1F1F1',
+        'light-tertiary-container': '#FFF7E7',
+        'light-on-tertiary-container': '#70542C',
+        'light-surface': '#F7F8FC',
+        'light-on-surface': '#26364B',
+        'light-surface-container-low': '#FFFFFF',
+        'light-surface-container': '#EDF1F8',
+        'light-surface-container-high': '#E3EAF6',
+        'light-on-surface-variant': '#4E5D75',
+        'light-outline': '#C7D2E2',
+        'light-outline-variant': '#D8E0EC',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '18px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '72px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Buenard"', 'sans-serif'],
+        'headline': ['"Buenard"', 'sans-serif'],
+        'title': ['"Buenard"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-1.8px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-1.0px', fontWeight: '400' }],
+        'headline-lg': ['44px', { lineHeight: '48px', letterSpacing: '-1.2px', fontWeight: '400' }],
+        'headline-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.8px', fontWeight: '400' }],
+        'headline-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '400' }],
+        'title-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'title-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '700' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '1.5px', fontWeight: '700' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'surface-enter': '420ms',
+        'scene-crossfade': '900ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'scene-crossfade': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0.65, 0.3, 1)',
+        'scene-crossfade': 'cubic-bezier(0.25, 0.6, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Buenard:wght@400;700&amp;family=Lato:wght@400;700&amp;family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .lumiere-canvas {
+      background-image:
+        radial-gradient(ellipse at 6% 28%, rgba(216, 230, 255, 0.62) 0%, transparent 34%),
+        radial-gradient(ellipse at 92% 52%, rgba(239, 224, 197, 0.64) 0%, transparent 33%),
+        radial-gradient(ellipse at 45% 84%, rgba(225, 231, 250, 0.58) 0%, transparent 44%);
+    }
+    .hero-scrim {
+      background:
+        linear-gradient(90deg, rgba(37, 57, 81, 0.90) 0%, rgba(45, 64, 88, 0.66) 40%, rgba(71, 91, 117, 0.10) 76%),
+        linear-gradient(0deg, rgba(40, 61, 90, 0.50) 0%, transparent 28%, transparent 78%, rgba(178, 198, 224, 0.16) 100%);
+    }
+    .glass-nav {
+      background: linear-gradient(130deg, rgba(255, 255, 255, 0.90) 0%, rgba(247, 250, 255, 0.80) 58%, rgba(242, 237, 223, 0.74) 100%);
+      backdrop-filter: blur(28px) saturate(145%);
+      -webkit-backdrop-filter: blur(28px) saturate(145%);
+    }
+    .glass-search {
+      background: linear-gradient(130deg, rgba(255, 255, 255, 0.96) 0%, rgba(237, 244, 255, 0.85) 65%, rgba(248, 243, 230, 0.88) 100%);
+      backdrop-filter: blur(30px) saturate(150%);
+      -webkit-backdrop-filter: blur(30px) saturate(150%);
+    }
+    .glass-card {
+      background: linear-gradient(150deg, rgba(255, 255, 255, 0.93) 0%, rgba(245, 248, 255, 0.90) 70%, rgba(255, 249, 238, 0.82) 100%);
+    }
+    .offer-surface {
+      background:
+        radial-gradient(ellipse at 16% 35%, rgba(154, 183, 226, 0.64), transparent 57%),
+        radial-gradient(ellipse at 90% 85%, rgba(239, 207, 155, 0.55), transparent 57%),
+        linear-gradient(130deg, #E3EDFC 0%, #FDF9F1 100%);
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] lumiere-canvas flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Announcement Bar -->
+    <div class="bg-light-surface-container border-b border-light-outline-variant px-gutter-lg py-2">
+      <div class="max-w-7xl mx-auto flex items-center justify-between gap-gutter-md">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">STAY BEYOND ORDINARY</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Private design preview  Sample listings</span>
+      </div>
+    </div>
+
+    <!-- Hero + Floating Navbar Wrapper -->
+    <div class="relative px-3.5 pt-1">
+
+      <!-- Floating Glassmorphic Navbar -->
+      <header id="top" class="glass-nav absolute top-6 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-90px)] max-w-7xl rounded-xl border border-light-surface-container-low px-5 py-3 shadow-lg flex items-center justify-between gap-gutter-lg">
+        <a href="#top" aria-label="BLEIBEN home" class="inline-flex items-center gap-2.5 bg-cream-badge border border-light-surface-container-low rounded-md px-2.5 py-1.5 shadow-sm shrink-0">
+          <img src="assets/img-bc8e026d.png" alt="BLEIBEN icon" class="w-11 h-11 rounded-md object-contain">
+          <img src="assets/img-2ec88f67.png" alt="bleiben - Stay Beyond Ordinary" class="w-36 h-auto object-contain">
+        </a>
+
+        <nav aria-label="Primary navigation" class="flex items-center gap-gutter-xl">
+          <a href="#stays" class="text-light-on-surface hover:text-light-tertiary transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Explore stays</span>
+          </a>
+          <a href="#guestTools" class="text-light-on-surface hover:text-light-tertiary transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">AI Concierge</span>
+          </a>
+          <a href="#inspiration" class="text-light-on-surface hover:text-light-tertiary transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">The BLEIBEN difference</span>
+          </a>
+          <button id="hostNav" type="button" class="text-light-on-surface hover:text-light-tertiary transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">For hosts</span>
+          </button>
+          <a href="#guestTools" class="text-light-on-surface hover:text-light-tertiary transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Admin studio</span>
+          </a>
+        </nav>
+
+        <!-- COMPONENT: chip-with-icon -->
+        <button id="savedBtn" data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" aria-label="View saved stays" class="inline-flex items-center gap-gutter-sm px-3.5 py-2 rounded-full bg-light-surface-container-low/85 border border-light-surface-container-low text-light-secondary shadow-sm hover:bg-light-surface-container-low transition-colors shrink-0">
+          <span class="material-symbols-outlined text-body-lg" aria-hidden="true">favorite_border</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Saved</span>
+          <span id="savedCount" data-design-text-token="label-md" class="w-5 h-5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-md grid place-items-center tabular-nums">0</span>
+        </button>
+      </header>
+
+      <!-- Full-Width Photographic Hero -->
+      <section class="relative min-h-[670px] rounded-xl overflow-hidden border border-light-surface-container-low/60 shadow-2xl flex items-center">
+        <img id="heroSceneImg" src="https://lh3.googleusercontent.com/aida/ALJJyrC1vvB4pZFJUOj39xskvXJAOoMWBFojPBWHjbIpvlhF0cBHKq456KkQR1MRlPdIdwttH0cITPWi8zuboEcKBYU5sPEz2fvPGp8EgxBYyIByK_0YjzvMhMJZbFVVD41GI3o7XkUjc5MB-GCQGJlMybUWVZmrlTOTlDRJ5di56vS47SlOe1nQX0kbVb0Gg20gURhm5jUhNizNg6I7xi8jQf4IQkE3WvE0zF7AyzLXp6w" alt="BLEIBEN Himalayan luxury timber and glass villa at dusk" class="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-scene-crossfade">
+        <div class="hero-scrim absolute inset-0"></div>
+
+        <div class="relative z-10 max-w-7xl w-full mx-auto px-14 pt-36 pb-28">
+          <div class="max-w-3xl flex flex-col items-start gap-gutter-lg">
+            <div class="inline-flex items-center gap-2.5 bg-light-on-surface/80 border border-light-surface-container-low/40 rounded-full px-4 py-2.5 backdrop-blur-md">
+              <span class="w-5 h-0.5 bg-champagne"></span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-pearl">BEAUTIFUL PLACES. UNFORGETTABLE MOMENTS.</span>
+            </div>
+
+            <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-pearl text-balance">
+              Some places<br>stay with you.
+            </h1>
+
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-pearl/95 max-w-lg text-pretty">
+              Discover remarkable villas, boutique stays and soulful homestays at your own pace.
+            </p>
+
+            <a href="#stays" class="inline-flex items-center gap-3 bg-light-surface-container-low/90 border border-light-surface-container-low text-light-on-surface rounded-full px-6 py-3.5 shadow-lg hover:bg-light-surface-container-low transition-colors">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Explore the collection</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Bottom-Right Curated Inspiration Card -->
+        <aside class="hidden lg:flex flex-col gap-2.5 absolute right-9 bottom-36 z-10 w-64 p-4 rounded-lg bg-light-secondary/80 border border-light-surface-container-low/60 backdrop-blur-xl shadow-xl">
+          <div class="flex items-center gap-2">
+            <span class="w-1.5 h-1.5 rounded-full bg-bleiben-amber"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-champagne">CURATED INSPIRATION</span>
+          </div>
+          <strong id="sceneTitle" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-primary">The Himalayan edit</strong>
+          <p id="sceneDesc" data-design-text-token="body-sm" class="font-body text-body-sm text-pearl/90">Forest hideaways, mountain views and slow mornings.</p>
+          <button id="sceneCta" data-action="detail:pine" type="button" class="w-full bg-light-surface-container-low/90 text-light-secondary border border-light-surface-container-low rounded-sm py-2.5 px-3 hover:bg-light-surface-container-low transition-colors">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Explore a mountain stay</span>
+          </button>
+        </aside>
+
+        <!-- Scene Switcher Dock -->
+        <div aria-label="Change inspiration scene" class="hidden lg:flex items-center gap-2 absolute right-9 bottom-20 z-10 px-2.5 py-2 rounded-md bg-light-on-surface/55 border border-light-surface-container-low/60 backdrop-blur-xl shadow-lg">
+          <button type="button" data-scene="mountains" aria-label="Mountain escape" aria-pressed="true" class="scene-thumb w-12 h-8 rounded-sm overflow-hidden border-2 border-light-surface-container-low shadow-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC1vvB4pZFJUOj39xskvXJAOoMWBFojPBWHjbIpvlhF0cBHKq456KkQR1MRlPdIdwttH0cITPWi8zuboEcKBYU5sPEz2fvPGp8EgxBYyIByK_0YjzvMhMJZbFVVD41GI3o7XkUjc5MB-GCQGJlMybUWVZmrlTOTlDRJ5di56vS47SlOe1nQX0kbVb0Gg20gURhm5jUhNizNg6I7xi8jQf4IQkE3WvE0zF7AyzLXp6w" alt class="w-full h-full object-cover">
+          </button>
+          <button type="button" data-scene="cottage" aria-label="Countryside cottage" aria-pressed="false" class="scene-thumb w-12 h-8 rounded-sm overflow-hidden border border-light-surface-container-low/50 opacity-70 hover:opacity-100 transition-opacity">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAZoRYyW4LH0K-u8RfvHdlhI11KZBprmVXAaNChVqD34UysPLWJ6rKWYGl0g-shDh3cCsIDiOEFgiZoeDPkQ1OAdGSxjuBRQsUvUkSum-SPFXzBZuQbO6YdQ7ejuF-WmCuP8YQScyzyb-XpKZcTGeOv5_2HLFpHaZpze__nxJskvzyflN3CEKPrc_guRW65jEc_647Vji2eFTz4NRm-g92OiCt6_6GP7nxPrKvz5SKj5BU" alt class="w-full h-full object-cover">
+          </button>
+          <button type="button" data-scene="retreat" aria-label="Boutique retreat" aria-pressed="false" class="scene-thumb w-12 h-8 rounded-sm overflow-hidden border border-light-surface-container-low/50 opacity-70 hover:opacity-100 transition-opacity">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCLx5WCanfdUHJx-jn82oZn9iEC_qn2JVJQKm5UByGse608xLNHZL7xpQLcysD0IlmFvG0REeLRlLAEMd0xnC7AGGh455jk9UfxjQLhEgMY4fbFmgHNmwqpCJAS8MaRm6vQrL1S_TDF34uhhhboIhM841BPbf3d9xJrHm5wBVn17ezgW3d0Xy_z5oUZRpIUrjzOazE9CJU3JerplgTH9QMDSaAXGWq7b_1U_3uy-BflDw" alt class="w-full h-full object-cover">
+          </button>
+          <span id="sceneLabel" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-primary px-1.5 tabular-nums">01 / 03</span>
+          <button id="sceneToggle" type="button" aria-label="Pause automatic scene rotation" class="w-8 h-8 rounded-sm bg-light-surface-container-low/20 border border-light-surface-container-low/50 text-light-on-primary grid place-items-center hover:bg-light-surface-container-low/35 transition-colors">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">pause</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Integrated Floating Search Bar -->
+    <section aria-label="Search stays" class="relative z-20 max-w-6xl w-full mx-auto px-gutter-lg -mt-14">
+      <!-- COMPONENT: searchbar-standard -->
+      <form id="searchForm" data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" class="glass-search grid grid-cols-1 md:grid-cols-[1.5fr_1fr_1fr_0.9fr_auto] gap-gutter-sm p-3 border border-light-surface-container-low rounded-xl shadow-2xl">
+        <div class="bg-light-surface-container-low/65 border border-light-surface-container-low rounded-md px-3.5 py-2.5 flex flex-col justify-center">
+          <label for="destination" class="flex items-center gap-1.5 text-light-secondary mb-1">
+            <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">location_on</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Where to?</span>
+          </label>
+          <select id="destination" aria-label="Destination" class="border-0 bg-transparent p-0 font-body text-body-md text-light-on-surface focus:ring-0">
+            <option value="all">Explore all destinations</option>
+            <option value="Mussoorie">Mussoorie</option>
+            <option value="Mukteshwar">Mukteshwar</option>
+            <option value="Dehradun">Dehradun</option>
+          </select>
+        </div>
+
+        <div class="bg-light-surface-container-low/65 border border-light-surface-container-low rounded-md px-3.5 py-2.5 flex flex-col justify-center">
+          <label for="checkin" class="flex items-center gap-1.5 text-light-secondary mb-1">
+            <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">calendar_today</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Check in</span>
+          </label>
+          <input id="checkin" type="date" value="2026-12-14" required class="border-0 bg-transparent p-0 font-body text-body-md text-light-on-surface focus:ring-0">
+        </div>
+
+        <div class="bg-light-surface-container-low/65 border border-light-surface-container-low rounded-md px-3.5 py-2.5 flex flex-col justify-center">
+          <label for="checkout" class="flex items-center gap-1.5 text-light-secondary mb-1">
+            <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">calendar_today</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Check out</span>
+          </label>
+          <input id="checkout" type="date" value="2026-12-16" required class="border-0 bg-transparent p-0 font-body text-body-md text-light-on-surface focus:ring-0">
+        </div>
+
+        <div class="bg-light-surface-container-low/65 border border-light-surface-container-low rounded-md px-3.5 py-2.5 flex flex-col justify-center">
+          <label for="guests" class="flex items-center gap-1.5 text-light-secondary mb-1">
+            <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">person</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Guests</span>
+          </label>
+          <select id="guests" class="border-0 bg-transparent p-0 font-body text-body-md text-light-on-surface focus:ring-0">
+            <option value="2">2 guests</option>
+            <option value="1">1 guest</option>
+            <option value="3">3 guests</option>
+            <option value="4">4 guests</option>
+            <option value="6">6 guests</option>
+          </select>
+        </div>
+
+        <!-- COMPONENT: button-with-icon -->
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="submit" class="bg-light-primary text-light-on-primary px-6 py-4 rounded-md inline-flex items-center justify-center gap-gutter-sm shadow-md hover:opacity-95 transition-opacity">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">search</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg whitespace-nowrap">Find a stay</span>
+        </button>
+      </form>
+    </section>
+
+    <main class="flex-1">
+      <!-- THE BLEIBEN COLLECTION -->
+      <section id="stays" class="max-w-7xl mx-auto px-gutter-lg pt-20 pb-16">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-lg mb-7">
+          <div class="flex flex-col gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">THE BLEIBEN COLLECTION</span>
+            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface text-balance">Escape beautifully.</h2>
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant max-w-xl text-pretty">Thoughtfully styled places to pause, reconnect and make memories.</p>
+          </div>
+          <!-- COMPONENT: button-secondary -->
+          <button id="resetFilters" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm bg-light-surface-container-low/85 text-light-secondary px-gutter-lg py-3 rounded-md border border-light-surface-container-low shadow-sm hover:bg-light-surface-container-low transition-colors self-start md:self-auto">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">View all stays</span>
+          </button>
+        </div>
+
+        <!-- Filter Pills -->
+        <div id="filters" class="flex flex-wrap items-center gap-2.5 pb-4 mb-6 border-b border-light-outline-variant">
+          <button data-type="all" type="button" aria-pressed="true" class="filter-chip px-4 py-2.5 rounded-full bg-light-secondary-container border border-light-outline text-light-on-secondary-container shadow-sm">
+            <span data-design-text-token="label-md" class="font-label text-label-md">All stays</span>
+          </button>
+          <button data-type="Villa" type="button" aria-pressed="false" class="filter-chip px-4 py-2.5 rounded-full bg-light-surface-container-low/80 border border-light-surface-container-low text-light-on-surface-variant shadow-sm hover:bg-light-surface-container-low transition-colors">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Private villas</span>
+          </button>
+          <button data-type="Cottage" type="button" aria-pressed="false" class="filter-chip px-4 py-2.5 rounded-full bg-light-surface-container-low/80 border border-light-surface-container-low text-light-on-surface-variant shadow-sm hover:bg-light-surface-container-low transition-colors">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Cottages</span>
+          </button>
+          <button data-type="Boutique stay" type="button" aria-pressed="false" class="filter-chip px-4 py-2.5 rounded-full bg-light-surface-container-low/80 border border-light-surface-container-low text-light-on-surface-variant shadow-sm hover:bg-light-surface-container-low transition-colors">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Boutique stays</span>
+          </button>
+          <span id="resultCount" data-design-text-token="body-sm" class="ml-auto font-body text-body-sm text-light-on-surface-variant tabular-nums">3 stays to discover</span>
+        </div>
+
+        <!-- Property Cards Grid -->
+        <div id="properties" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+          <!-- Card 1: The Pine House -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="glass-card border border-light-surface-container-low rounded-lg p-2.5 shadow-lg flex flex-col h-full hover:-translate-y-1 transition-transform duration-surface-enter">
+            <div class="relative aspect-[5/4] rounded-md overflow-hidden bg-light-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrC_OAX2Ud5FQ5OT5k7UxfBexQrw4eGp-LzS1-0GIfkG9X1-tC-sTRwCYTG15wvJug__-vjIgqaq0k9-cMBFyH3CaeZzUpLNgJle3ZZysXSmZa3YXySkpqjVugcYhswyWGc3fDb-C607U_5p0GzP1Ikj83c_L0Xg8FbU8gEoBerPydk5f3zMQ2T9cJkYKB0vECEo76-_Zj5NeJ1BoiFihFBsi7NDVZwlDSjIj43kewiV" alt="The Pine House in Mussoorie" class="w-full h-full object-cover">
+              <span data-design-text-token="label-md" class="absolute top-3 left-3 bg-light-surface-container-low/85 border border-light-surface-container-low text-light-on-surface font-label text-label-md px-3 py-1.5 rounded-sm shadow-sm">Mountain escape</span>
+              <button data-action="save:pine" type="button" aria-label="Save The Pine House" class="heart-btn absolute top-3 right-3 w-10 h-10 rounded-full bg-light-surface-container-low/85 border border-light-surface-container-low text-light-secondary grid place-items-center shadow-sm hover:scale-105 transition-transform">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">favorite_border</span>
+              </button>
+            </div>
+            <div class="px-3 pt-4 pb-2 flex-1 flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">MUSSOORIE  VILLA</span>
+              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">The Pine House</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Up to 6 guests  Entire property</p>
+            </div>
+            <footer class="px-3 pt-3.5 pb-2 mt-2 border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-baseline gap-1 tabular-nums">
+                <span data-design-text-token="title-md" class="font-body text-title-md font-bold text-light-secondary">?8,499</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">/ night</span>
+              </div>
+              <button data-action="detail:pine" type="button" class="bg-light-secondary-container text-light-on-secondary-container border border-light-outline-variant px-3.5 py-2 rounded-sm hover:bg-light-surface-container-high transition-colors">
+                <span data-design-text-token="label-md" class="font-label text-label-md">View stay</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- Card 2: Orchard & Stone -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="glass-card border border-light-surface-container-low rounded-lg p-2.5 shadow-lg flex flex-col h-full hover:-translate-y-1 transition-transform duration-surface-enter">
+            <div class="relative aspect-[5/4] rounded-md overflow-hidden bg-light-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAZoRYyW4LH0K-u8RfvHdlhI11KZBprmVXAaNChVqD34UysPLWJ6rKWYGl0g-shDh3cCsIDiOEFgiZoeDPkQ1OAdGSxjuBRQsUvUkSum-SPFXzBZuQbO6YdQ7ejuF-WmCuP8YQScyzyb-XpKZcTGeOv5_2HLFpHaZpze__nxJskvzyflN3CEKPrc_guRW65jEc_647Vji2eFTz4NRm-g92OiCt6_6GP7nxPrKvz5SKj5BU" alt="Orchard and Stone in Mukteshwar" class="w-full h-full object-cover">
+              <span data-design-text-token="label-md" class="absolute top-3 left-3 bg-light-surface-container-low/85 border border-light-surface-container-low text-light-on-surface font-label text-label-md px-3 py-1.5 rounded-sm shadow-sm">Quiet countryside</span>
+              <button data-action="save:orchard" type="button" aria-label="Save Orchard and Stone" class="heart-btn absolute top-3 right-3 w-10 h-10 rounded-full bg-light-surface-container-low/85 border border-light-surface-container-low text-light-secondary grid place-items-center shadow-sm hover:scale-105 transition-transform">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">favorite_border</span>
+              </button>
+            </div>
+            <div class="px-3 pt-4 pb-2 flex-1 flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">MUKTESHWAR  COTTAGE</span>
+              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Orchard &amp; Stone</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Up to 4 guests  Entire property</p>
+            </div>
+            <footer class="px-3 pt-3.5 pb-2 mt-2 border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-baseline gap-1 tabular-nums">
+                <span data-design-text-token="title-md" class="font-body text-title-md font-bold text-light-secondary">?4,699</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">/ night</span>
+              </div>
+              <button data-action="detail:orchard" type="button" class="bg-light-secondary-container text-light-on-secondary-container border border-light-outline-variant px-3.5 py-2 rounded-sm hover:bg-light-surface-container-high transition-colors">
+                <span data-design-text-token="label-md" class="font-label text-label-md">View stay</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- Card 3: The Forest Courtyard -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="glass-card border border-light-surface-container-low rounded-lg p-2.5 shadow-lg flex flex-col h-full hover:-translate-y-1 transition-transform duration-surface-enter">
+            <div class="relative aspect-[5/4] rounded-md overflow-hidden bg-light-surface-container-high">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCLx5WCanfdUHJx-jn82oZn9iEC_qn2JVJQKm5UByGse608xLNHZL7xpQLcysD0IlmFvG0REeLRlLAEMd0xnC7AGGh455jk9UfxjQLhEgMY4fbFmgHNmwqpCJAS8MaRm6vQrL1S_TDF34uhhhboIhM841BPbf3d9xJrHm5wBVn17ezgW3d0Xy_z5oUZRpIUrjzOazE9CJU3JerplgTH9QMDSaAXGWq7b_1U_3uy-BflDw" alt="The Forest Courtyard in Dehradun" class="w-full h-full object-cover">
+              <span data-design-text-token="label-md" class="absolute top-3 left-3 bg-light-surface-container-low/85 border border-light-surface-container-low text-light-on-surface font-label text-label-md px-3 py-1.5 rounded-sm shadow-sm">Slow living</span>
+              <button data-action="save:forest" type="button" aria-label="Save The Forest Courtyard" class="heart-btn absolute top-3 right-3 w-10 h-10 rounded-full bg-light-surface-container-low/85 border border-light-surface-container-low text-light-secondary grid place-items-center shadow-sm hover:scale-105 transition-transform">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">favorite_border</span>
+              </button>
+            </div>
+            <div class="px-3 pt-4 pb-2 flex-1 flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">DEHRADUN  BOUTIQUE STAY</span>
+              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">The Forest Courtyard</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Up to 2 guests  Boutique room</p>
+            </div>
+            <footer class="px-3 pt-3.5 pb-2 mt-2 border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-baseline gap-1 tabular-nums">
+                <span data-design-text-token="title-md" class="font-body text-title-md font-bold text-light-secondary">?6,199</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">/ night</span>
+              </div>
+              <button data-action="detail:forest" type="button" class="bg-light-secondary-container text-light-on-secondary-container border border-light-outline-variant px-3.5 py-2 rounded-sm hover:bg-light-surface-container-high transition-colors">
+                <span data-design-text-token="label-md" class="font-label text-label-md">View stay</span>
+              </button>
+            </footer>
+          </article>
+        </div>
+
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant mt-6">
+          All properties, prices and availability are fictional for this design concept.
+        </p>
+      </section>
+
+      <!-- YOUR BLEIBEN EXPERIENCE -->
+      <section id="guestTools" class="max-w-7xl mx-auto px-gutter-lg py-10">
+        <div class="flex flex-col gap-gutter-sm mb-6">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">YOUR BLEIBEN EXPERIENCE</span>
+          <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Travel your way.</h2>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant">Private deals, conversational discovery and your trip details.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <button type="button" class="bg-light-surface-container-low/85 text-light-secondary px-gutter-lg py-3 rounded-md border border-light-surface-container-low shadow-sm hover:bg-light-surface-container-low transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Magic Booking  private codes</span>
+          </button>
+          <button type="button" class="bg-light-surface-container-low/85 text-light-secondary px-gutter-lg py-3 rounded-md border border-light-surface-container-low shadow-sm hover:bg-light-surface-container-low transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">AI Concierge</span>
+          </button>
+          <button type="button" class="bg-light-surface-container-low/85 text-light-secondary px-gutter-lg py-3 rounded-md border border-light-surface-container-low shadow-sm hover:bg-light-surface-container-low transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">My Trips</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- THE APP EXPERIENCE -->
+      <section class="max-w-7xl mx-auto px-gutter-lg py-10">
+        <div class="offer-surface rounded-xl border border-light-surface-container-low shadow-xl overflow-hidden grid grid-cols-1 md:grid-cols-2 items-center min-h-[410px]">
+          <div class="relative min-h-[390px] grid place-items-center p-gutter-xl">
+            <div class="w-52 rounded-xl border-4 border-light-secondary bg-pearl p-3.5 shadow-2xl -rotate-6 flex flex-col gap-2.5">
+              <div class="w-14 h-2.5 bg-light-secondary rounded-b-md mx-auto -mt-3.5 mb-1"></div>
+              <img src="assets/img-bc8e026d.png" alt="BLEIBEN app icon" class="w-8 h-8 rounded-sm object-contain">
+              <div data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Your next escape.</div>
+              <div class="rounded-sm overflow-hidden bg-light-surface-container-low shadow-sm border border-light-outline-variant">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrC_OAX2Ud5FQ5OT5k7UxfBexQrw4eGp-LzS1-0GIfkG9X1-tC-sTRwCYTG15wvJug__-vjIgqaq0k9-cMBFyH3CaeZzUpLNgJle3ZZysXSmZa3YXySkpqjVugcYhswyWGc3fDb-C607U_5p0GzP1Ikj83c_L0Xg8FbU8gEoBerPydk5f3zMQ2T9cJkYKB0vECEo76-_Zj5NeJ1BoiFihFBsi7NDVZwlDSjIj43kewiV" alt="The Pine House" class="w-full h-16 object-cover">
+                <div class="p-2 flex flex-col">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">The Pine House</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Mussoorie  Private villa</span>
+                </div>
+              </div>
+              <div class="bg-light-tertiary-container border border-light-surface-container-low rounded-sm p-2.5 flex flex-col gap-0.5">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-tertiary-container">FIRST APP BOOKING</span>
+                <strong data-design-text-token="title-md" class="font-body text-title-md font-bold text-light-on-surface">Extra ?150 off</strong>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-tertiary-container">Exclusive welcome offer</span>
+              </div>
+              <div class="bg-light-primary text-light-on-primary text-center py-2 rounded-sm">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Continue in app</span>
+              </div>
+            </div>
+
+            <div class="hidden sm:flex flex-col gap-1 absolute right-8 bottom-14 bg-light-surface-container-low/90 border border-light-surface-container-low rounded-lg p-4 shadow-xl backdrop-blur-xl">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">APP EXCLUSIVE</span>
+              <strong data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary tabular-nums">?150 OFF</strong>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">First eligible app booking</span>
+            </div>
+          </div>
+
+          <div class="p-10 md:pr-12 flex flex-col items-start gap-gutter-md">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">THE APP EXPERIENCE</span>
+            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface text-balance">Better stays.<br>Even better in the app.</h2>
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant max-w-lg text-pretty">
+              Continue your selected booking in the BLEIBEN app and unlock an additional introductory discount on your first eligible app booking.
+            </p>
+            <button data-action="detail:pine" type="button" class="bg-light-primary text-light-on-primary px-6 py-3.5 rounded-md shadow-md hover:opacity-95 transition-opacity">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Try the app checkout</span>
+            </button>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+              Illustrative offer: 5% off, capped at ?150. Minimum ?2,000.
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- THE WAY WE TRAVEL -->
+      <section id="inspiration" class="max-w-6xl mx-auto px-gutter-lg py-16 text-center">
+        <div class="flex flex-col items-center gap-gutter-sm mb-10">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">THE WAY WE TRAVEL</span>
+          <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">More than a place to sleep.</h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg text-left items-stretch">
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="glass-card border border-light-surface-container-low rounded-lg p-gutter-lg shadow-md flex flex-col gap-gutter-md h-full">
+            <div class="w-12 h-12 rounded-md bg-light-secondary-container border border-light-surface-container-low text-light-secondary grid place-items-center shadow-sm">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+            </div>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Independent stays</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Discover distinctive villas and homestays, each with a character of its own.</p>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="glass-card border border-light-surface-container-low rounded-lg p-gutter-lg shadow-md flex flex-col gap-gutter-md h-full">
+            <div class="w-12 h-12 rounded-md bg-light-secondary-container border border-light-surface-container-low text-light-secondary grid place-items-center shadow-sm">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">verified_user</span>
+            </div>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Book with confidence</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Review your selections and pricing before choosing how to book.</p>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="glass-card border border-light-surface-container-low rounded-lg p-gutter-lg shadow-md flex flex-col gap-gutter-md h-full">
+            <div class="w-12 h-12 rounded-md bg-light-secondary-container border border-light-surface-container-low text-light-secondary grid place-items-center shadow-sm">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">favorite_border</span>
+            </div>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Make it yours</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Save inspiring stays and choose the details that make your trip special.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- FOR INDEPENDENT HOSTS -->
+      <section class="max-w-7xl mx-auto px-gutter-lg pb-16">
+        <div class="glass-card border border-light-surface-container-low rounded-xl px-9 py-9 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-sm">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">FOR INDEPENDENT HOSTS</span>
+            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Hospitality, on your terms.</h2>
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant">Manage your bookings, channel inventory and direct booking presence with BLEIBEN Host.</p>
+          </div>
+          <button id="hostCta" type="button" class="bg-light-primary text-light-on-primary px-6 py-4 rounded-md shadow-md hover:opacity-95 transition-opacity shrink-0">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Discover BLEIBEN Host</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-light-surface-container border-t border-light-surface-container-low px-gutter-lg py-8">
+      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-gutter-md">
+        <a href="#top" aria-label="BLEIBEN home" class="inline-flex items-center gap-2.5 bg-cream-badge border border-light-surface-container-low rounded-md px-3 py-2 shadow-sm">
+          <img src="assets/img-bc8e026d.png" alt="BLEIBEN icon" class="w-10 h-10 rounded-md object-contain">
+          <img src="assets/img-2ec88f67.png" alt="bleiben - Stay Beyond Ordinary" class="w-32 h-auto object-contain">
+        </a>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Private design preview  No real reservation or payment</span>
+      </div>
+    </footer>
+
+  </div>
+
+  <script data-stitch-original-script="e3661b3cabad12ea===../../images/hero.jpg|||b7b7601327e36b56===../../images/cottage.jpg|||789d12f0f544f274===../../images/retreat.jpg">
+    (function () {
+      const scenes = {
+        mountains: { img: 'https://lh3.googleusercontent.com/aida/ALJJyrC1vvB4pZFJUOj39xskvXJAOoMWBFojPBWHjbIpvlhF0cBHKq456KkQR1MRlPdIdwttH0cITPWi8zuboEcKBYU5sPEz2fvPGp8EgxBYyIByK_0YjzvMhMJZbFVVD41GI3o7XkUjc5MB-GCQGJlMybUWVZmrlTOTlDRJ5di56vS47SlOe1nQX0kbVb0Gg20gURhm5jUhNizNg6I7xi8jQf4IQkE3WvE0zF7AyzLXp6w', title: 'The Himalayan edit', desc: 'Forest hideaways, mountain views and slow mornings.', label: 'Explore a mountain stay', num: '01 / 03', id: 'pine' },
+        cottage: { img: 'https://lh3.googleusercontent.com/aida/ALJJyrAZoRYyW4LH0K-u8RfvHdlhI11KZBprmVXAaNChVqD34UysPLWJ6rKWYGl0g-shDh3cCsIDiOEFgiZoeDPkQ1OAdGSxjuBRQsUvUkSum-SPFXzBZuQbO6YdQ7ejuF-WmCuP8YQScyzyb-XpKZcTGeOv5_2HLFpHaZpze__nxJskvzyflN3CEKPrc_guRW65jEc_647Vji2eFTz4NRm-g92OiCt6_6GP7nxPrKvz5SKj5BU', title: 'Slow countryside days', desc: 'Orchards, stone cottages and quieter moments.', label: 'Explore a cottage', num: '02 / 03', id: 'orchard' },
+        retreat: { img: 'https://lh3.googleusercontent.com/aida/ALJJyrCLx5WCanfdUHJx-jn82oZn9iEC_qn2JVJQKm5UByGse608xLNHZL7xpQLcysD0IlmFvG0REeLRlLAEMd0xnC7AGGh455jk9UfxjQLhEgMY4fbFmgHNmwqpCJAS8MaRm6vQrL1S_TDF34uhhhboIhM841BPbf3d9xJrHm5wBVn17ezgW3d0Xy_z5oUZRpIUrjzOazE9CJU3JerplgTH9QMDSaAXGWq7b_1U_3uy-BflDw', title: 'Retreat in style', desc: 'Contemporary architecture, calm gardens and restorative stays.', label: 'Explore a boutique stay', num: '03 / 03', id: 'forest' }
+      };
+      const heroImg = document.getElementById('heroSceneImg');
+      const sceneTitle = document.getElementById('sceneTitle');
+      const sceneDesc = document.getElementById('sceneDesc');
+      const sceneCta = document.getElementById('sceneCta');
+      const sceneLabel = document.getElementById('sceneLabel');
+
+      document.querySelectorAll('[data-scene]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const s = scenes[btn.dataset.scene];
+          if (!s) return;
+          heroImg.src = s.img;
+          sceneTitle.textContent = s.title;
+          sceneDesc.textContent = s.desc;
+          sceneCta.querySelector('span').textContent = s.label;
+          sceneLabel.textContent = s.num;
+          document.querySelectorAll('[data-scene]').forEach(b => {
+            const active = b === btn;
+            b.setAttribute('aria-pressed', String(active));
+            b.classList.toggle('opacity-70', !active);
+            b.classList.toggle('border-2', active);
+          });
+        });
+      });
+
+      const saved = new Set();
+      const savedCount = document.getElementById('savedCount');
+      document.querySelectorAll('.heart-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.action.split(':')[1];
+          const icon = btn.querySelector('.material-symbols-outlined');
+          if (saved.has(id)) {
+            saved.delete(id);
+            icon.textContent = 'favorite_border';
+            icon.style.fontVariationSettings = "'FILL' 0";
+          } else {
+            saved.add(id);
+            icon.textContent = 'favorite';
+            icon.style.fontVariationSettings = "'FILL' 1";
+          }
+          savedCount.textContent = String(saved.size);
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

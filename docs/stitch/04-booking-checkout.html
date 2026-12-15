@@ -1,0 +1,345 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BLEIBEN - Booking &amp; Checkout</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'bleiben-emerald': '#0E4C43',
+        'on-bleiben-emerald': '#FFFFFF',
+        'bleiben-amber': '#F4AA35',
+        'champagne': '#E5CFAA',
+        'pearl': '#FCFBF8',
+        'cream-badge': '#F9F5EE',
+        'light-primary': '#0E4C43',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D7E6D9',
+        'light-on-primary-container': '#0E4C43',
+        'light-secondary': '#415C82',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DFEBFE',
+        'light-on-secondary-container': '#2B3E58',
+        'light-tertiary': '#785626',
+        'light-on-tertiary': '#F1F1F1',
+        'light-tertiary-container': '#FFF7E7',
+        'light-on-tertiary-container': '#70542C',
+        'light-surface': '#F7F8FC',
+        'light-on-surface': '#26364B',
+        'light-surface-container-low': '#FFFFFF',
+        'light-surface-container': '#EDF1F8',
+        'light-surface-container-high': '#E3EAF6',
+        'light-on-surface-variant': '#4E5D75',
+        'light-outline': '#C7D2E2',
+        'light-outline-variant': '#D8E0EC',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '18px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '72px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Buenard"', 'sans-serif'],
+        'headline': ['"Buenard"', 'sans-serif'],
+        'title': ['"Buenard"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '68px', letterSpacing: '-1.8px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-1.0px', fontWeight: '400' }],
+        'headline-lg': ['44px', { lineHeight: '48px', letterSpacing: '-1.2px', fontWeight: '400' }],
+        'headline-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.8px', fontWeight: '400' }],
+        'headline-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '400' }],
+        'title-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'title-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '700' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '1.5px', fontWeight: '700' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'surface-enter': '420ms',
+        'scene-crossfade': '900ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'scene-crossfade': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0.65, 0.3, 1)',
+        'scene-crossfade': 'cubic-bezier(0.25, 0.6, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Buenard:wght@400;700&amp;family=Lato:wght@400;700&amp;family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .lumiere-canvas {
+      background-image:
+        radial-gradient(ellipse at 6% 22%, rgba(216, 230, 255, 0.62) 0%, transparent 34%),
+        radial-gradient(ellipse at 92% 52%, rgba(239, 224, 197, 0.64) 0%, transparent 33%);
+    }
+    .glass-nav {
+      background: linear-gradient(130deg, rgba(255, 255, 255, 0.92) 0%, rgba(247, 250, 255, 0.84) 58%, rgba(242, 237, 223, 0.78) 100%);
+      backdrop-filter: blur(28px) saturate(145%);
+      -webkit-backdrop-filter: blur(28px) saturate(145%);
+    }
+    .glass-card {
+      background: linear-gradient(150deg, rgba(255, 255, 255, 0.94) 0%, rgba(245, 248, 255, 0.90) 70%, rgba(255, 249, 238, 0.84) 100%);
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] lumiere-canvas flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Announcement Bar -->
+    <div class="bg-light-surface-container border-b border-light-outline-variant px-gutter-lg py-2">
+      <div class="max-w-7xl mx-auto flex items-center justify-between gap-gutter-md">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">STAY BEYOND ORDINARY</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Private design preview  Sample listings</span>
+      </div>
+    </div>
+
+    <!-- Contextual Task-Flow Header -->
+    <div class="px-gutter-lg pt-4">
+      <header class="glass-nav max-w-7xl mx-auto rounded-xl border border-light-surface-container-low px-5 py-3 shadow-lg flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-md">
+          <a href="../detail-desktop/PropertyDetailsDesktop.html" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container transition-colors">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">arrow_back</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Back to stay</span>
+          </a>
+          <a href="../home-desktop/HomepageDesktop.html" aria-label="BLEIBEN home" class="inline-flex items-center gap-2.5 bg-cream-badge border border-light-surface-container-low rounded-md px-2.5 py-1.5 shadow-sm shrink-0">
+            <img src="assets/img-bc8e026d.png" alt="BLEIBEN icon" class="w-10 h-10 rounded-md object-contain">
+            <img src="assets/img-2ec88f67.png" alt="bleiben - Stay Beyond Ordinary" class="w-32 h-auto object-contain">
+          </a>
+        </div>
+        <div class="flex items-center gap-2 text-light-primary">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">verified_user</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Encrypted checkout  Instant confirmation</span>
+        </div>
+      </header>
+    </div>
+
+    <!-- Main Checkout Layout -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-gutter-lg py-8">
+      <div class="mb-6 flex flex-col gap-1">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">RESERVATION SUMMARY</span>
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface text-balance">Confirm your stay</h1>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-[1.35fr_0.85fr] gap-gutter-xl items-start">
+
+        <!-- Left Column: Guest & Payment Details -->
+        <div class="flex flex-col gap-gutter-lg">
+
+          <!-- Stay Dates & Guests -->
+          <section class="glass-card border border-light-surface-container-low rounded-xl p-6 shadow-md flex flex-col gap-4">
+            <div class="flex items-center justify-between border-b border-light-outline-variant pb-3">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Trip details</h2>
+              <a href="../detail-desktop/PropertyDetailsDesktop.html" class="text-light-secondary hover:underline">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Edit dates</span>
+              </a>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+              <div class="bg-light-surface-container-low/80 border border-light-outline-variant rounded-md p-3.5">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant block mb-1">DATES</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface tabular-nums">14-16 Dec 2026</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant block">2 nights</span>
+              </div>
+              <div class="bg-light-surface-container-low/80 border border-light-outline-variant rounded-md p-3.5">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant block mb-1">GUESTS</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">4 adults</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant block">Entire villa</span>
+              </div>
+              <div class="bg-light-surface-container-low/80 border border-light-outline-variant rounded-md p-3.5">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant block mb-1">CHECK-IN</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface tabular-nums">2:00 PM</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant block">Self or host welcome</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Guest Information -->
+          <section class="glass-card border border-light-surface-container-low rounded-xl p-6 shadow-md flex flex-col gap-4">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Primary guest</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <div class="flex flex-col gap-1.5">
+                <label for="co-name" class="font-label text-label-md text-light-secondary">Full name</label>
+                <input id="co-name" type="text" value="Aarav Mehta" class="bg-light-surface-container-low border border-light-outline rounded-md px-3.5 py-2.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-0">
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="co-email" class="font-label text-label-md text-light-secondary">Email address</label>
+                <input id="co-email" type="email" value="aarav.mehta@example.in" class="bg-light-surface-container-low border border-light-outline rounded-md px-3.5 py-2.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-0">
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="co-phone" class="font-label text-label-md text-light-secondary">Mobile number</label>
+                <input id="co-phone" type="tel" value="+91 98201 44510" class="bg-light-surface-container-low border border-light-outline rounded-md px-3.5 py-2.5 font-body text-body-md text-light-on-surface tabular-nums focus:border-light-primary focus:ring-0">
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="co-arrival" class="font-label text-label-md text-light-secondary">Estimated arrival</label>
+                <select id="co-arrival" class="bg-light-surface-container-low border border-light-outline rounded-md px-3.5 py-2.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-0">
+                  <option>2:00 PM - 4:00 PM</option>
+                  <option>4:00 PM - 6:00 PM</option>
+                  <option>After 6:00 PM</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <!-- Payment Schedule & Damage Protection -->
+          <section class="glass-card border border-light-surface-container-low rounded-xl p-6 shadow-md flex flex-col gap-4">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Choose how to pay</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <label class="bg-light-primary-container/60 border-2 border-light-primary rounded-lg p-4 cursor-pointer flex items-center gap-3">
+                <input type="radio" name="pay-plan" checked class="text-light-primary focus:ring-0">
+                <div class="flex flex-col gap-0.5">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-primary-container">Pay in full today</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">?17,047  No balance later</span>
+                </div>
+              </label>
+              <label class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-4 cursor-pointer flex items-center gap-3">
+                <input type="radio" name="pay-plan" class="text-light-primary focus:ring-0">
+                <div class="flex flex-col gap-0.5">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">50% advance option</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">?8,524 now  Balance 7 days prior</span>
+                </div>
+              </label>
+            </div>
+
+            <!-- Guest Damage Protection Toggle -->
+            <div class="bg-light-tertiary-container/80 border border-light-outline-variant rounded-lg p-4 flex items-center justify-between gap-4">
+              <div class="flex items-start gap-3">
+                <span class="material-symbols-outlined text-title-md text-light-tertiary mt-0.5" aria-hidden="true">shield</span>
+                <div class="flex flex-col">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-tertiary-container">Guest damage protection</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Covers accidental glassware, linen, or interior mishaps up to ?25,000.</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-tertiary-container tabular-nums">?199</span>
+                <input type="checkbox" checked aria-label="Include guest damage protection" class="w-5 h-5 rounded-sm text-light-primary focus:ring-0">
+              </div>
+            </div>
+          </section>
+
+          <!-- Payment Method -->
+          <section class="glass-card border border-light-surface-container-low rounded-xl p-6 shadow-md flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Payment method</h2>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">UPI  CARD  NETBANKING</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <div class="sm:col-span-2 flex flex-col gap-1.5">
+                <label for="co-card" class="font-label text-label-md text-light-secondary">Card number</label>
+                <input id="co-card" type="text" value="4532   8841" class="bg-light-surface-container-low border border-light-outline rounded-md px-3.5 py-2.5 font-mono text-body-md text-light-on-surface tabular-nums focus:border-light-primary focus:ring-0">
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="co-exp" class="font-label text-label-md text-light-secondary">Expiry</label>
+                <input id="co-exp" type="text" value="09 / 29" class="bg-light-surface-container-low border border-light-outline rounded-md px-3.5 py-2.5 font-mono text-body-md text-light-on-surface tabular-nums focus:border-light-primary focus:ring-0">
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="co-cvv" class="font-label text-label-md text-light-secondary">Security code</label>
+                <input id="co-cvv" type="password" value="842" class="bg-light-surface-container-low border border-light-outline rounded-md px-3.5 py-2.5 font-mono text-body-md text-light-on-surface tabular-nums focus:border-light-primary focus:ring-0">
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Column: Transparent Price Breakdown -->
+        <aside class="glass-card border border-light-surface-container-low rounded-xl p-6 shadow-xl flex flex-col gap-5 sticky top-6">
+          <div class="flex items-center gap-4 pb-4 border-b border-light-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC_OAX2Ud5FQ5OT5k7UxfBexQrw4eGp-LzS1-0GIfkG9X1-tC-sTRwCYTG15wvJug__-vjIgqaq0k9-cMBFyH3CaeZzUpLNgJle3ZZysXSmZa3YXySkpqjVugcYhswyWGc3fDb-C607U_5p0GzP1Ikj83c_L0Xg8FbU8gEoBerPydk5f3zMQ2T9cJkYKB0vECEo76-_Zj5NeJ1BoiFihFBsi7NDVZwlDSjIj43kewiV" alt="The Pine House" class="w-24 h-20 rounded-md object-cover shrink-0">
+            <div class="flex flex-col gap-0.5">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-tertiary">MUSSOORIE  VILLA</span>
+              <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">The Pine House</h3>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">4.94  42 verified stays</span>
+            </div>
+          </div>
+
+          <!-- Coupon Code -->
+          <div class="flex flex-col gap-2">
+            <label for="co-coupon" class="font-label text-label-md text-light-secondary">Private or promo code</label>
+            <div class="flex gap-2">
+              <input id="co-coupon" type="text" placeholder="e.g. MAGICDEMO" class="flex-1 bg-light-surface-container-low border border-light-outline rounded-md px-3 py-2 font-mono text-body-md text-light-on-surface focus:border-light-primary focus:ring-0">
+              <button type="button" class="px-4 py-2 rounded-md bg-light-secondary-container text-light-on-secondary-container hover:opacity-90 transition-opacity">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Apply</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Price Breakdown -->
+          <div class="flex flex-col gap-2.5 border-t border-light-outline-variant pt-4 tabular-nums">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">?8,499  2 nights</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">?16,998</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Guest damage protection</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">?199</span>
+            </div>
+            <div class="flex items-center justify-between text-light-primary">
+              <span data-design-text-token="body-md" class="font-body text-body-md">App-exclusive offer</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md font-bold">-?150</span>
+            </div>
+            <div class="flex items-center justify-between pt-3 border-t border-light-outline-variant">
+              <span data-design-text-token="title-md" class="font-body text-title-md font-bold text-light-on-surface">Total (INR)</span>
+              <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-secondary">?17,047</span>
+            </div>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Includes all local hospitality taxes.</span>
+          </div>
+
+          <a href="../trips-desktop/MyTripsDesktop.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full bg-light-primary text-light-on-primary py-3.5 px-6 rounded-md text-center shadow-md hover:opacity-95 transition-opacity">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Confirm &amp; pay ?17,047</span>
+          </a>
+
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-center text-pretty">Free cancellation up to 48 hours before check-in.</p>
+        </aside>
+
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-light-surface-container border-t border-light-surface-container-low px-gutter-lg py-8">
+      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-gutter-md">
+        <a href="../home-desktop/HomepageDesktop.html" aria-label="BLEIBEN home" class="inline-flex items-center gap-2.5 bg-cream-badge border border-light-surface-container-low rounded-md px-3 py-2 shadow-sm">
+          <img src="assets/img-bc8e026d.png" alt="BLEIBEN icon" class="w-10 h-10 rounded-md object-contain">
+          <img src="assets/img-2ec88f67.png" alt="bleiben - Stay Beyond Ordinary" class="w-32 h-auto object-contain">
+        </a>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Private design preview  No real reservation or payment</span>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

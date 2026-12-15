@@ -169,7 +169,7 @@ function MenuTile({ entry, onTap }: { entry: MenuEntry; onTap: () => void }) {
       <span className="grow">
         <span className="row" style={{ gap: 6 }}>
           <span style={{ fontSize: 14.5, fontWeight: 600 }}>{entry.title}</span>
-          {entry.badge ? <span style={{ padding: "1px 6px", borderRadius: 999, background: "rgba(188,116,87,.12)", fontSize: 10.5, fontWeight: 600, color: "var(--clay)" }}>{entry.badge}</span> : null}
+          {entry.badge ? <span style={{ padding: "1px 6px", borderRadius: 999, background: "rgba(244,170,53,.18)", fontSize: 10.5, fontWeight: 700, color: "var(--tertiary)" }}>{entry.badge}</span> : null}
         </span>
         <span style={{ display: "block", fontSize: 12.5, color: "var(--muted)", lineHeight: 1.35 }}>{entry.subtitle}</span>
       </span>
@@ -181,9 +181,9 @@ const MenuHeading = ({ text }: { text: string }) => <div style={{ padding: "0 10
 
 function PromoCard({ eyebrow, title, body, action, onTap }: { eyebrow: string; title: string; body: string; action: string; onTap: () => void }) {
   return (
-    <button onClick={onTap} className="col hover-promo" style={{ padding: 20, borderRadius: 16, background: "var(--night)", border: "none", textAlign: "left", cursor: "pointer", height: "100%", alignItems: "flex-start" }}>
-      <span style={{ fontSize: 11, letterSpacing: 1.3, fontWeight: 600, color: "#F2B28E" }}>{eyebrow.toUpperCase()}</span>
-      <span style={{ marginTop: 10, fontSize: 18, fontWeight: 600, color: "#fff", lineHeight: 1.25 }}>{title}</span>
+    <button onClick={onTap} className="col hover-promo" style={{ padding: 20, borderRadius: 18, background: "linear-gradient(140deg, #2d4058 0%, #415c82 100%)", border: "1px solid rgba(255,255,255,.4)", textAlign: "left", cursor: "pointer", height: "100%", alignItems: "flex-start" }}>
+      <span style={{ fontSize: 11, letterSpacing: 1.5, fontWeight: 700, color: "var(--champagne)" }}>{eyebrow.toUpperCase()}</span>
+      <span style={{ marginTop: 10, fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 400, color: "#fff", lineHeight: 1.2 }}>{title}</span>
       <span style={{ marginTop: 8, fontSize: 13, color: "rgba(255,255,255,.7)", lineHeight: 1.4 }}>{body}</span>
       <span style={{ marginTop: 16, fontWeight: 600, color: "#fff" }}>{action}</span>
     </button>
@@ -224,7 +224,7 @@ function Dropdown({ label, open, setOpen, children }: { label: string; open: boo
         <Icon name="expand_more" size={18} className="nav-caret" />
       </button>
       {open ? (
-        <div ref={panel} className="nav-panel" style={{ position: "absolute", top: "calc(100% + 8px)", left: shift, background: "#fff", borderRadius: 20, boxShadow: "0 12px 40px rgba(32,60,49,.25)", zIndex: 200 }}>
+        <div ref={panel} className="nav-panel" style={{ position: "absolute", top: "calc(100% + 8px)", left: shift, background: "linear-gradient(150deg,#fff 0%,#f8faff 70%,#fffaf2 100%)", border: "1px solid #fff", borderRadius: 24, boxShadow: "0 25px 50px -12px rgba(38,54,75,.3)", zIndex: 200 }}>
           {children}
         </div>
       ) : null}
@@ -241,9 +241,9 @@ function HomeNavBar({ onLink, onLogin, onSignUp, onAccount, onMenu, onLogo, init
     onLink(l);
   };
   return (
-    <div style={{ height: 72, padding: `0 ${gutter}px`, background: "rgba(255,255,255,.88)", backdropFilter: "saturate(1.4) blur(8px)", borderBottom: "1px solid var(--line)", flexShrink: 0, position: "relative", zIndex: 100 }}>
-      <div className="row" style={{ maxWidth: HOME_MAX, margin: "0 auto", height: "100%" }}>
-        <button onClick={onLogo} style={{ background: "none", border: "none", padding: "6px 0", cursor: "pointer" }}>
+    <div style={{ height: 84, padding: `10px ${Math.max(gutter - 14, 10)}px`, background: "transparent", flexShrink: 0, position: "relative", zIndex: 100 }}>
+      <div className="row glass-nav" style={{ maxWidth: HOME_MAX + 28, margin: "0 auto", height: "100%", padding: "0 12px 0 10px", borderRadius: 24, boxShadow: "0 10px 30px -8px rgba(38,54,75,.18)" }}>
+        <button onClick={onLogo} className="side-brand" style={{ padding: "6px 12px 6px 7px", cursor: "pointer", borderRadius: 14 }}>
           <BleibenWordmark />
         </button>
         <span className="grow" />

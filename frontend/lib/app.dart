@@ -66,7 +66,7 @@ class BleibenApp extends StatelessWidget {
   static String? _hostSection(String route) {
     final m = RegExp(r'^/host(?:/([a-z]+))?/?$').firstMatch(route.split('?').first);
     if (m == null) return null;
-    final key = m.group(1) ?? 'properties';
+    final key = m.group(1) ?? 'dashboard';
     return hostSections.any((s) => s.key == key) ? key : 'properties';
   }
 
@@ -108,7 +108,7 @@ class BleibenApp extends StatelessWidget {
             onLogin: () => openAuth(register: false),
             onSignUp: () => openAuth(register: true),
             onAccountSettings: openAccountSettings,
-            onHostControlCenter: () => Navigator.of(context).pushNamed('/host/properties'),
+            onHostControlCenter: () => Navigator.of(context).pushNamed('/host/dashboard'),
             onLogout: auth.logout,
           );
         },

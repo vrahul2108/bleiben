@@ -3,8 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp, useAuth } from "@/components/app-provider";
-import { AccountMenu } from "@/components/account-menu";
-import { BleibenWordmark } from "@/components/brand";
+import { GuestPage } from "@/components/guest-shell";
 import { Button, Icon, Loading, useWidth } from "@/components/ui";
 import { ApiException, Json } from "@/lib/api";
 import { mediaUrl } from "@/lib/config";
@@ -17,6 +16,9 @@ const SECTIONS: { key: string; title: string }[] = [
   { key: "completed", title: "Completed" },
   { key: "cancelled", title: "Cancelled" },
 ];
+
+/** Stitch tabs: what's ahead vs. what's done. */
+const TABS: Record<"upcoming" | "past", string[]> = { upcoming: ["ongoing", "upcoming", "requests"], past: ["completed", "cancelled"] };
 
 /** How many cards a section shows before "View all". */
 const PREVIEW = 3;
@@ -48,7 +50,6 @@ export function TripsScreen() {
   const auth = useAuth();
   const router = useRouter();
   const width = useWidth();
-  const pad = width >= 900 ? 32 : 14;
   // Sign-in lives in the browser: wait for the first browser render (matches the server HTML).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -57,6 +58,7 @@ export function TripsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [reload, setReload] = useState(0);
+  const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
 
   useEffect(() => {
     if (!signedIn) return;
@@ -135,83 +137,103 @@ export function TripsScreen() {
   else
     body = (
       <div className="col" style={{ gap: 30 }}>
-        {SECTIONS.map((s) => {
+        {SECTIONS.filter((s) => TABS[tab].includes(s.key)).map((s) => {
           const list = ((data.sections?.[s.key] as Json[]) ?? []) as Json[];
           if (!list.length) return null;
           const all = open[s.key] || list.length <= PREVIEW;
           return (
             <section key={s.key} id={`trips-${s.key}`}>
-              <div className="row" style={{ marginBottom: 12 }}>
-                <div style={{ fontSize: 20, fontWeight: 700 }}>
-                  {s.title} <span className="muted" style={{ fontWeight: 500, fontSize: 15 }}>{`(${list.length})`}</span>
-                </div>
+              <div className="row" style={{ marginBottom: 14 }}>
+                <h2 className="t-title-lg" style={{ margin: 0 }}>
+                  {s.title} <span className="t-body-sm" style={{ fontSize: 14 }}>{`(${list.length})`}</span>
+                </h2>
                 <span className="grow" />
                 {list.length > PREVIEW ? (
-                  <Button kind="text" onClick={() => setOpen((o) => ({ ...o, [s.key]: !o[s.key] }))}>
+                  <Button kind="text" small onClick={() => setOpen((o) => ({ ...o, [s.key]: !o[s.key] }))}>
                     {all ? "Show less" : "View all"}
                   </Button>
                 ) : null}
               </div>
-              <div style={{ display: "grid", gap: 18, gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
+              <div className="col" style={{ gap: 18 }}>
                 {(all ? list : list.slice(0, PREVIEW)).map((t) => (
-                  <TripCard key={`${t.code}`} t={t} onOpen={() => details(t)} />
+                  <TripCard key={`${t.code}`} t={t} wide={width >= 760} onOpen={() => details(t)} onStay={t.slug ? () => router.push(`/p/${t.slug}`) : undefined} />
                 ))}
               </div>
             </section>
           );
         })}
+        {SECTIONS.filter((s) => TABS[tab].includes(s.key)).every((s) => !((data.sections?.[s.key] as Json[]) ?? []).length) ? (
+          <Empty icon="luggage" title={tab === "upcoming" ? "Nothing coming up" : "No past trips yet"} text={tab === "upcoming" ? "Your next stay will show up here once you book it." : "Stays you have finished or cancelled show up here."}>
+            <Button onClick={() => router.push("/stays")}>Explore stays</Button>
+          </Empty>
+        ) : null}
       </div>
     );
 
+  const count = (k: "upcoming" | "past") => (data ? TABS[k].reduce((n, key) => n + (((data.sections?.[key] as Json[]) ?? []).length), 0) : 0);
+  const hasTrips = signedIn && data != null && !error && Number(data.total) > 0;
+
   return (
-    <div className="col" style={{ minHeight: "100vh", background: "#fff" }}>
-      <div className="row" style={{ padding: `12px ${pad}px`, borderBottom: "1px solid var(--border)" }}>
-        <button onClick={() => router.push("/")} style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}>
-          <BleibenWordmark />
-        </button>
-        <span className="grow" />
-        <Button kind="text" icon="travel_explore" onClick={() => router.push("/stays")}>
-          Book your stay
-        </Button>
-        <span style={{ width: 8 }} />
-        <AccountMenu returnTo="/trips" />
-      </div>
-      <div style={{ width: "100%", maxWidth: 1200, margin: "0 auto", padding: `22px ${pad}px 40px` }}>
-        <div className="display" style={{ fontSize: width >= 700 ? 32 : 26, fontWeight: 600, marginBottom: 20 }}>
-          Trips
+    <GuestPage active="trips" returnTo="/trips">
+      <div className="g-wrap" style={{ paddingTop: 36 }}>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-end", gap: 16, flexWrap: "wrap", paddingBottom: 20, marginBottom: 28, borderBottom: "1px solid var(--outline-variant, #d8e0ec)" }}>
+          <div>
+            <div className="t-eyebrow">Guest itinerary</div>
+            <h1 className="t-headline-lg" style={{ margin: "8px 0 0" }}>
+              My Trips
+            </h1>
+          </div>
+          {hasTrips ? (
+            <div className="row" style={{ gap: 8 }} role="tablist">
+              <button id="trips-tab-upcoming" role="tab" aria-selected={tab === "upcoming"} className={`g-chip${tab === "upcoming" ? " on" : ""}`} onClick={() => setTab("upcoming")}>
+                {`Upcoming (${count("upcoming")})`}
+              </button>
+              <button id="trips-tab-past" role="tab" aria-selected={tab === "past"} className={`g-chip${tab === "past" ? " on" : ""}`} onClick={() => setTab("past")}>
+                {`Past & cancelled (${count("past")})`}
+              </button>
+            </div>
+          ) : null}
         </div>
         {body}
       </div>
-    </div>
+    </GuestPage>
   );
 }
 
-function TripCard({ t, onOpen }: { t: Json; onOpen: () => void }) {
+function TripCard({ t, wide, onOpen, onStay }: { t: Json; wide: boolean; onOpen: () => void; onStay?: () => void }) {
+  const again = t.section === "completed" || t.section === "cancelled";
   return (
-    <div id={`trip-${t.code}`} onClick={onOpen} style={{ cursor: "pointer", borderRadius: 18, border: "1px solid var(--line)", boxShadow: "var(--elev-1)", padding: 8, background: "#fff" }}>
-      <div className="center" style={{ position: "relative", aspectRatio: "1.6", borderRadius: 12, overflow: "hidden", background: "var(--sage)" }}>
+    <article id={`trip-${t.code}`} className="g-card" style={{ display: "grid", gridTemplateColumns: wide ? "220px minmax(0,1fr) auto" : "1fr", gap: wide ? 24 : 14, padding: 12, alignItems: "center", borderRadius: 24 }}>
+      <div className="center" onClick={onOpen} style={{ position: "relative", aspectRatio: wide ? "4 / 3" : "1.8", borderRadius: 16, overflow: "hidden", background: "var(--surface-high, #e3eaf6)", cursor: "pointer" }}>
         {t.cover_photo ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={mediaUrl(`${t.cover_photo}`)} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
         ) : (
           <Icon name="home_work" size={38} color="var(--forest)" />
         )}
-        <span style={{ position: "absolute", top: 10, left: 10 }}>
+      </div>
+      <div className="col" style={{ gap: 6, minWidth: 0, padding: wide ? 0 : "0 4px" }}>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <span className="mono" style={{ fontSize: 11, padding: "3px 8px", borderRadius: 6, background: "var(--surface, #edf1f8)", color: "var(--muted)" }}>{`${t.code}`}</span>
           <StatusChip t={t} />
-        </span>
-      </div>
-      <div style={{ padding: "8px 4px 4px" }}>
-        <div className="ellipsis" style={{ fontWeight: 700, fontSize: 15 }}>{`${t.property}`}</div>
-        {t.location ? <div className="ellipsis muted" style={{ fontSize: 13 }}>{`${t.location}`}</div> : null}
-        <div style={{ fontSize: 13, marginTop: 4 }}>{datesText(t)}</div>
-        <div className="muted" style={{ fontSize: 13 }}>{guestsText(t)}</div>
-        <div className="row" style={{ marginTop: 6 }}>
-          <b>{money(Number(t.total))}</b>
-          <span className="grow" />
-          {t.host ? <span className="muted ellipsis" style={{ fontSize: 12.5, maxWidth: "60%" }}>{`Hosted by ${t.host}`}</span> : null}
         </div>
+        <h3 className="t-headline-md ellipsis" style={{ margin: 0 }}>{`${t.property}${t.location ? ` · ${t.location}` : ""}`}</h3>
+        <div style={{ fontSize: 13.5 }}>
+          {datesText(t)} · {guestsText(t)} · <b>{`Total ${money(Number(t.total))}`}</b>
+        </div>
+        <div className="t-body-sm">{[t.room, t.host ? `Host: ${t.host}` : null, t.check_in_time ? `Check-in from ${t.check_in_time}` : null].filter(Boolean).join(" · ")}</div>
       </div>
-    </div>
+      <div className="col" style={{ gap: 8, minWidth: wide ? 180 : 0, padding: wide ? "0 12px 0 0" : "0 4px 4px" }}>
+        <Button id={`trip-details-${t.code}`} block icon="receipt_long" onClick={onOpen}>
+          View stay details
+        </Button>
+        {onStay ? (
+          <Button block kind="outline" onClick={onStay}>
+            {again ? "Book again" : "View stay"}
+          </Button>
+        ) : null}
+      </div>
+    </article>
   );
 }
 

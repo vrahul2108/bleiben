@@ -6,3 +6,9 @@ process.env.NEW_HOST_TRIAL_DAYS ??= "14";
 // that a local .env may configure (dotenv doesn't override set variables).
 process.env.BILLING_RAZORPAY_KEY_ID = "";
 process.env.BILLING_RAZORPAY_KEY_SECRET = "";
+// Tests never upload to a real Cloudinary account that a local .env may configure;
+// photos go to the local /media store (tests/cloudinary.test.js uses a fake API).
+process.env.CLOUDINARY_URL = "";
+process.env.CLOUDINARY_CLOUD_NAME = "";
+process.env.CLOUDINARY_API_KEY = "";
+process.env.CLOUDINARY_API_SECRET = "";

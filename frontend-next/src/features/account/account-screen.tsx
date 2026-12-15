@@ -3,7 +3,8 @@
 import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp, useAuth } from "@/components/app-provider";
-import { AccountMenuButton, BleibenWordmark, runAccountAction, showAccountSheet } from "@/components/brand";
+import { AccountMenuButton, runAccountAction, showAccountSheet } from "@/components/brand";
+import { GuestNav } from "@/components/guest-shell";
 import { openWizardRoute } from "../stays/wizard-route";
 import { pickDate } from "@/components/date-picker";
 import { Button, Icon, Loading, SelectField, SwitchTile, TextField, useWidth } from "@/components/ui";
@@ -100,16 +101,8 @@ export function AccountSettingsScreen() {
     </div>
   );
   return (
-    <div className="col" style={{ minHeight: "100vh", background: "var(--canvas)" }}>
-      <div className="row" style={{ height: 72, background: "#fff", padding: `0 ${topWide ? 48 : 16}px`, borderBottom: "1px solid var(--line)", flexShrink: 0 }}>
-        <button onClick={() => router.back()} style={{ background: "none", border: "none", padding: "6px 0", cursor: "pointer" }}>
-          <BleibenWordmark />
-        </button>
-        <span className="grow" />
-        {/* Placeholder for now, like the rest of the menu. */}
-        {topWide ? <span style={{ fontSize: 15, fontWeight: 500, marginRight: 24 }}>List Your Property</span> : null}
-        <AccountMenuButton onPressed={openMenu} initial={initialOf(auth.displayName)} />
-      </div>
+    <div className="col g-page">
+      <GuestNav active="account" returnTo="/account" menu={<AccountMenuButton onPressed={openMenu} initial={initialOf(auth.displayName)} />} />
       <div style={{ padding: `${wide ? 40 : 20}px ${wide ? 32 : 16}px` }}>
         <div style={{ maxWidth: 1140, margin: "0 auto" }}>
           {wide ? (
@@ -462,7 +455,7 @@ function TeamAndRoles({ auth }: { auth: AuthController }) {
       <div style={{ fontSize: 17, fontWeight: 500, marginBottom: 8 }}>Roles</div>
       <div className="wrap" style={{ gap: 12, alignItems: "stretch" }}>
         {ORG_ROLES.map((r) => (
-          <div key={r.value} style={{ width: 250, padding: 14, borderRadius: 14, background: r.value === m.role ? "rgba(27,68,53,.07)" : "#fff" }}>
+          <div key={r.value} style={{ width: 250, padding: 14, borderRadius: 14, background: r.value === m.role ? "rgba(14,76,67,.07)" : "#fff" }}>
             <div style={{ fontSize: 15, fontWeight: 600 }}>{r.label}</div>
             <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>{r.description}</div>
           </div>

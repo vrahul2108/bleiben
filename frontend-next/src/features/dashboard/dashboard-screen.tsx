@@ -52,15 +52,15 @@ export function Grid({ cards, cols, gap = 12 }: { cards: ReactNode[]; cols: numb
 
 export function Card({ title, children, trailing, help, id, style }: { title: string; children: ReactNode; trailing?: ReactNode; help?: string; id?: string; style?: CSSProperties }) {
   return (
-    <div id={id} className="col" style={{ padding: 16, background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)", ...style }}>
-      <div className="row" style={{ gap: 8 }}>
-        <span className="grow" style={{ fontSize: 16, fontWeight: 700 }}>
+    <div id={id} className="col dash-card" style={style}>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <span className="dash-card-title" style={{ flex: "1 1 180px" }}>
           {title}
         </span>
         {trailing}
       </div>
-      {help ? <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{help}</div> : null}
-      <div style={{ height: 10 }} />
+      {help ? <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>{help}</div> : null}
+      <div style={{ height: 14 }} />
       {children}
     </div>
   );
@@ -90,6 +90,7 @@ function NewBookingsPanel({ api, membership, onOpenSection, onChanged }: { api: 
   const [items, setItems] = useState<Json[]>([]);
   const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -134,13 +135,15 @@ function NewBookingsPanel({ api, membership, onOpenSection, onChanged }: { api: 
   };
 
   if (items.length === 0) return null;
-  const shown = items.slice(0, 5);
+  const shown = items.slice(0, expanded ? 5 : 3);
   const more = total - shown.length;
   return (
-    <div id="new-bookings" className="col" style={{ marginBottom: 10, padding: "12px 14px", background: "#fff", border: "1px solid var(--forest)", borderRadius: "var(--r-card)", gap: 4 }}>
-      <div className="row" style={{ gap: 8 }}>
-        <Icon name="add_task" size={20} color="var(--forest)" />
-        <span className="grow" style={{ fontWeight: 700 }}>{total === 1 ? "You have a new booking" : `You have ${total} new bookings`}</span>
+    <div id="new-bookings" className="col dash-notice">
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <span className="dash-notice-icon">
+          <Icon name="add_task" size={18} color="var(--forest)" />
+        </span>
+        <span className="grow" style={{ fontWeight: 700, minWidth: 160 }}>{total === 1 ? "You have a new booking" : `You have ${total} new bookings`}</span>
         <Button kind="text" small onClick={() => onOpenSection("inbox")}>
           Open inbox
         </Button>
@@ -149,7 +152,7 @@ function NewBookingsPanel({ api, membership, onOpenSection, onChanged }: { api: 
         </Button>
       </div>
       {shown.map((n) => (
-        <div key={n.id} className="row" style={{ gap: 10, padding: "6px 0", borderTop: "1px solid var(--border)" }}>
+        <div key={n.id} className="row dash-notice-row">
           <button onClick={() => open(n)} className="grow" style={{ minWidth: 0, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>
             <span className="ellipsis" style={{ display: "block", fontWeight: 600 }}>
               {n.title}
@@ -159,7 +162,7 @@ function NewBookingsPanel({ api, membership, onOpenSection, onChanged }: { api: 
             </span>
           </button>
           {n.booking_id != null && membership.can("bookings.read") ? (
-            <Button kind="outline" small onClick={() => open(n)}>
+            <Button kind="outline" small className="dash-notice-view" onClick={() => open(n)}>
               View booking
             </Button>
           ) : null}
@@ -168,7 +171,16 @@ function NewBookingsPanel({ api, membership, onOpenSection, onChanged }: { api: 
           </button>
         </div>
       ))}
-      {more > 0 ? <div style={{ fontSize: 12.5, color: "var(--muted)", paddingTop: 4 }}>{`+${more} more in the Inbox`}</div> : null}
+      {more > 0 ? (
+        <div className="row" style={{ gap: 8, paddingTop: 6 }}>
+          {!expanded && items.length > 3 ? (
+            <Button kind="text" small onClick={() => setExpanded(true)}>
+              Show more
+            </Button>
+          ) : null}
+          <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{`+${more} more in the Inbox`}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -177,6 +189,8 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
   const app = useApp();
   const width = useWidth();
   const wide = width >= 1150;
+  /** Today gets its own column only when the figures still have room beside it. */
+  const side = width >= 1440;
   const [period, setPeriod] = useState("last_30");
   const [count, setCount] = useState("check_in");
   const [custom, setCustom] = useState<DateRange | null>(null);
@@ -264,8 +278,8 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
 
   // Quick actions
   const tile = (t: string, sub: string, icon: string, onTap: (() => void) | undefined, id: string) => (
-    <button key={id} id={id} onClick={onTap} className="row card" style={{ padding: 14, gap: 12, cursor: "pointer", textAlign: "left" }}>
-      <span className="avatar" style={{ width: 36, height: 36, background: "var(--sage)" }}>
+    <button key={id} id={id} onClick={onTap} className="row dash-tile">
+      <span className="dash-tile-icon">
         <Icon name={icon} size={18} color="var(--forest)" />
       </span>
       <span className="grow">
@@ -289,12 +303,12 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
   const props = (f.properties as Json[]) ?? [];
   const drop = (label: string, value: string, items: Record<string, string> | [string, string][], on: (v: string) => void, w = 180) => {
     const pairs = Array.isArray(items) ? items : Object.entries(items);
-    return <SelectField dense label={label} value={pairs.some(([k]) => k === value) ? value : pairs[0]?.[0]} options={pairs.map(([v, l]) => ({ value: v, label: l }))} onChange={on} style={{ width: w }} />;
+    return <SelectField dense label={label} value={pairs.some(([k]) => k === value) ? value : pairs[0]?.[0]} options={pairs.map(([v, l]) => ({ value: v, label: l }))} onChange={on} style={{ width: "100%", minWidth: 0, maxWidth: w * 2 }} />;
   };
+  const filtered = city || property || period !== "last_30" || count !== "check_in";
   const filtersRow = (
-    <div className="wrap" style={{ gap: 10 }}>
-      <span className="muted">Showing</span>
-      {drop("Count bookings by", count, countBy, setCount)}
+    <div id="dash-filters" className="dash-filters">
+      <div className="dash-filter-grid">
       {drop(
         "Period",
         period,
@@ -310,13 +324,21 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
         },
         160,
       )}
-      <span style={{ fontWeight: 600 }}>{`${prettyDate(r.from)} – ${prettyDate(r.to, true)}`}</span>
-      <span style={{ color: "var(--muted)", fontSize: 13 }}>{`vs ${prettyDate(cmp.from)} – ${prettyDate(cmp.to)}`}</span>
+      {drop("Count bookings by", count, countBy, setCount)}
       {drop("Location", city, [["", "All locations"], ...cities.map((c): [string, string] => [c, c])], setCity, 160)}
       {drop("Property", property, [["", `All properties (${props.length})`], ...props.map((p): [string, string] => [`${p.id}`, p.title as string])], setProperty, 200)}
-      {city || property || period !== "last_30" || count !== "check_in" ? (
+      </div>
+      <div className="dash-filter-foot">
+        <span className="row" style={{ gap: 8, flexWrap: "wrap", minWidth: 0 }}>
+          <Icon name="calendar_today" size={16} color="var(--forest)" />
+          <span style={{ fontWeight: 600 }}>{`${prettyDate(r.from)} – ${prettyDate(r.to, true)}`}</span>
+          <span style={{ color: "var(--muted)", fontSize: 13 }}>{`vs ${prettyDate(cmp.from)} – ${prettyDate(cmp.to)}`}</span>
+        </span>
+        <span className="row" style={{ gap: 6, marginLeft: "auto" }}>
+      {filtered ? (
         <Button
           kind="text"
+          small
           onClick={() => {
             setCity("");
             setProperty("");
@@ -330,81 +352,9 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
       <Button id="refresh-figures" kind="outline" icon="refresh" small disabled={loading} onClick={load}>
         Refresh figures
       </Button>
-    </div>
-  );
-
-  // Overviews
-  let overviews: ReactNode = null;
-  if (d.overview != null) {
-    const o = d.overview;
-    const p = d.payments;
-    const inv = d.inventory;
-    const src = o.by_source;
-    overviews = (
-      <Grid
-        cols={width >= 1150 ? 3 : width >= 700 ? 2 : 1}
-        cards={[
-          <Card key="b" id="booking-overview" title="Bookings" help="In the selected period">
-            {stat("Total reservations", `${o.total}`, undefined, "ov-total")}
-            {stat("Booked today", `${o.booked_today}`)}
-            {stat("Upcoming stays", `${o.upcoming}`)}
-            {stat("Confirmed", `${o.confirmed}`, "var(--success)")}
-            {stat("Pending", `${o.pending}`, "var(--warning-ink)")}
-            {stat("Cancelled", `${o.cancelled}`, "var(--danger)")}
-            {stat("Direct · OTA · Manual", `${src.direct} · ${src.ota} · ${src.manual}`)}
-          </Card>,
-          <Card key="p" id="payment-overview" title="Payments" help="In the selected period">
-            {stat("Total booking value", money(p.booking_value))}
-            {stat("Advance collected", money(p.collected), "var(--success)")}
-            {stat("Pending balances", money(p.pending_balance), "var(--warning-ink)")}
-            {stat("Paid online", money(p.online_paid))}
-            {stat("Failed payments", `${p.failed_count}${p.failed_count > 0 ? ` · ${money(p.failed_amount)}` : ""}`, p.failed_count > 0 ? "var(--danger)" : undefined)}
-          </Card>,
-          <Card key="i" id="property-overview" title="Properties today" help={`${inv.properties} properties · ${inv.rooms} rooms · ${inv.units} units`}>
-            {stat("Available units", `${inv.available}`, "var(--success)")}
-            {stat("Booked units", `${inv.booked}`)}
-            {stat("Blocked units", `${inv.blocked}`, "var(--muted)")}
-            <hr className="divider" style={{ margin: "8px 0" }} />
-            {(inv.by_property as Json[]).slice(0, 5).map((x) => stat(`${x.title}`, `${x.available} of ${x.units} free`))}
-          </Card>,
-        ]}
-      />
-    );
-  }
-
-  // KPIs
-  const k = d.kpis;
-  const kpi = (title: string, value: string, sub: string, ch: ReactNode, help: string, id: string) => (
-    <div key={id} id={id} style={{ padding: 14, background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)" }}>
-      <div className="row">
-        <span className="grow" style={{ fontSize: 13.5, color: "var(--muted)" }}>
-          {title}
-        </span>
-        <span title={help} style={{ display: "inline-flex" }}>
-          <Icon name="info" size={15} color="var(--hint)" />
-        </span>
-      </div>
-      <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em", fontSize: 22, fontWeight: 600, marginTop: 4 }}>{value}</div>
-      <div className="row" style={{ gap: 6, marginTop: 2 }}>
-        {ch}
-        <span className="grow ellipsis" style={{ fontSize: 12.5, color: "var(--muted)" }}>
-          {sub}
         </span>
       </div>
     </div>
-  );
-  const kpis = (
-    <Grid
-      cols={width >= 700 ? 3 : 2}
-      cards={[
-        kpi("Net revenue", money(k.revenue.value), `Stay ${compactMoney(k.revenue.stay)} · Extras ${compactMoney(k.revenue.extras)}`, change(k.revenue.change), "Sum of the payout recorded against every booking in the period", "kpi-revenue"),
-        kpi("Expenses", money(k.expenses.value), k.expenses.pct_of_revenue == null ? "No revenue yet" : `${k.expenses.pct_of_revenue}% of revenue`, change(k.expenses.change, { inverse: true }), "Everything recorded as a cost against these properties, across all categories", "kpi-expenses"),
-        kpi("Net operating income", money(k.noi.value), k.noi.margin == null ? "—" : `${k.noi.margin}% margin`, change(k.noi.change), "Net revenue − expenses", "kpi-noi"),
-        kpi("Occupancy", `${k.occupancy.value}%`, `${k.occupancy.booked_nights} of ${k.occupancy.available_nights} nights`, change(k.occupancy.change_pts, { pts: true }), "Share of available time actually booked. A deliberately blocked night still counts as available time", "kpi-occupancy"),
-        kpi("Net ADR", money(k.adr.value), "per booked night", change(k.adr.change), "Net revenue per booked night", "kpi-adr"),
-        kpi("Net RevPAR", money(k.revpar.value), "per available night", change(k.revpar.change), "Net revenue per available night, booked or not", "kpi-revpar"),
-      ]}
-    />
   );
 
   // Today
@@ -449,10 +399,89 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
             <hr className="divider" style={{ margin: "9px 0" }} />
           </div>
         ))}
-      <Button kind="text" onClick={() => onOpenSection("reservations")}>
-        View all bookings
-      </Button>
+      <div className="dash-card-foot">
+        <Button kind="text" onClick={() => onOpenSection("reservations")}>
+          View all bookings
+        </Button>
+      </div>
     </Card>
+  );
+
+  // Overviews
+  let overviews: ReactNode = null;
+  if (d.overview != null) {
+    const o = d.overview;
+    const p = d.payments;
+    const inv = d.inventory;
+    const src = o.by_source;
+    overviews = (
+      <Grid
+        cols={side ? 3 : width >= 700 ? 2 : 1}
+        gap={14}
+        cards={[
+          <Card key="b" id="booking-overview" title="Bookings" help="In the selected period">
+            {stat("Total reservations", `${o.total}`, undefined, "ov-total")}
+            {stat("Booked today", `${o.booked_today}`)}
+            {stat("Upcoming stays", `${o.upcoming}`)}
+            {stat("Confirmed", `${o.confirmed}`, "var(--success)")}
+            {stat("Pending", `${o.pending}`, "var(--warning-ink)")}
+            {stat("Cancelled", `${o.cancelled}`, "var(--danger)")}
+            {stat("Direct · OTA · Manual", `${src.direct} · ${src.ota} · ${src.manual}`)}
+          </Card>,
+          <Card key="p" id="payment-overview" title="Payments" help="In the selected period">
+            {stat("Total booking value", money(p.booking_value))}
+            {stat("Advance collected", money(p.collected), "var(--success)")}
+            {stat("Pending balances", money(p.pending_balance), "var(--warning-ink)")}
+            {stat("Paid online", money(p.online_paid))}
+            {stat("Failed payments", `${p.failed_count}${p.failed_count > 0 ? ` · ${money(p.failed_amount)}` : ""}`, p.failed_count > 0 ? "var(--danger)" : undefined)}
+          </Card>,
+          <Card key="i" id="property-overview" title="Properties today" help={`${inv.properties} properties · ${inv.rooms} rooms · ${inv.units} units`}>
+            {stat("Available units", `${inv.available}`, "var(--success)")}
+            {stat("Booked units", `${inv.booked}`)}
+            {stat("Blocked units", `${inv.blocked}`, "var(--muted)")}
+            <hr className="divider" style={{ margin: "8px 0" }} />
+            {(inv.by_property as Json[]).slice(0, 5).map((x) => stat(`${x.title}`, `${x.available} of ${x.units} free`))}
+          </Card>,
+          ...(side ? [] : [<React.Fragment key="t">{today}</React.Fragment>]),
+        ]}
+      />
+    );
+  }
+
+  // KPIs
+  const k = d.kpis;
+  const kpi = (title: string, value: string, sub: string, ch: ReactNode, help: string, id: string) => (
+    <div key={id} id={id} className="dash-kpi">
+      <div className="row">
+        <span className="grow" style={{ fontSize: 13.5, color: "var(--muted)" }}>
+          {title}
+        </span>
+        <span title={help} style={{ display: "inline-flex" }}>
+          <Icon name="info" size={15} color="var(--hint)" />
+        </span>
+      </div>
+      <div className="dash-kpi-value">{value}</div>
+      <div className="row" style={{ gap: 6, marginTop: 2 }}>
+        {ch}
+        <span className="grow ellipsis" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+          {sub}
+        </span>
+      </div>
+    </div>
+  );
+  const kpis = (
+    <Grid
+      cols={width >= 700 ? 3 : 2}
+      gap={14}
+      cards={[
+        kpi("Net revenue", money(k.revenue.value), `Stay ${compactMoney(k.revenue.stay)} · Extras ${compactMoney(k.revenue.extras)}`, change(k.revenue.change), "Sum of the payout recorded against every booking in the period", "kpi-revenue"),
+        kpi("Expenses", money(k.expenses.value), k.expenses.pct_of_revenue == null ? "No revenue yet" : `${k.expenses.pct_of_revenue}% of revenue`, change(k.expenses.change, { inverse: true }), "Everything recorded as a cost against these properties, across all categories", "kpi-expenses"),
+        kpi("Net operating income", money(k.noi.value), k.noi.margin == null ? "—" : `${k.noi.margin}% margin`, change(k.noi.change), "Net revenue − expenses", "kpi-noi"),
+        kpi("Occupancy", `${k.occupancy.value}%`, `${k.occupancy.booked_nights} of ${k.occupancy.available_nights} nights`, change(k.occupancy.change_pts, { pts: true }), "Share of available time actually booked. A deliberately blocked night still counts as available time", "kpi-occupancy"),
+        kpi("Net ADR", money(k.adr.value), "per booked night", change(k.adr.change), "Net revenue per booked night", "kpi-adr"),
+        kpi("Net RevPAR", money(k.revpar.value), "per available night", change(k.revpar.change), "Net revenue per available night, booked or not", "kpi-revpar"),
+      ]}
+    />
   );
 
   // Sources
@@ -471,31 +500,29 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
             centerLabel={byRev ? "revenue" : "bookings"}
           />
           <div style={{ height: 14 }} />
-          <div className="row">
-            <span style={{ flex: 4, ...th }}>Source</span>
-            <span style={{ flex: 3, textAlign: "right", ...th }}>Bookings</span>
-            <span style={{ flex: 2, textAlign: "right", ...th }}>Nights</span>
-            <span style={{ flex: 2, textAlign: "right", ...th }}>Share</span>
-            <span style={{ flex: 3, textAlign: "right", ...th }}>Net ADR</span>
-            <span style={{ flex: 3, textAlign: "right", ...th }}>Revenue</span>
-          </div>
-          {s.map((x, i) => (
-            <div key={i} style={{ padding: "5px 0" }}>
-              <div className="row">
-                <span className="row" style={{ flex: 4, gap: 6, minWidth: 0 }}>
+          <div className="dash-table dash-table-src">
+            <span className="lbl" style={th}>Source</span>
+            <span style={th}>Bookings</span>
+            <span style={th}>Nights</span>
+            <span style={th}>Share</span>
+            <span style={th} title="Net average daily rate">ADR</span>
+            <span style={th}>Revenue</span>
+            {s.map((x, i) => (
+              <React.Fragment key={i}>
+                <span className="row lbl" style={{ gap: 6, minWidth: 0 }}>
                   <span style={{ width: 10, height: 10, borderRadius: 5, background: colorAt(i), flexShrink: 0 }} />
-                  <span className="ellipsis">{x.label}</span>
+                  <span className="ellipsis" title={x.label}>{x.label}</span>
                 </span>
-                <span style={{ flex: 3, textAlign: "right" }}>{x.bookings}</span>
-                <span style={{ flex: 2, textAlign: "right" }}>{x.nights}</span>
-                <span style={{ flex: 2, textAlign: "right" }}>{`${byRev ? x.share_revenue : x.share_nights}%`}</span>
-                <span style={{ flex: 3, textAlign: "right" }}>{compactMoney(Number(x.adr))}</span>
-                <span style={{ flex: 3, textAlign: "right" }}>{compactMoney(Number(x.revenue))}</span>
-              </div>
-              {Number(x.saved_commission) > 0 ? <div style={{ paddingLeft: 16, fontSize: 12, color: "var(--success)" }}>{`${money(Number(x.saved_commission))} saved in commission`}</div> : null}
-            </div>
-          ))}
-          <div>
+                <span>{x.bookings}</span>
+                <span>{x.nights}</span>
+                <span>{`${byRev ? x.share_revenue : x.share_nights}%`}</span>
+                <span>{compactMoney(Number(x.adr))}</span>
+                <span style={{ fontWeight: 700 }}>{compactMoney(Number(x.revenue))}</span>
+                {Number(x.saved_commission) > 0 ? <span className="dash-table-note">{`${money(Number(x.saved_commission))} saved in commission`}</span> : null}
+              </React.Fragment>
+            ))}
+          </div>
+          <div className="dash-card-foot">
             <Button kind="text" onClick={() => onOpenSection("reservations")}>
               View bookings
             </Button>
@@ -524,7 +551,17 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
   const moneyCard = (
     <Card id="money" title="Where money goes" help="By expense date">
       {m.length === 0 ? (
-        <div className="muted">No expenses recorded in this range.</div>
+        <div className="dash-empty">
+          <span className="dash-tile-icon">
+            <Icon name="receipt_long" size={20} color="var(--forest)" />
+          </span>
+          <div className="muted">No expenses recorded in this range.</div>
+          {membership.can("expenses.write") ? (
+            <Button kind="outline" small icon="add" onClick={onAddExpense}>
+              Add expense
+            </Button>
+          ) : null}
+        </div>
       ) : (
         <>
           <DonutChart
@@ -559,32 +596,35 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
         <div className="muted">Add rooms to a property to see it ranked here.</div>
       ) : (
         <>
-          <div className="row">
-            <span style={{ flex: 5, ...th }}>Property</span>
-            <span style={{ flex: 3, textAlign: "right", ...th }}>{pByRev ? "Revenue" : "Expenses"}</span>
-            <span style={{ flex: 2, textAlign: "right", ...th }}>{pByRev ? "% full" : "% of revenue"}</span>
-            <span style={{ flex: 3, textAlign: "right", ...th }}>{pByRev ? "Net ADR" : "Revenue"}</span>
-          </div>
-          {pShown.map((p, i) => (
-            <div key={i} className="row" style={{ padding: "6px 0" }}>
-              <span style={{ flex: 5, minWidth: 0 }}>
-                <span className="ellipsis" style={{ display: "block", fontWeight: 600 }}>
-                  {p.title}
+          <div className="dash-table dash-table-prop">
+            <span className="lbl" style={th}>Property</span>
+            <span style={th}>{pByRev ? "Revenue" : "Expenses"}</span>
+            <span style={th}>{pByRev ? "% full" : "% of rev."}</span>
+            <span style={th}>{pByRev ? "Net ADR" : "Revenue"}</span>
+            {pShown.map((p, i) => (
+              <React.Fragment key={i}>
+                <span className="lbl" style={{ minWidth: 0 }}>
+                  <span className="ellipsis" style={{ display: "block", fontWeight: 600 }} title={p.title}>
+                    {p.title}
+                  </span>
+                  {p.city ? <span style={{ fontSize: 12, color: "var(--muted)" }}>{p.city}</span> : null}
                 </span>
-                {p.city ? <span style={{ fontSize: 12, color: "var(--muted)" }}>{p.city}</span> : null}
-              </span>
-              <span style={{ flex: 3, textAlign: "right" }}>{money(Number(pByRev ? p.revenue : p.expenses))}</span>
-              <span style={{ flex: 2, textAlign: "right" }}>{pByRev ? `${p.occupancy}%` : p.expense_pct == null ? "—" : `${p.expense_pct}%`}</span>
-              <span style={{ flex: 3, textAlign: "right" }}>{money(Number(pByRev ? p.adr : p.revenue))}</span>
-            </div>
-          ))}
-          {plist.length > 5 ? (
-            <div>
+                <span>{money(Number(pByRev ? p.revenue : p.expenses))}</span>
+                <span>{pByRev ? `${p.occupancy}%` : p.expense_pct == null ? "—" : `${p.expense_pct}%`}</span>
+                <span>{money(Number(pByRev ? p.adr : p.revenue))}</span>
+              </React.Fragment>
+            ))}
+          </div>
+          <div className="dash-card-foot row" style={{ gap: 6 }}>
+            {plist.length > 5 ? (
               <Button kind="text" onClick={() => setAllProps(!allProps)}>
                 {allProps ? "Show less" : `See all ${plist.length}`}
               </Button>
-            </div>
-          ) : null}
+            ) : null}
+            <Button kind="text" onClick={() => onOpenSection("properties")}>
+              Manage properties
+            </Button>
+          </div>
         </>
       )}
     </Card>
@@ -627,8 +667,8 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
             title={`${MONTHS[i]} ${mo.year}\nRevenue ${money(Number(x.revenue))}\nExpenses ${money(Number(x.expenses))}\nNet operating income ${money(Number(x.noi))}${x.margin == null ? "" : ` (${x.margin}%)`}`}
           >
             <div className="row" style={{ alignItems: "flex-end", gap: 2 }}>
-              <div style={{ width: 10, height: chartH * (Number(x.revenue) / maxV) + 1, background: "var(--forest)" }} />
-              <div style={{ width: 10, height: chartH * (Number(x.expenses) / maxV) + 1, background: "var(--clay)" }} />
+              <div style={{ width: 9, height: chartH * (Number(x.revenue) / maxV) + 2, background: "var(--forest)", borderRadius: "4px 4px 1px 1px" }} />
+              <div style={{ width: 9, height: chartH * (Number(x.expenses) / maxV) + 2, background: "var(--clay)", borderRadius: "4px 4px 1px 1px" }} />
             </div>
             <span style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 4 }}>{MONTHS[i]}</span>
           </div>
@@ -641,32 +681,27 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
     </Card>
   );
 
-  const twoUp = (side: boolean, a: ReactNode, b: ReactNode) =>
-    side ? (
-      <div className="row" style={{ gap: 18, alignItems: "stretch" }}>
-        <div className="grow col">{a}</div>
-        <div className="grow col">{b}</div>
-      </div>
-    ) : (
-      <div className="col" style={{ gap: 18 }}>
-        {a}
-        {b}
-      </div>
-    );
+  const pair = (a: ReactNode, b: ReactNode) => (
+    <div className="dash-pair">
+      {a}
+      {b}
+    </div>
+  );
 
   const main = (
     <div className="col" style={{ gap: 18 }}>
-      {overviews}
       {kpis}
-      {twoUp(wide || width >= 900, sources, moneyCard)}
-      {twoUp(width >= 1300, propertiesCard, monthly)}
+      {overviews}
+      {pair(sources, moneyCard)}
+      {pair(propertiesCard, monthly)}
     </div>
   );
 
   return (
-    <div style={{ padding: `20px ${wide ? 32 : 12}px` }}>
-      <div className="page-head">
-        <div style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.04em", fontSize: 32, fontWeight: 600 }}>{`${greet}${first ? `, ${first}` : ""}`}</div>
+    <div className="dash-page" style={{ padding: `${width >= 700 ? 28 : 16}px ${wide ? 32 : width >= 700 ? 20 : 14}px 40px` }}>
+      <div className="dash-head">
+        <div className="t-label-sm dash-eyebrow">Dashboard</div>
+        <div className="dash-greet">{`${greet}${first ? `, ${first}` : ""}`}</div>
         <div className="muted">{`${membership.orgName} · ${prettyDate(d.today, true)}`}</div>
       </div>
       {membership.can("notifications.read") ? <NewBookingsPanel api={api} membership={membership} onOpenSection={onOpenSection} onChanged={onNotificationsChanged} /> : null}
@@ -681,26 +716,23 @@ export function DashboardScreen({ api, membership, hostName, onOpenSection, onAd
           </Button>
         </div>
       ))}
-      <div style={{ height: 12 }} />
-      <Grid cards={tiles} cols={width >= 900 ? tiles.length : 2} />
-      <div style={{ height: 14 }} />
-      <div className="toolbar">{filtersRow}</div>
+      <div style={{ height: 6 }} />
+      <div className="dash-tiles">{tiles}</div>
+      <div style={{ height: 18 }} />
+      {filtersRow}
       {loading ? (
         <div className="progress" style={{ marginTop: 8, height: 2 }}>
           <div style={{ width: "40%" }} />
         </div>
       ) : null}
-      <div style={{ height: 16 }} />
-      {wide ? (
+      <div style={{ height: 18 }} />
+      {side ? (
         <div className="row" style={{ alignItems: "flex-start", gap: 18 }}>
-          <div className="grow">{main}</div>
-          <div style={{ width: 300, flexShrink: 0 }}>{today}</div>
+          <div className="grow" style={{ minWidth: 0 }}>{main}</div>
+          <div style={{ width: 320, flexShrink: 0 }}>{today}</div>
         </div>
       ) : (
-        <div className="col" style={{ gap: 18 }}>
-          {today}
-          {main}
-        </div>
+        main
       )}
     </div>
   );

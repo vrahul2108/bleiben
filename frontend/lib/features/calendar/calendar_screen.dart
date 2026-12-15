@@ -224,7 +224,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
       for (final p in props)
         if (_propFilter == null || p.id == _propFilter) ...p.rooms.map((r) => (id: r.id, label: '${p.title} · ${r.name}')),
     ];
-    return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
       SegmentedButton<String>(
         key: const Key('calendar-view'),
         segments: const [
@@ -264,11 +265,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
           _sel = null;
         }),
       ),
-      if (_view == 'month') ...[
-        IconButton(key: const Key('prev-month'), tooltip: 'Previous month', onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left)),
-        Text('${months[_month.month - 1]} ${_month.year}', key: const Key('month-label'), style: AppFonts.sans(fontWeight: FontWeight.w700, fontSize: 16)),
-        IconButton(key: const Key('next-month'), tooltip: 'Next month', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
-      ],
       SizedBox(
         width: wide ? 300 : double.infinity,
         child: TextField(
@@ -283,6 +279,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
           ),
         ),
       ),
+    ]),
+    const SizedBox(height: 10),
+    Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (_view == 'month') ...[
+        IconButton(key: const Key('prev-month'), tooltip: 'Previous month', onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left)),
+        Text('${months[_month.month - 1]} ${_month.year}', key: const Key('month-label'), style: AppFonts.sans(fontWeight: FontWeight.w700, fontSize: 16)),
+        IconButton(key: const Key('next-month'), tooltip: 'Next month', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
+      ],
       if (_view == 'timeline') ...[
         OutlinedButton.icon(
             key: const Key('prev-15'), onPressed: () => _shift(-_days), icon: const Icon(Icons.chevron_left), label: Text('Previous $_days days')),
@@ -310,6 +314,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             label: const Text('Create booking'),
           ),
         ),
+    ]),
     ]);
   }
 
@@ -325,7 +330,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return Wrap(spacing: 16, runSpacing: 6, children: [
       dot(Colors.white, 'Available', border: AppTheme.border),
       dot(AppTheme.sand, 'Sold out'),
-      dot(const Color(0xFFE9E6E1), 'Blocked'),
+      dot(const Color(0xFFE3E7EE), 'Blocked'),
       dot(AppTheme.forest, 'Confirmed'),
       dot(AppTheme.clay, 'Pending payment / hold'),
       dot(AppTheme.dangerSoft, 'Overbooked (conflict)', border: AppTheme.danger),
@@ -350,11 +355,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
           final soldOut = !c.blocked && c.available <= 0;
           final sel = _sel != null && _sel!.room.id == r.id && i >= _sel!.start && i <= _sel!.end;
           final bg = sel
-              ? const Color(0xFFDCE6D3)
+              ? const Color(0xFFDFEBFE)
               : over
                   ? AppTheme.dangerSoft
                   : c.blocked
-                      ? const Color(0xFFE9E6E1)
+                      ? const Color(0xFFE3E7EE)
                       : held.isNotEmpty
                           ? AppTheme.warningSoft
                           : soldOut
@@ -613,11 +618,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget _cell(CalendarProperty p, CalendarRoom r, int i, CalendarCell c, {required bool selected, required bool past, required double h}) {
     final soldOut = !c.blocked && c.available <= 0;
     final bg = selected
-        ? const Color(0xFFDCE6D3)
+        ? const Color(0xFFDFEBFE)
         : !c.blocked && c.booked > c.units
             ? AppTheme.dangerSoft
             : c.blocked
-            ? const Color(0xFFE9E6E1)
+            ? const Color(0xFFE3E7EE)
             : soldOut
                 ? AppTheme.sand
                 : Colors.white;

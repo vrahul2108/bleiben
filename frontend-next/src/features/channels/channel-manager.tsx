@@ -287,11 +287,9 @@ function Dashboard({ api, properties }: { api: ApiClient; properties: Json[] }) 
       {data.configured ? null : <NotConfigured />}
       <div className="cm-dash">
         <div className="card cm-card">
-          <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 8 }}>
-            <div className="cm-card-title grow" style={{ margin: 0 }}>
-              Booking sources
-            </div>
-            <div style={{ width: 200 }}>
+          <div className="cm-card-title">Booking sources</div>
+          <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}>
+            <div style={{ flex: "1 1 180px", minWidth: 0, maxWidth: 260 }}>
               <SelectField
                 label="Property"
                 dense

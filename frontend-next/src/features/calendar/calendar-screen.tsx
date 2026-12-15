@@ -168,7 +168,8 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
   const props = d?.properties ?? [];
   const roomChoices = props.filter((p) => propFilter == null || p.id === propFilter).flatMap((p) => p.rooms.map((r) => ({ id: r.id, label: `${p.title} · ${r.name}` })));
   const toolbar = (
-    <div className="wrap" style={{ gap: 10 }}>
+    <div className="col" style={{ gap: 10 }}>
+    <div className="cal-bar">
       <div id="calendar-view" className="segmented">
         {(
           [
@@ -190,7 +191,7 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
           setRoomFilter(null);
           setSel(null);
         }}
-        style={{ border: "none", background: "transparent", fontSize: 14.5, padding: 8, cursor: "pointer", maxWidth: 220 }}
+        className="cal-select"
       >
         <option value="">All properties</option>
         {props.map((p) => (
@@ -206,7 +207,7 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
           setRoomFilter(e.target.value ? Number(e.target.value) : null);
           setSel(null);
         }}
-        style={{ border: "none", background: "transparent", fontSize: 14.5, padding: 8, cursor: "pointer", maxWidth: 260 }}
+        className="cal-select"
       >
         <option value="">All rooms</option>
         {roomChoices.map((r) => (
@@ -215,6 +216,9 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
           </option>
         ))}
       </select>
+      <TextField id="calendar-search" value={search} onChange={setSearch} onSubmit={() => load()} placeholder="Search property, ID, city" prefix={<Icon name="search" />} dense style={{ flex: "1 1 220px", minWidth: 0, maxWidth: wide ? 340 : undefined }} />
+    </div>
+    <div className="cal-bar">
       {view === "month" ? (
         <>
           <IconButton id="prev-month" icon="chevron_left" title="Previous month" onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))} />
@@ -222,15 +226,18 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
           <IconButton id="next-month" icon="chevron_right" title="Next month" onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))} />
         </>
       ) : null}
-      <TextField id="calendar-search" value={search} onChange={setSearch} onSubmit={() => load()} placeholder="Search property, ID, city" prefix={<Icon name="search" />} dense style={{ width: wide ? 300 : "100%" }} />
       {view === "timeline" ? (
-        <>
-          <Button id="prev-15" kind="outline" icon="chevron_left" onClick={() => shift(-days)}>{`Previous ${days} days`}</Button>
-          <Button id="calendar-range" kind="outline" icon="date_range" onClick={pickStart}>
+        <span className="cal-nav">
+          <Button id="prev-15" kind="outline" icon="chevron_left" small title={`Previous ${days} days`} onClick={() => shift(-days)}>
+            {wide ? `Previous ${days} days` : null}
+          </Button>
+          <Button id="calendar-range" kind="outline" icon="date_range" small onClick={pickStart}>
             {range || "Pick dates"}
           </Button>
-          <Button id="next-15" kind="outline" icon="chevron_right" onClick={() => shift(days)}>{`Next ${days} days`}</Button>
-        </>
+          <Button id="next-15" kind="outline" icon="chevron_right" small title={`Next ${days} days`} onClick={() => shift(days)}>
+            {wide ? `Next ${days} days` : null}
+          </Button>
+        </span>
       ) : null}
       <Button
         kind="text"
@@ -245,10 +252,11 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
       </Button>
       <IconButton icon="refresh" title="Refresh" disabled={loading} onClick={() => load(true)} />
       {canBook ? (
-        <Button id="calendar-create-booking" icon="add" onClick={() => createBooking()} style={{ width: 210 }}>
+        <Button id="calendar-create-booking" icon="add" onClick={() => createBooking()} style={{ marginLeft: "auto" }}>
           Create booking
         </Button>
       ) : null}
+    </div>
     </div>
   );
 
@@ -262,7 +270,7 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
     <div className="wrap" style={{ gap: "6px 16px" }}>
       {dot("#fff", "Available", "var(--border)")}
       {dot("var(--sand)", "Sold out")}
-      {dot("#E9E6E1", "Blocked")}
+      {dot("#E3E7EE", "Blocked")}
       {dot("var(--forest)", "Confirmed")}
       {dot("var(--clay)", "Pending payment / hold")}
       {dot("var(--danger-soft)", "Overbooked (conflict)", "var(--danger)")}
@@ -290,7 +298,7 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
           const over = !c.blocked && c.booked > c.units;
           const soldOut = !c.blocked && c.available <= 0;
           const isSel = sel != null && sel.room.id === r.id && i >= sel.start && i <= sel.end;
-          const bg = isSel ? "#DCE6D3" : over ? "var(--danger-soft)" : c.blocked ? "#E9E6E1" : held.length ? "var(--warning-soft)" : soldOut ? "var(--sand)" : "#fff";
+          const bg = isSel ? "var(--secondary-container)" : over ? "var(--danger-soft)" : c.blocked ? "#E3E7EE" : held.length ? "var(--warning-soft)" : soldOut ? "var(--sand)" : "#fff";
           const label = over ? "Overbooked" : c.blocked ? "Blocked" : held.length && soldOut ? "On hold" : soldOut ? "Sold out" : `${c.available}/${c.units} free`;
           const tip = [
             `${prettyDate(c.date, true)} · ${money(c.price)}`,
@@ -432,7 +440,7 @@ export function CalendarScreen({ api, membership }: { api: BookingsApi; membersh
           {r.cells.map((c, i) => {
             const selected = sel != null && sel.room.id === r.id && i >= sel.start && i <= sel.end;
             const soldOut = !c.blocked && c.available <= 0;
-            const bg = selected ? "#DCE6D3" : !c.blocked && c.booked > c.units ? "var(--danger-soft)" : c.blocked ? "#E9E6E1" : soldOut ? "var(--sand)" : "#fff";
+            const bg = selected ? "var(--secondary-container)" : !c.blocked && c.booked > c.units ? "var(--danger-soft)" : c.blocked ? "#E3E7EE" : soldOut ? "var(--sand)" : "#fff";
             const rules = stayRulesText(c);
             const tip = (c.blocked ? `Blocked${c.blockReason ? ` · ${c.blockReason}` : ""}${c.blockNotes ? `\n${c.blockNotes}` : ""}` : `${c.available} of ${c.units} available · ${money(c.price)}${c.customPrice ? " (custom)" : ""}`) + (rules ? `\n${rules}` : "");
             return (

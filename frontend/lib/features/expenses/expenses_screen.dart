@@ -7,7 +7,6 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/util/input_rules.dart';
 import '../../core/util/date_range.dart';
 import '../../core/widgets/donut_chart.dart';
-import '../../core/config/api_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
@@ -15,6 +14,7 @@ import '../../core/util/download.dart';
 import '../auth/auth_models.dart';
 import '../bookings/booking_dialogs.dart' show errorText, showSnack;
 import '../bookings/bookings_api.dart' show money, prettyDate, ymd;
+import '../account/account_controller.dart';
 
 class ExpenseLine {
   ExpenseLine.fromJson(Map<String, dynamic> j)
@@ -312,9 +312,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   key: const Key('add-expense'), onPressed: () => _edit(), icon: const Icon(Icons.add), label: const Text('Add expense')),
             ),
         ])),
-        Toolbar(child: Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          SizedBox(
-            width: wide ? 340 : double.infinity,
+        Toolbar(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: wide ? 460 : double.infinity),
+              child: SizedBox(
+            width: double.infinity,
             child: TextField(
               key: const Key('expense-search'),
               controller: _search,
@@ -323,6 +326,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   hintText: 'Search expenses by type, amount or payment method', prefixIcon: Icon(Icons.search), isDense: true),
             ),
           ),
+            ),
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _more = !_more),
+            icon: const Icon(Icons.tune, size: 18),
+            label: Text(_moreCount == 0 ? 'More filters' : 'More filters, $_moreCount applied'),
+          ),
+          if (_anyFilter) TextButton(onPressed: _reset, child: const Text('Clear all')),
+          ]),
+          const SizedBox(height: 12),
+          FilterGrid(children: [
           _drop('Property', _property, {'': 'All properties', for (final p in _props) '${p.id}': p.title}, (v) => _property = v),
           _drop('Category', _category, {'all': 'All categories', for (final c in _categories) c: c}, (v) => _category = v),
           _drop('Payment mode', _mode, {'all': 'All payment modes', ..._modes}, (v) => _mode = v),
@@ -344,25 +357,20 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               _load();
             }
           }, reload: (v) => v != 'custom'),
-          OutlinedButton.icon(
-            onPressed: () => setState(() => _more = !_more),
-            icon: const Icon(Icons.tune, size: 18),
-            label: Text(_moreCount == 0 ? 'More filters' : 'More filters, $_moreCount applied'),
-          ),
-          if (_anyFilter) TextButton(onPressed: _reset, child: const Text('Clear all')),
+          ]),
         ])),
         if (_more) ...[
           const SizedBox(height: 10),
           Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
             SizedBox(width: 150, child: _amountField(_over, 'Over (₹)')),
             SizedBox(width: 150, child: _amountField(_under, 'Under (₹)')),
-            _drop('Attachments', _attachments, const {'any': 'Any', 'with': 'With attachments', 'without': 'Without attachments'}, (v) => _attachments = v),
+            _drop('Attachments', _attachments, const {'any': 'Any', 'with': 'With attachments', 'without': 'Without attachments'}, (v) => _attachments = v, width: 190),
             _drop('Sort by', _sort, const {
               'date_desc': 'Newest first',
               'date_asc': 'Oldest first',
               'amount_desc': 'Highest amount',
               'amount_asc': 'Lowest amount',
-            }, (v) => _sort = v),
+            }, (v) => _sort = v, width: 190),
             FilterChip(
               label: const Text('Only monthly recurring'),
               tooltip: 'Your fixed commitments',
@@ -492,9 +500,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         decoration: InputDecoration(labelText: label, isDense: true),
       );
 
-  Widget _drop(String label, String value, Map<String, String> items, void Function(String) set, {bool Function(String)? reload}) =>
+  Widget _drop(String label, String value, Map<String, String> items, void Function(String) set, {bool Function(String)? reload, double? width}) =>
       SizedBox(
-        width: 190,
+        width: width,
         child: DropdownButtonFormField<String>(
           key: ValueKey('$label-$value'),
           initialValue: items.containsKey(value) ? value : items.keys.first,
@@ -577,7 +585,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       onTap: () => _viewImage(a),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.network('${ApiConfig.baseUrl}$a', width: 64, height: 64, fit: BoxFit.cover,
+                        child: Image.network(AccountController.mediaUrl(a), width: 64, height: 64, fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => const SizedBox(width: 64, height: 64, child: Icon(Icons.broken_image_outlined))),
                       ),
                     ),
@@ -611,7 +619,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             Flexible(
               child: InteractiveViewer(
                 maxScale: 5,
-                child: RotatedBox(quarterTurns: turns, child: Image.network('${ApiConfig.baseUrl}$url')),
+                child: RotatedBox(quarterTurns: turns, child: Image.network(AccountController.mediaUrl(url))),
               ),
             ),
           ]),

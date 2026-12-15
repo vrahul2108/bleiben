@@ -614,67 +614,127 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
       else setS((x) => ({ ...x, documents: [...x.documents, v] }));
     });
 
-  // ── Chrome ──
+  // ── Chrome (Stitch "Host registration": glass nav, intro column, form card) ──
   const header = (
-    <div className="row" style={{ height: 72, padding: "0 32px", background: "#fff", borderBottom: "1px solid var(--sage)", justifyContent: "space-between", flexShrink: 0 }}>
-      <BleibenWordmark />
-      <div className="row" style={{ gap: 12 }}>
-        <button
-          className="btn outline sm"
-          style={{ minWidth: 120, borderColor: CORAL, borderWidth: 1.5, color: CORAL, fontWeight: 700, fontSize: 13 }}
-          disabled={saving}
-          onClick={async () => {
-            await persistStep();
-            app.snack("Draft saved successfully!");
-          }}
-        >
-          {saving ? "Saving..." : "Save as Draft"}
-        </button>
-        <button
-          className="row"
-          style={{ gap: 8, padding: "4px 12px 4px 5px", background: "#fff", border: "1px solid var(--border)", borderRadius: "var(--r-card)", cursor: "pointer" }}
-          onClick={async () => {
-            const action = await showAccountSheet(app, { signedIn: true, displayName: hostName || "Host Account" });
-            // Already in the wizard: "Create your listing" just closes the menu.
-            if (action === "createListing" || action === "listProperty") return;
-            runAccountAction(action, { app, router, signedIn: true, logout: () => { auth.logout(); onExit(); }, openWizard: () => undefined });
-          }}
-        >
-          <span className="avatar" style={{ width: 28, height: 28, background: "var(--ink)", fontSize: 13 }}>
-            {hostName ? hostName[0].toUpperCase() : "H"}
-          </span>
-          <Icon name="menu" size={20} />
-        </button>
-      </div>
+    <div className="g-nav-outer">
+      <header className="g-nav g-wrap-inner">
+        <span className="g-logo">
+          <BleibenWordmark />
+        </span>
+        <div className="row" style={{ gap: 10 }}>
+          <button
+            className="g-chip"
+            disabled={saving}
+            onClick={async () => {
+              await persistStep();
+              app.snack("Draft saved successfully!");
+            }}
+          >
+            <Icon name="save" size={15} />
+            {saving ? "Saving..." : "Save as Draft"}
+          </button>
+          <button
+            className="row"
+            aria-label="Account menu"
+            style={{ gap: 8, padding: "4px 12px 4px 5px", background: "#fff", border: "1px solid var(--outline-variant, #d8e0ec)", borderRadius: 999, cursor: "pointer" }}
+            onClick={async () => {
+              const action = await showAccountSheet(app, { signedIn: true, displayName: hostName || "Host Account" });
+              // Already in the wizard: "Create your listing" just closes the menu.
+              if (action === "createListing" || action === "listProperty") return;
+              runAccountAction(action, { app, router, signedIn: true, logout: () => { auth.logout(); onExit(); }, openWizard: () => undefined });
+            }}
+          >
+            <span className="avatar" style={{ width: 28, height: 28, background: "var(--forest)", fontSize: 13 }}>
+              {hostName ? hostName[0].toUpperCase() : "H"}
+            </span>
+            <Icon name="menu" size={20} />
+          </button>
+        </div>
+      </header>
     </div>
   );
 
+  const visibleSteps = Array.from({ length: TOTAL_STEPS }, (_, i) => i).filter((i) => !HIDDEN_STEPS.has(i));
+  const stepNo = Math.max(1, visibleSteps.indexOf(step) + 1);
+
   const footer = (progress: number, backLabel = "Back") => (
-    <div style={{ background: "#fff", borderTop: "1px solid var(--sage)", flexShrink: 0 }}>
-      <div style={{ height: 4, background: "var(--sage)" }}>
-        <div style={{ height: "100%", borderRadius: "0 4px 4px 0", transition: "width 0.3s ease", width: `${Math.min(1, Math.max(0, progress)) * 100}%`, background: CORAL }} />
+    <div style={{ position: "sticky", bottom: 0, zIndex: 5, marginTop: 28, padding: "16px 0 4px", background: "linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.96) 30%)" }}>
+      <div style={{ height: 4, borderRadius: 4, background: "var(--surface, #edf1f8)", overflow: "hidden" }}>
+        <div style={{ height: "100%", borderRadius: 4, transition: "width 0.3s ease", width: `${Math.min(1, Math.max(0, progress)) * 100}%`, background: "var(--forest)" }} />
       </div>
-      <div className="row" style={{ padding: "18px 48px", justifyContent: "space-between" }}>
-        <button onClick={back} style={{ background: "none", border: "none", padding: "10px 16px", fontSize: 15, fontWeight: 700, textDecoration: "underline", color: "var(--ink-soft)", cursor: "pointer" }}>
+      <div className="row" style={{ paddingTop: 14, justifyContent: "space-between", gap: 12 }}>
+        <button onClick={back} className="g-chip" style={{ padding: "10px 18px" }}>
+          <Icon name="arrow_back" size={15} />
           {backLabel}
         </button>
-        {stepError(step, s) ? <span style={{ marginLeft: "auto", marginRight: 16, fontSize: 13, color: "var(--danger)", fontWeight: 600 }}>{stepError(step, s)}</span> : null}
-        <button className="btn" disabled={saving || !!stepError(step, s)} onClick={next} style={{ minWidth: 120, minHeight: 48, padding: "0 36px", fontWeight: 700 }}>
+        {stepError(step, s) ? <span style={{ marginLeft: "auto", fontSize: 13, color: "var(--danger)", fontWeight: 700, textAlign: "right" }}>{stepError(step, s)}</span> : null}
+        <button className="btn" disabled={saving || !!stepError(step, s)} onClick={next} style={{ minWidth: 140, minHeight: 48, padding: "0 36px", fontWeight: 700 }}>
           {saving ? <Spinner small light /> : step === TOTAL_STEPS - 1 ? "Publish" : "Next"}
         </button>
       </div>
     </div>
   );
 
-  const page = (body: ReactNode, maxWidth: number, progress: number, backLabel = "Back", pad = "40px 24px") => (
-    <div className="col" style={{ height: "100vh", background: "var(--canvas)" }}>
-      {header}
-      <div className="grow" style={{ overflowY: "auto", padding: pad }}>
-        <div className="wizard-panel" style={{ maxWidth: maxWidth + 96 }}>{body}</div>
+  const page = (body: ReactNode, maxWidth: number, progress: number, backLabel = "Back", pad = "40px 24px") => {
+    // The intro column only where the step still gets the room it needs.
+    const aside = typeof window !== "undefined" && window.innerWidth >= 1280 && maxWidth <= 760;
+    return (
+      <div className="g-page">
+        {header}
+        <div className="g-wrap" style={{ paddingTop: 28, paddingBottom: 40, display: "grid", gridTemplateColumns: aside ? "minmax(0, 0.8fr) minmax(0, 1.2fr)" : "1fr", gap: 40, alignItems: "start" }}>
+          {aside ? (
+            <aside style={{ position: "sticky", top: 120 }}>
+              <div className="t-eyebrow">Host with Bleiben</div>
+              <h1 className="t-display" style={{ margin: "14px 0 16px", fontSize: 54, lineHeight: "58px" }}>
+                For independent stays with character.
+              </h1>
+              <p className="muted" style={{ fontSize: 16, lineHeight: "26px", margin: 0, maxWidth: 440 }}>
+                List your homestay, villa or cottage and take bookings directly from guests — your calendar, your prices.
+              </p>
+              <div className="g-card" style={{ marginTop: 28, padding: 18, maxWidth: 440 }}>
+                <div className="row" style={{ justifyContent: "space-between" }}>
+                  <span className="t-label-sm">Your progress</span>
+                  <span className="mono t-body-sm">{`${String(stepNo).padStart(2, "0")} / ${String(visibleSteps.length).padStart(2, "0")}`}</span>
+                </div>
+                <div style={{ height: 6, borderRadius: 6, background: "var(--surface, #edf1f8)", overflow: "hidden", marginTop: 10 }}>
+                  <div style={{ height: "100%", width: `${Math.min(1, Math.max(0, progress)) * 100}%`, background: "var(--amber)", transition: "width .3s ease" }} />
+                </div>
+                <div className="t-body-sm" style={{ marginTop: 10 }}>Your answers are saved as you go — pick up where you left off any time.</div>
+              </div>
+              <div className="row" style={{ gap: 16, marginTop: 24, maxWidth: 440 }}>
+                {[
+                  ["calendar_month", "One calendar", "Every booking in one place."],
+                  ["verified_user", "Direct bookings", "Guests book straight with you."],
+                ].map(([icon, title, text]) => (
+                  <div key={title} className="grow" style={{ minWidth: 0 }}>
+                    <span className="g-feature-icon">
+                      <Icon name={icon} size={18} />
+                    </span>
+                    <div className="t-title-md" style={{ marginTop: 8, fontSize: 15 }}>{title}</div>
+                    <div className="t-body-sm">{text}</div>
+                  </div>
+                ))}
+              </div>
+            </aside>
+          ) : null}
+          <div className="g-panel" style={{ padding: 0, minWidth: 0 }}>
+            <div className="row" style={{ justifyContent: "space-between", padding: "18px 24px 0" }}>
+              <span className="t-label-sm">{`Step ${stepNo} of ${visibleSteps.length}`}</span>
+              <span className="t-label-md" style={{ padding: "4px 10px", borderRadius: 999, background: "var(--primary-container, #d7e6d9)", color: "var(--forest)" }}>
+                Host apply
+              </span>
+            </div>
+            <div style={{ padding: pad === "40px 24px" ? "20px 28px 20px" : pad }}>
+              <div className="wizard-panel" style={{ maxWidth: maxWidth + 96, background: "transparent", boxShadow: "none", border: "none" }}>
+                {body}
+              </div>
+              {footer(progress, backLabel)}
+            </div>
+          </div>
+        </div>
       </div>
-      {footer(progress, backLabel)}
-    </div>
-  );
+    );
+  };
 
   const h1 = (t: string) => <div style={{ fontFamily: "var(--font-display)", fontSize: 34, fontWeight: 600, letterSpacing: -0.6, textAlign: "center", color: "var(--ink)" }}>{t}</div>;
   const sub = (t: string, max = 720) => <div style={{ fontSize: 15, color: "var(--muted)", lineHeight: 1.5, textAlign: "center", maxWidth: max, margin: "12px auto 0" }}>{t}</div>;
@@ -701,7 +761,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
     background: selected ? "var(--paper)" : "#fff",
     border: `${selected ? 2 : 1}px solid ${selected ? CORAL : "var(--border)"}`,
     borderRadius: 16,
-    boxShadow: selected ? "0 2px 12px rgba(27,68,53,.08)" : "0 2px 6px rgba(32,60,49,.03)",
+    boxShadow: selected ? "0 2px 12px rgba(14,76,67,.08)" : "0 2px 6px rgba(38,54,75,.03)",
     cursor: "pointer",
     textAlign: "left",
     transition: "all .18s",
@@ -840,7 +900,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
         return (
           <button key={id} onClick={() => set({ accommodationType: id })} className="grow col" style={{ ...selectable(sel), minHeight: 214, padding: "26px 24px", minWidth: 260, alignItems: "stretch" }}>
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="center" style={{ width: 48, height: 48, borderRadius: 12, background: sel ? "rgba(27,68,53,.12)" : "var(--paper)" }}>
+              <span className="center" style={{ width: 48, height: 48, borderRadius: 12, background: sel ? "rgba(14,76,67,.12)" : "var(--paper)" }}>
                 <Icon name={icon} size={26} color={sel ? CORAL : "var(--ink)"} />
               </span>
               <span style={{ width: 22, height: 22, borderRadius: 11, background: "#fff", border: `${sel ? 6 : 1.5}px solid ${sel ? CORAL : "var(--border-strong)"}` }} />
@@ -919,13 +979,13 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
             {h1("Add your property address")}
           </div>
           {sub("Your address is only shared with guests after they’ve made a reservation.", 680)}
-          <div style={{ position: "relative", marginTop: 36, height: 440, borderRadius: "var(--r-card)", border: "1.2px solid var(--border)", background: "var(--success-soft)", overflow: "hidden", boxShadow: "0 4px 18px rgba(32,60,49,.04)" }}>
+          <div style={{ position: "relative", marginTop: 36, height: 440, borderRadius: "var(--r-card)", border: "1.2px solid var(--border)", background: "var(--success-soft)", overflow: "hidden", boxShadow: "0 4px 18px rgba(38,54,75,.04)" }}>
             {/* Map starts below the address bar so the bar stays clickable. */}
             <div id="property-location-map" style={{ position: "absolute", top: 90, left: 0, right: 0, bottom: 0 }}>
               <MapView pins={s.lat != null && s.lon != null ? [{ lat: s.lat, lng: s.lon }] : []} center={s.lat != null && s.lon != null ? [s.lat, s.lon] : undefined} zoom={s.lat != null ? 15 : undefined} onPick={pickOnMap} />
             </div>
             <div style={{ position: "absolute", top: 20, left: 20, right: 20 }}>
-              <div className="row" style={{ maxWidth: 620, margin: "0 auto", height: 54, padding: "0 16px", background: "#fff", borderRadius: "var(--r-button)", border: "1px solid var(--border)", boxShadow: "0 4px 14px rgba(32,60,49,.08)", gap: 12 }}>
+              <div className="row" style={{ maxWidth: 620, margin: "0 auto", height: 54, padding: "0 16px", background: "#fff", borderRadius: "var(--r-button)", border: "1px solid var(--border)", boxShadow: "0 4px 14px rgba(38,54,75,.08)", gap: 12 }}>
                 <Icon name="location_on" fill color="var(--ink-soft)" size={22} />
                 <input
                   value={s.location}
@@ -1322,7 +1382,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
         <>
           {h1("Preview your listing")}
           {sub("Here is how guests and OTAs will see your listing once published.")}
-          <div style={{ marginTop: 32, background: "#fff", border: "1px solid var(--border)", borderRadius: 20, overflow: "hidden", boxShadow: "0 8px 24px rgba(32,60,49,.06)" }}>
+          <div style={{ marginTop: 32, background: "#fff", border: "1px solid var(--border)", borderRadius: 20, overflow: "hidden", boxShadow: "0 8px 24px rgba(38,54,75,.06)" }}>
             <div className="center" style={{ height: 280, background: "var(--sage)" }}>
               {s.photos.length ? (
                 // eslint-disable-next-line @next/next/no-img-element

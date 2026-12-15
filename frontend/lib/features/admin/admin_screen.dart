@@ -111,29 +111,40 @@ class _Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget item(String key, String label, IconData icon) => ListTile(
-          leading: Icon(icon, color: Colors.white),
-          title: Text(label, style: AppFonts.sans(color: Colors.white, fontWeight: FontWeight.w600)),
-          selected: section == key,
-          selectedTileColor: Colors.white.withValues(alpha: 0.12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          onTap: () => onSelect(key),
-        );
+    Widget item(String key, String label, IconData icon) {
+      final on = section == key;
+      return ListTile(
+        leading: Icon(icon, color: on ? Colors.white : AppTheme.muted),
+        title: Text(label, style: AppFonts.sans(color: on ? Colors.white : AppTheme.muted, fontWeight: FontWeight.w700)),
+        selected: on,
+        selectedTileColor: AppTheme.forest,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        onTap: () => onSelect(key),
+      );
+    }
+    // Stitch light glass rail (matches the host sidebar).
     return Container(
-      color: AppTheme.forest,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xF2FFFFFF), Color(0xE6F7FAFF), Color(0xDBFAF5EA)],
+        ),
+        border: Border(right: BorderSide(color: AppTheme.border)),
+      ),
       padding: const EdgeInsets.all(12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Padding(padding: EdgeInsets.fromLTRB(8, 12, 8, 24), child: BleibenWordmark(dark: true, tagline: false)),
+        const Padding(padding: EdgeInsets.fromLTRB(8, 12, 8, 24), child: BleibenWordmark(tagline: false)),
         item('users', 'Users', Icons.group_outlined),
         item('subscription', 'Subscription', Icons.workspace_premium_outlined),
         const Spacer(),
         Padding(
           padding: const EdgeInsets.all(8),
-          child: Text(email, style: AppFonts.sans(color: Colors.white70, fontSize: 12.5), overflow: TextOverflow.ellipsis),
+          child: Text(email, style: AppFonts.sans(color: AppTheme.muted, fontSize: 12.5), overflow: TextOverflow.ellipsis),
         ),
         ListTile(
-          leading: const Icon(Icons.logout, color: Colors.white),
-          title: Text('Sign out', style: AppFonts.sans(color: Colors.white)),
+          leading: const Icon(Icons.logout, color: AppTheme.muted),
+          title: Text('Sign out', style: AppFonts.sans(color: AppTheme.ink, fontWeight: FontWeight.w700)),
           onTap: onSignOut,
         ),
       ]),

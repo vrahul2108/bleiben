@@ -18,8 +18,9 @@ class AccountController extends ChangeNotifier {
 
   bool saving = false;
 
-  /// Full URL for a stored photo path such as /media/avatars/abc.png.
-  static String mediaUrl(String path) => '${ApiConfig.baseUrl}$path';
+  /// Full URL for a stored photo: a /media/… path on the API, or an absolute
+  /// (Cloudinary) URL, which is used as is.
+  static String mediaUrl(String path) => path.startsWith('http') ? path : '${ApiConfig.baseUrl}$path';
 
   /// Saves Personal info. Returns an error message, or null on success.
   Future<String?> saveProfile(Map<String, dynamic> values) =>

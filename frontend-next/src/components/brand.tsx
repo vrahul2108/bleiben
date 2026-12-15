@@ -6,9 +6,9 @@ import type { useApp } from "./app-provider";
 
 type App = ReturnType<typeof useApp>;
 
-export const BRAND_GREEN = "#0D4F45";
-export const BRAND_CREAM = "#FBF8F3";
-export const BRAND_ORANGE = "#EDA33A";
+export const BRAND_GREEN = "#0E4C43";
+export const BRAND_CREAM = "#FCFBF8";
+export const BRAND_ORANGE = "#F4AA35";
 
 /** The "b" app mark: cream b on a green rounded square with an orange dot. */
 export function BleibenMark({ size = 36, dark = false }: { size?: number; dark?: boolean }) {
@@ -34,7 +34,7 @@ export function BleibenWordmark({ dark = false, tagline = true }: { dark?: boole
     <span className="row" style={{ gap: compact ? 8 : 10 }} aria-label="Bleiben — Stay beyond ordinary">
       <BleibenMark size={compact ? 30 : 38} dark={dark} />
       <span className="brand-text" style={{ display: "inline-flex", flexDirection: "column", lineHeight: 1 }}>
-        <span style={{ fontFamily: "var(--font-sans)", fontSize: size, fontWeight: 800, letterSpacing: -size * 0.03, color: ink }}>bleiben</span>
+        <span style={{ fontFamily: "var(--font-sans)", fontSize: size, fontWeight: 900, letterSpacing: -size * 0.03, color: ink }}>bleiben</span>
         {tagline && !compact ? (
           <span style={{ fontSize: 7.5, fontWeight: 600, letterSpacing: "0.32em", marginTop: 3, color: ink, whiteSpace: "nowrap" }}>STAY BEYOND ORDINARY</span>
         ) : null}
@@ -128,7 +128,7 @@ export function runAccountAction(
       else o.router.push("/login?mode=signup");
       break;
     case "hostControl":
-      o.router.push(o.signedIn ? "/host/properties" : "/login?mode=signup");
+      o.router.push(o.signedIn ? "/host/dashboard" : "/login?mode=signup");
       break;
     case "accountSettings":
       o.router.push("/account");

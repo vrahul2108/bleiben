@@ -803,7 +803,7 @@ export function AdminScreen() {
     <div className="row" style={{ height: "100dvh", alignItems: "stretch", overflow: "hidden" }}>
       <nav className="sidebar" aria-label="Admin navigation" style={{ height: "100%" }}>
         <div className="side-brand" style={{ cursor: "default" }}>
-          <BleibenWordmark dark />
+          <BleibenWordmark />
         </div>
         <div className="eyebrow" style={{ marginTop: 18 }}>Admin</div>
         {SECTIONS.map((s) => (
@@ -813,7 +813,7 @@ export function AdminScreen() {
           </button>
         ))}
         <div className="grow" />
-        <div style={{ color: "rgba(255,255,255,.7)", fontSize: 12.5, padding: "0 8px 6px", overflow: "hidden", textOverflow: "ellipsis" }}>{auth.email}</div>
+        <div style={{ color: "var(--muted)", fontSize: 12.5, padding: "0 8px 6px", overflow: "hidden", textOverflow: "ellipsis" }}>{auth.email}</div>
         <button className="side-item" onClick={() => auth.logout()}>
           <Icon name="logout" size={20} />
           <span className="side-label">Sign out</span>

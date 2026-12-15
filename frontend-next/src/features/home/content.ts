@@ -166,5 +166,5 @@ export const channels: { name: string; color: string; icon: string }[] = [
   { name: "Booking.com", color: "#1E4FA0", icon: "bed" },
   { name: "Vrbo", color: "#2B6CB8", icon: "villa" },
   { name: "Agoda", color: "#7A4FCF", icon: "apartment" },
-  { name: "Direct site", color: "#1B4435", icon: "language" },
+  { name: "Direct site", color: "#0E4C43", icon: "language" },
 ];

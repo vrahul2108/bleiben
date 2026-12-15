@@ -8,7 +8,7 @@ import { channels, currentAnnualDiscount, faqs, footerColumns, guides, HomeLink,
 import { AccentHeadline, body, BulletLine, CalendarMock, ChannelSyncBoard, IconBadge, OfferCard, PhoneCalendarMock, PillButton, ResponsiveGrid, SectionIntro, SectionShell, SurfaceCard, title, useHomeLayout, HOME_MAX } from "./home-kit";
 
 const Tag = ({ label, dark }: { label: string; dark?: boolean }) => (
-  <span style={{ padding: "6px 12px", borderRadius: 999, background: dark ? "rgba(255,255,255,.08)" : "rgba(188,116,87,.12)", fontSize: 11.5, letterSpacing: 1.4, fontWeight: 600, color: dark ? "rgba(255,255,255,.7)" : "var(--clay)", display: "inline-block" }}>
+  <span style={{ padding: "6px 12px", borderRadius: 999, background: dark ? "rgba(255,255,255,.08)" : "rgba(244,170,53,.12)", fontSize: 11.5, letterSpacing: 1.4, fontWeight: 600, color: dark ? "rgba(255,255,255,.7)" : "var(--clay)", display: "inline-block" }}>
     {label.toUpperCase()}
   </span>
 );
@@ -277,7 +277,7 @@ export function BeforeAfterSection() {
     </div>
   );
   const after = (
-    <SurfaceCard padding={30} color="#FBF6EE" borderColor="rgba(188,116,87,.25)" style={{ height: "100%" }}>
+    <SurfaceCard padding={30} color="linear-gradient(130deg,#fff7e7 0%,#fdf9f1 100%)" borderColor="rgba(244,170,53,.35)" style={{ height: "100%" }}>
       <Tag label="With Bleiben" />
       <div style={{ marginTop: 18, ...title(24) }}>Your business on autopilot</div>
       <div style={{ marginTop: 6, ...body() }}>Less admin. More bookings. A calmer week.</div>
@@ -345,7 +345,7 @@ export function FeatureTabsSection({ onLearnMore }: { onLearnMore: (label: strin
       <div style={title(26)}>{tab.title}</div>
       <div className="wrap" style={{ gap: 8, marginTop: 14 }}>
         {tab.tags.map((t) => (
-          <span key={t} className="chip stadium" style={{ background: "rgba(27,68,53,.07)", color: "var(--forest)", fontSize: 13 }}>
+          <span key={t} className="chip stadium" style={{ background: "rgba(14,76,67,.07)", color: "var(--forest)", fontSize: 13 }}>
             {t}
           </span>
         ))}
@@ -360,7 +360,7 @@ export function FeatureTabsSection({ onLearnMore }: { onLearnMore: (label: strin
     </div>
   );
   const visual = (
-    <div style={{ height: 280, borderRadius: 22, background: "linear-gradient(135deg, rgba(27,68,53,.9), var(--moss))", position: "relative", overflow: "hidden" }}>
+    <div style={{ height: 280, borderRadius: 22, background: "linear-gradient(135deg, rgba(14,76,67,.9), var(--moss))", position: "relative", overflow: "hidden" }}>
       <Icon name={tab.icon} size={220} color="rgba(255,255,255,.08)" style={{ position: "absolute", right: -30, bottom: -30 }} />
       <div className="col" style={{ padding: 26, height: "100%", alignItems: "flex-start" }}>
         <Icon name={tab.icon} color="#fff" size={34} />
@@ -439,7 +439,7 @@ export function ReachSection() {
 // 7. Plans by size
 function PlanCard({ range, name, description, features, stats, activity, highlighted }: { range: string; name: string; description: string; features: string[]; stats: [string, string][]; activity: string[]; highlighted?: boolean }) {
   return (
-    <SurfaceCard padding={28} borderColor={highlighted ? "rgba(188,116,87,.5)" : "var(--line)"}>
+    <SurfaceCard padding={28} borderColor={highlighted ? "rgba(244,170,53,.5)" : "var(--line)"}>
       <div className="wrap" style={{ gap: 8 }}>
         <Tag label={range} />
         {highlighted ? <span style={{ padding: "6px 12px", borderRadius: 999, background: "var(--forest)", color: "#fff", fontSize: 11.5, letterSpacing: 1.2, fontWeight: 600 }}>★ OUR SPECIALITY</span> : null}
@@ -789,7 +789,7 @@ export function ReviewsSection({ id }: { id: string }) {
             </div>
             <div className="grow" style={{ marginTop: 12, overflow: "hidden", ...body(15, "var(--ink)") }}>{`“${quote}”`}</div>
             <div className="row" style={{ gap: 10, marginTop: 12 }}>
-              <span className="avatar" style={{ width: 36, height: 36, background: "rgba(27,68,53,.1)", color: "var(--forest)" }}>
+              <span className="avatar" style={{ width: 36, height: 36, background: "rgba(14,76,67,.1)", color: "var(--forest)" }}>
                 {name[0]}
               </span>
               <div>
@@ -877,10 +877,10 @@ export function FinalCtaSection({ onStart, onTalk }: { onStart: () => void; onTa
   return (
     <SectionShell vertical={40}>
       <div className="col cta-stage" style={{ alignItems: "center", padding: medium ? "72px 56px" : "44px 24px" }}>
-        <AccentHeadline lead="One platform. Every booking. " accent="More profit." align="center" dark accentColor="#F2B28E" />
+        <AccentHeadline lead="One platform. Every booking. " accent="More profit." align="center" dark accentColor="var(--amber)" />
         <div style={{ marginTop: 16, textAlign: "center", ...body(17, "rgba(255,255,255,.7)") }}>Set up in an afternoon. Free for 14 days, no card needed.</div>
         <div className="wrap" style={{ justifyContent: "center", gap: 12, marginTop: 30 }}>
-          <PillButton label="Start free trial" icon="arrow_forward" background="#f8f7f2" foreground="var(--forest)" onPressed={onStart} />
+          <PillButton label="Start free trial" icon="arrow_forward" background="#FCFBF8" foreground="var(--forest)" onPressed={onStart} />
           <PillButton label="Talk to our team" icon="headset_mic" filled={false} background="#ffffff" onPressed={onTalk} />
         </div>
       </div>
