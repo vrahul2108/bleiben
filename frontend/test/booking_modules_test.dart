@@ -690,6 +690,27 @@ void main() {
     expect(find.byKey(const Key('sources-donut')), findsOneWidget);
   });
 
+  testWidgets('dashboard lays out at laptop width (cards side by side)', (tester) async {
+    await pumpSection(tester, 'dashboard');
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('sources')), findsOneWidget);
+    expect(find.byKey(const Key('monthly')), findsOneWidget);
+  });
+
+  // Layout errors (overflow, missing constraints) fail the test, so this covers phone → desktop.
+  for (final section in ['dashboard', 'calendar', 'reservations', 'expenses', 'settings', 'billing', 'channels', 'inbox', 'properties']) {
+    testWidgets('$section lays out cleanly from phone to desktop', (tester) async {
+      await pumpSection(tester, section);
+      for (final size in const [Size(375, 812), Size(768, 1024), Size(1024, 768), Size(1280, 800), Size(1920, 1080)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$section at ${size.width.toInt()}px');
+      }
+    });
+  }
+
   testWidgets('expenses: list shows repeat badges; adding an entry posts its lines', (tester) async {
     final fake = await pumpSection(tester, 'expenses');
     expect(find.text('Repeats monthly'), findsOneWidget);

@@ -294,15 +294,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     return ListView(
       padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 12, vertical: 20),
       children: [
-        PageHeader(child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        PageHeader(child: pageHeaderLayout(wide,
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Expenses', style: AppFonts.sans(fontSize: 30, fontWeight: FontWeight.w600)),
               if (d != null)
                 Text('${d['total']} entr${d['total'] == 1 ? 'y' : 'ies'} · ${money(d['sum'] as num)}',
                     key: const Key('expenses-total'), style: AppFonts.sans(color: AppTheme.muted)),
-            ]),
-          ),
+            ]), [
           TextButton.icon(onPressed: _openRules, icon: const Icon(Icons.event_repeat_outlined), label: const Text('Repeating expenses')),
           IconButton(tooltip: 'Export expenses', onPressed: _export, icon: const Icon(Icons.download_outlined)),
           if (_canWrite)

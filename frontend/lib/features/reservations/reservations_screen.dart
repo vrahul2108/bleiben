@@ -134,15 +134,13 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     return ListView(
       padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 12, vertical: 20),
       children: [
-        PageHeader(child: Row(children: [
-          Expanded(child: Text('Reservations', style: AppFonts.sans(fontSize: 30, fontWeight: FontWeight.w600))),
+        PageHeader(child: pageHeaderLayout(wide, Text('Reservations', style: AppFonts.sans(fontSize: 30, fontWeight: FontWeight.w600)), [
           SegmentedButton<String>(
             key: const Key('reservations-view'),
             segments: const [ButtonSegment(value: 'bookings', label: Text('Bookings')), ButtonSegment(value: 'guests', label: Text('Guests'))],
             selected: {_view},
             onSelectionChanged: (v) => setState(() => _view = v.first),
           ),
-          const SizedBox(width: 8),
           IconButton(tooltip: 'Export CSV', onPressed: _export, icon: const Icon(Icons.download_outlined)),
           if (_canBook)
             SizedBox(
@@ -356,14 +354,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
               Text('${prettyDate(b.checkIn)} → ${prettyDate(b.checkOut)} · ${b.guests} guest(s) · ${bookingSources[b.source] ?? b.source}',
                   style: AppFonts.sans(fontSize: 13, color: AppTheme.muted)),
               const SizedBox(height: 6),
-              Row(children: [
+              Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 Text(money(b.total), style: AppFonts.sans(fontWeight: FontWeight.w600)),
-                const SizedBox(width: 8),
                 StatusPill(b.paymentStatus, label: _payLabel(b.paymentStatus)),
-                if (b.balance > 0) ...[
-                  const SizedBox(width: 8),
-                  Text('Due ${money(b.balance)}', style: AppFonts.sans(fontSize: 13, color: AppTheme.warningInk)),
-                ],
+                if (b.balance > 0) Text('Due ${money(b.balance)}', style: AppFonts.sans(fontSize: 13, color: AppTheme.warningInk)),
               ]),
             ]),
           ),

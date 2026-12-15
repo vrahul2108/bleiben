@@ -200,11 +200,25 @@ class _CalendarScreenState extends State<CalendarScreen> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(wide ? 32 : 12, 18, wide ? 32 : 12, 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Toolbar(child: _toolbar(wide)),
-            const SizedBox(height: 10),
-            _legend(),
-            const SizedBox(height: 10),
+            if (wide) ...[
+              Toolbar(child: _toolbar(wide)),
+              const SizedBox(height: 10),
+              _legend(),
+              const SizedBox(height: 10),
+            ] else
+              Flexible(
+                flex: 2,
+                child: SingleChildScrollView(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Toolbar(child: _toolbar(wide)),
+                    const SizedBox(height: 10),
+                    _legend(),
+                    const SizedBox(height: 10),
+                  ]),
+                ),
+              ),
             Expanded(
+              flex: 3,
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Expanded(child: _body()),
               ]),
@@ -224,9 +238,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       for (final p in props)
         if (_propFilter == null || p.id == _propFilter) ...p.rooms.map((r) => (id: r.id, label: '${p.title} · ${r.name}')),
     ];
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      SegmentedButton<String>(
+      final viewToggle = SegmentedButton<String>(
         key: const Key('calendar-view'),
         segments: const [
           ButtonSegment(value: 'timeline', icon: Icon(Icons.view_timeline_outlined), label: Text('Timeline')),
@@ -237,9 +249,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
           _view = v.first;
           _load();
         },
-      ),
-      DropdownButton<int?>(
+      );
+      final propDrop = DropdownButton<int?>(
         key: const Key('calendar-property-filter'),
+        isExpanded: true,
         value: props.any((p) => p.id == _propFilter) ? _propFilter : null,
         hint: const Text('All properties'),
         items: [
@@ -251,9 +264,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
           _roomFilter = null;
           _sel = null;
         }),
-      ),
-      DropdownButton<int?>(
+      );
+      final roomDrop = DropdownButton<int?>(
         key: const Key('calendar-room-filter'),
+        isExpanded: true,
         value: roomChoices.any((r) => r.id == _roomFilter) ? _roomFilter : null,
         hint: const Text('All rooms'),
         items: [
@@ -264,8 +278,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
           _roomFilter = v;
           _sel = null;
         }),
-      ),
-      SizedBox(
+      );
+      final searchBox = SizedBox(
         width: wide ? 300 : double.infinity,
         child: TextField(
           key: const Key('calendar-search'),
@@ -278,8 +292,22 @@ class _CalendarScreenState extends State<CalendarScreen> {
             isDense: true,
           ),
         ),
-      ),
-    ]),
+      );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    if (wide)
+      Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        viewToggle,
+        SizedBox(width: 220, child: propDrop),
+        SizedBox(width: 220, child: roomDrop),
+        searchBox,
+      ])
+    else ...[
+      Align(alignment: Alignment.centerLeft, child: viewToggle),
+      const SizedBox(height: 8),
+      FilterGrid(minWidth: 140, children: [propDrop, roomDrop]),
+      const SizedBox(height: 8),
+      searchBox,
+    ],
     const SizedBox(height: 10),
     Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
       if (_view == 'month') ...[

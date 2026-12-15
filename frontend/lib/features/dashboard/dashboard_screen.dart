@@ -341,17 +341,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
         padding: const EdgeInsets.all(20),
         decoration: _cardDecoration,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          // Title and its toggle share a line when they fit; the toggle wraps below otherwise.
-          if (trailing == null)
-            Text(title, style: GuestText.headline(19))
-          else
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [Text(title, style: GuestText.headline(19)), trailing],
-            ),
+          // No Wrap/LayoutBuilder here: cards sit inside IntrinsicHeight rows. On phones the
+          // toggle goes under the title instead.
+          if (trailing != null && MediaQuery.sizeOf(context).width < 600) ...[
+            Text(title, style: GuestText.headline(19)),
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerLeft, child: trailing),
+          ] else
+            Row(children: [
+              Expanded(child: Text(title, style: GuestText.headline(19))),
+              if (trailing != null) ...[const SizedBox(width: 8), trailing],
+            ]),
           if (help != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(help, style: AppFonts.sans(fontSize: 12.5, color: AppTheme.muted))),
           const SizedBox(height: 14),
           child,

@@ -196,8 +196,9 @@ class _BillingScreenState extends State<BillingScreen> {
           ]),
         ),
         const SizedBox(height: 22),
-        Row(children: [
-          Expanded(child: Text(s['plan'] == null ? 'Choose a plan' : 'Renew or change plan', style: AppFonts.sans(fontSize: 18, fontWeight: FontWeight.w700))),
+        // Toggle wraps under the heading on phones instead of overflowing.
+        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 8, children: [
+          Text(s['plan'] == null ? 'Choose a plan' : 'Renew or change plan', style: AppFonts.sans(fontSize: 18, fontWeight: FontWeight.w700)),
           SegmentedButton<String>(
             segments: [
               const ButtonSegment(value: 'month', label: Text('Monthly')),
@@ -208,7 +209,7 @@ class _BillingScreenState extends State<BillingScreen> {
           ),
         ]),
         const SizedBox(height: 8),
-        Row(children: [
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text('Units (rooms you rent out): ', style: AppFonts.sans()),
           IconButton(tooltip: 'Fewer units', onPressed: _units > ((usage['units'] as num).toInt()).clamp(1, 1000) && _units - 1 >= _minChannel(usage) ? () => setState(() { _units--; if (_channelUnits > _units) _channelUnits = _units; }) : null, icon: const Icon(Icons.remove_circle_outline)),
           Text('$_units', key: const Key('billing-units'), style: AppFonts.sans(fontWeight: FontWeight.w700)),

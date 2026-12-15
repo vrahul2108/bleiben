@@ -86,6 +86,11 @@ class FilterGrid extends StatelessWidget {
     return LayoutBuilder(builder: (context, c) {
       var cols = ((c.maxWidth + gap) / (minWidth + gap)).floor().clamp(1, maxCols);
       if (cols < 2 && c.maxWidth >= 300) cols = 2;
+      // Balance the rows: fill the width, and never leave a lone field on the last row.
+      if (children.isNotEmpty) {
+        final rows = (children.length / cols).ceil();
+        cols = (children.length / rows).ceil();
+      }
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (var i = 0; i < children.length; i += cols) ...[
           if (i > 0) SizedBox(height: gap),
@@ -100,3 +105,13 @@ class FilterGrid extends StatelessWidget {
     });
   }
 }
+
+/// Page title with its actions: one line on wide screens; on phones the
+/// actions wrap onto their own line under the title instead of overflowing.
+Widget pageHeaderLayout(bool wide, Widget title, List<Widget> actions) => wide
+    ? Row(children: [Expanded(child: title), for (final (i, a) in actions.indexed) ...[if (i > 0) const SizedBox(width: 8), a]])
+    : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        title,
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
+      ]);

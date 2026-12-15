@@ -592,8 +592,11 @@ class _HostHeader extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
               Row(children: [
-                Text(section.inNav ? 'Workspace' : 'Manage', style: AppFonts.sans(fontSize: 13.5, color: AppTheme.muted)),
-                const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Icon(Icons.chevron_right_rounded, size: 16, color: AppTheme.hint)),
+                // Phones show just the page name; the group label needs the room.
+                if (MediaQuery.sizeOf(context).width >= 480) ...[
+                  Text(section.inNav ? 'Workspace' : 'Manage', style: AppFonts.sans(fontSize: 13.5, color: AppTheme.muted)),
+                  const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Icon(Icons.chevron_right_rounded, size: 16, color: AppTheme.hint)),
+                ],
                 Flexible(
                   child: Text(section.label,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFonts.sans(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.ink)),
