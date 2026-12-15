@@ -803,7 +803,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
   switch (step) {
     case 0: {
       const methodCard = (method: string, title: string, description: string, icon: string, iconColor: string, badge?: string) => (
-        <button key={method} onClick={() => set({ setupMethod: method })} className="grow col" style={{ ...selectable(s.setupMethod === method), minHeight: 200, padding: 22, alignItems: "stretch" }}>
+        <button key={method} onClick={() => set({ setupMethod: method })} className="col" style={{ ...selectable(s.setupMethod === method), flex: "1 1 220px", minHeight: 200, padding: 22, alignItems: "stretch" }}>
           <div className="row" style={{ justifyContent: "space-between" }}>
             <span className="center" style={{ width: 44, height: 44, background: "var(--sage)", borderRadius: 12 }}>
               <Icon name={icon} color={iconColor} />

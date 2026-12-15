@@ -140,7 +140,7 @@ export function IconBadge({ icon, color = "var(--forest)", size = 44 }: { icon: 
 /** Equal-width columns that collapse on narrow screens. */
 export function ResponsiveGrid({ children, minItemWidth = 260, maxColumns = 3, spacing = 20 }: { children: ReactNode; minItemWidth?: number; maxColumns?: number; spacing?: number }) {
   return (
-    <div style={{ display: "grid", gap: spacing, gridTemplateColumns: `repeat(auto-fit, minmax(max(${minItemWidth}px, calc((100% - ${(maxColumns - 1) * spacing}px) / ${maxColumns})), 1fr))` }}>
+    <div style={{ display: "grid", gap: spacing, gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(${minItemWidth}px, calc((100% - ${(maxColumns - 1) * spacing}px) / ${maxColumns}))), 1fr))` }}>
       {children}
     </div>
   );
