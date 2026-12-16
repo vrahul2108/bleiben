@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import test from "node:test";
 
@@ -176,7 +177,8 @@ async function withServer(db, services, run) {
 test("Channel Manager tabs: overview, properties, connect, channels, mapping, sync log, alerts", async (t) => {
   const fake = fakeChannex();
   const channex = createChannexClient({ baseUrl: "https://staging.channex.io/api/v1", apiKey: "k", fetchImpl: fake.fetchImpl });
-  await withServer(memoryDb(t), { channex, channexOutboxOptions: { debounceMs: -1, minIntervalMs: 0 } }, async (base, mail) => {
+  const webhookSecret = "whsec_manager_test";
+  await withServer(memoryDb(t), { channex, channexWebhookSecret: webhookSecret, channexOutboxOptions: { debounceMs: -1, minIntervalMs: 0 } }, async (base, mail) => {
     const auth = await signUp(base, mail);
     const get = async (p) => {
       const r = await fetch(`${base}/api/channels/channex${p}`, { headers: auth });
@@ -247,12 +249,20 @@ test("Channel Manager tabs: overview, properties, connect, channels, mapping, sy
     assert.equal((await post("/channels/ch-other/deactivate")).status, 404);
 
     // Webhook: saved to the inbox, raises an alert.
-    const hook = await fetch(`${base}/api/public/webhooks/channex`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ event: "sync_error", property_id: channexPropertyId, payload: { error: "Airbnb rejected the price" } }),
-    });
+    const hookBody = JSON.stringify({ event: "sync_error", property_id: channexPropertyId, payload: { error: "Airbnb rejected the price" } });
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = crypto.createHmac("sha256", webhookSecret).update(`${ts}.`).update(hookBody).digest("hex");
+    const sendHook = (headers) =>
+      fetch(`${base}/api/public/webhooks/channex`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: hookBody });
+    // Unsigned and wrongly signed webhooks are refused.
+    assert.equal((await sendHook({})).status, 401);
+    assert.equal((await sendHook({ "x-hmac-timestamp": ts, "x-hmac-signature-256": "00".repeat(32) })).status, 401);
+    const hook = await sendHook({ "x-hmac-timestamp": ts, "x-hmac-signature-256": sig });
     assert.equal(hook.status, 200);
+    // The same signed request sent again is a replay: acknowledged, not processed twice.
+    const replay = await sendHook({ "x-hmac-timestamp": ts, "x-hmac-signature-256": sig });
+    assert.equal(replay.status, 200);
+    assert.equal((await replay.json()).duplicate, true);
 
     const overview = await get("/overview");
     assert.equal(overview.body.configured, true);

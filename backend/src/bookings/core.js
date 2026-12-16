@@ -109,6 +109,25 @@ export const bookingCode = () => `BLB-${crypto.randomBytes(3).toString("hex").to
 
 const locks = new Map();
 
+/**
+ * Changes a booking's money fields safely when requests race: re-reads the
+ * booking, lets `change(booking)` validate and build the update, and writes it
+ * only if nobody else changed the booking meanwhile (a `rev` counter that is
+ * also checked by every other payment writer). Retries a few times, then 409.
+ * `change` may return null to leave the booking as it is.
+ */
+export async function updateBookingChecked(db, id, change, attempts = 5) {
+  for (let i = 0; i < attempts; i += 1) {
+    const b = await db.findDoc("bookings", { id });
+    if (!b) throw new InputError("Booking not found", 404);
+    const set = await change(b);
+    if (set == null) return { before: b, updated: b, skipped: true }; // nothing to change
+    const updated = await db.updateDoc("bookings", { id, rev: b.rev ?? null }, { ...set, rev: (b.rev ?? 0) + 1 });
+    if (updated) return { before: b, updated };
+  }
+  throw new InputError("This booking was changed at the same time. Please refresh and try again.", 409);
+}
+
 /** Runs `fn` while holding the lock for every key (sorted, so no deadlocks). */
 export async function withLocks(keys, fn) {
   const sorted = [...new Set(keys.map(String))].sort();

@@ -68,23 +68,34 @@ export async function consumeChallenge(db, { channel, target, purpose, code }) {
   if (!/^\d{6}$/.test(String(code || "").trim())) {
     throw new HttpError(400, "Enter the 6-digit OTP");
   }
+  const expired = () => new HttpError(400, "This OTP has expired. Request a new one.");
   const challenge = await db.findDoc("otp_challenges", { channel, target, consumed_at: null });
   if (!challenge || (purpose && challenge.purpose !== purpose) || Date.parse(challenge.expires_at) < Date.now()) {
-    throw new HttpError(400, "This OTP has expired. Request a new one.");
+    throw expired();
   }
-  if (challenge.attempts >= config.otp.maxAttempts) {
+  // Claim one attempt atomically: parallel guesses can't share a single
+  // attempt count, so a code is never checked more than maxAttempts times.
+  const claimed = await db.updateDoc(
+    "otp_challenges",
+    { id: challenge.id, consumed_at: null, attempts: { $lt: config.otp.maxAttempts } },
+    { last_attempt_at: nowIso() },
+    { inc: { attempts: 1 } },
+  );
+  if (!claimed) {
+    const now = await db.findDoc("otp_challenges", { id: challenge.id });
+    if (!now || now.consumed_at) throw expired();
     throw new HttpError(429, "Too many wrong attempts. Request a new OTP.");
   }
   if (!secretsMatch(String(code).trim(), challenge.code_hash)) {
-    const attempts = challenge.attempts + 1;
-    await db.updateDoc("otp_challenges", { id: challenge.id }, { attempts });
-    const left = config.otp.maxAttempts - attempts;
+    const left = config.otp.maxAttempts - claimed.attempts;
     throw new HttpError(
       400,
       left > 0 ? `Incorrect OTP. ${left} attempt${left === 1 ? "" : "s"} left.` : "Too many wrong attempts. Request a new OTP.",
     );
   }
-  await db.updateDoc("otp_challenges", { id: challenge.id }, { consumed_at: nowIso() });
+  // Only one request may use a code (two parallel sign-ups → one account).
+  const consumed = await db.updateDoc("otp_challenges", { id: challenge.id, consumed_at: null }, { consumed_at: nowIso() });
+  if (!consumed) throw expired();
   return challenge;
 }
 
@@ -145,7 +156,7 @@ export function authRouter(db, { mailer, sms }) {
   function otpSentBody(sentTo, code, delivered) {
     const body = { sent_to: sentTo, expires_in: config.otp.ttlSeconds, resend_in: config.otp.resendCooldownSeconds };
     // Without a real provider, outside production, hand the code back for testing.
-    if (!delivered && !config.isProduction) body.dev_code = code;
+    if (!delivered && config.devShortcuts) body.dev_code = code;
     return body;
   }
 
@@ -188,6 +199,10 @@ export function authRouter(db, { mailer, sms }) {
         throw new HttpError(409, "An account with this email already exists. Please log in.", { action: "login" });
       }
       const pending = challenge.pending ?? {};
+      // The number may have been taken by another sign-up since the code was sent.
+      if (pending.phone && (await db.findDoc("users", { phone: pending.phone }))) {
+        throw new HttpError(409, "This phone number is already linked to an account. Please log in.", { action: "login" });
+      }
       const user = await db.insertDoc("users", {
         name: pending.name ?? "",
         email,

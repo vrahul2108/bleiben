@@ -20,7 +20,7 @@ import {
 } from "../bookings/core.js";
 import { notify } from "../notify.js";
 import { can } from "../roles.js";
-import { roomNights } from "../bookings/core.js";
+import { roomNights, updateBookingChecked } from "../bookings/core.js";
 
 const HOLD_MINUTES = 15;
 const PHONE_RE = /^\+?[0-9 ()-]{7,20}$/;
@@ -507,17 +507,21 @@ export function bookingsRouter(db, services = {}) {
   router.post(
     "/:id/payments",
     handle(async (req, res) => {
-      const b = await scoped(req, req.params.id);
+      const { id } = await scoped(req, req.params.id);
       const payment = validatePayment(req.body, { required: true });
       const kind = req.body?.kind === "refund" ? "refund" : "payment";
-      const currentPaid = paid(b);
-      if (kind === "payment" && currentPaid + payment.amount > b.total) throw new InputError(`Only ₹${b.total - currentPaid} is left to pay`);
-      if (kind === "refund" && payment.amount > currentPaid) throw new InputError("You can't refund more than was paid");
-      const payments = [...(b.payments ?? []), { ...payment, kind, at: nowIso(), by: req.user.name || req.user.email }];
-      const set = { payments, paid: currentPaid + (kind === "refund" ? -payment.amount : payment.amount), updated_at: nowIso() };
-      if (b.status === "pending_payment" && kind === "payment") set.status = "confirmed";
-      set.events = [...(b.events ?? []), event(req, kind === "refund" ? "refunded" : "payment", `₹${payment.amount} · ${payment.method}`)];
-      const updated = await db.updateDoc("bookings", { id: b.id }, set);
+      // Checked against the latest booking and written only if it is unchanged,
+      // so two people recording payments at once can't overpay or lose one.
+      const { before: b, updated } = await updateBookingChecked(db, id, (b) => {
+        const currentPaid = paid(b);
+        if (kind === "payment" && currentPaid + payment.amount > b.total) throw new InputError(`Only ₹${b.total - currentPaid} is left to pay`);
+        if (kind === "refund" && payment.amount > currentPaid) throw new InputError("You can't refund more than was paid");
+        const payments = [...(b.payments ?? []), { ...payment, kind, at: nowIso(), by: req.user.name || req.user.email }];
+        const set = { payments, paid: currentPaid + (kind === "refund" ? -payment.amount : payment.amount), updated_at: nowIso() };
+        if (b.status === "pending_payment" && kind === "payment") set.status = "confirmed";
+        set.events = [...(b.events ?? []), event(req, kind === "refund" ? "refunded" : "payment", `₹${payment.amount} · ${payment.method}`)];
+        return set;
+      });
       if (kind === "payment") {
         await notify(db, services, { orgId: b.org_id, kind: "payment_received", booking: updated, guest: req.body?.notify_guest !== false, extra: { amount: payment.amount, method: payment.method } });
       }

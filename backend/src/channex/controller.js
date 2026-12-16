@@ -23,6 +23,27 @@ import { CHANNEL_ALERT_KINDS, buildChannelDigest, channelAlertPrefs } from "./al
 import { computeChannelAnalytics } from "./analytics.js";
 import { MEAL_TYPES, derivedRate } from "./catalog.js";
 import { verifyChannexHmac } from "./model.js";
+import { withLocks } from "../bookings/core.js";
+import crypto from "node:crypto";
+
+const WEBHOOK_REPLAY_WINDOW_MS = 15 * 60_000; // longer than the 5-minute signature window
+
+/** True the first time a signed webhook (timestamp + signature) is seen. */
+async function firstDelivery(db, timestamp, signatureHeader) {
+  const key = crypto.createHash("sha256").update(`${timestamp}.${signatureHeader}`).digest("hex");
+  return withLocks([`channex-webhook:${key}`], async () => {
+    if (await db.findDoc("channex_webhook_seen", { key })) return false;
+    try {
+      await db.insertDoc("channex_webhook_seen", { key, seen_at: nowIso() });
+    } catch (err) {
+      if (err?.code === 11000) return false; // another API instance got it first
+      throw err;
+    }
+    const cutoff = new Date(Date.now() - WEBHOOK_REPLAY_WINDOW_MS).toISOString();
+    await db.deleteDocs("channex_webhook_seen", { seen_at: { $lt: cutoff } });
+    return true;
+  });
+}
 import {
   createAriOutbox,
   handleChannexWebhookEvent,
@@ -1257,14 +1278,18 @@ export function createChannexController(db, services = {}) {
       try {
         const secret = services.channexWebhookSecret ?? config.channex.webhookSecret;
         const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body ?? {}), "utf8");
-        if (secret) {
-          const valid = verifyChannexHmac({
-            rawBody,
-            timestamp: req.get("x-hmac-timestamp"),
-            signatureHeader: req.get("x-hmac-signature-256"),
-            secret,
-          });
-          if (!valid) return res.status(401).json({ detail: "Invalid Channex signature" });
+        // Unsigned webhooks are never accepted: without a secret anyone could
+        // post fake bookings or cancellations.
+        if (!secret) return res.status(401).json({ detail: "Channex webhook secret is not configured" });
+        const timestamp = req.get("x-hmac-timestamp");
+        const signatureHeader = req.get("x-hmac-signature-256");
+        if (!verifyChannexHmac({ rawBody, timestamp, signatureHeader, secret })) {
+          return res.status(401).json({ detail: "Invalid Channex signature" });
+        }
+        // Replay protection: a signed request is accepted once. Channex's own
+        // retries carry a new timestamp and signature, so they still go through.
+        if (!(await firstDelivery(db, timestamp, signatureHeader))) {
+          return res.json({ ok: true, duplicate: true });
         }
         let payload;
         try {

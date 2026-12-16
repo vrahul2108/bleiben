@@ -20,6 +20,15 @@ function parseTrustProxy(raw) {
 }
 
 const nodeEnv = process.env.NODE_ENV || "development";
+const isProduction = nodeEnv === "production";
+
+// Development shortcuts (OTP codes in API responses, invite links without
+// email, test-mode payments, error details in 500s, a weak SECRET_KEY, the
+// JSON store fallback) need an explicit ALLOW_DEV_SHORTCUTS=1 and are never
+// on in production. A server that forgets NODE_ENV stays safe.
+const devShortcuts = !isProduction && process.env.ALLOW_DEV_SHORTCUTS === "1";
+
+const DEFAULT_SECRETS = new Set(["bleiben-dev-secret-change-me", "change-me-in-production", "change-me"]);
 
 /**
  * Cloudinary credentials: either CLOUDINARY_URL (cloudinary://<key>:<secret>@<cloud>)
@@ -51,7 +60,8 @@ function parseCloudinary() {
 
 export const config = {
   nodeEnv,
-  isProduction: nodeEnv === "production",
+  isProduction,
+  devShortcuts,
   port: Number(process.env.PORT || 8000),
   // Which proxies may set X-Forwarded-For, so req.ip is the visitor's real
   // address (sessions, sign-in history, activity log) and not the proxy's
@@ -85,8 +95,8 @@ export const config = {
     from: process.env.MAIL_FROM || "Bleiben <no-reply@bleiben.co.in>",
   },
 
-  // No SMS provider is wired yet. Until one is, OTPs are logged and, outside
-  // production, returned to the client as `dev_code` so local testing works.
+  // No SMS provider is wired yet. Until one is, OTPs are logged and, with
+  // ALLOW_DEV_SHORTCUTS=1, returned to the client as `dev_code` so local testing works.
   sms: {
     provider: process.env.SMS_PROVIDER || "",
   },
@@ -107,6 +117,8 @@ export const config = {
     maxSendsPerHour: Number(process.env.OTP_MAX_SENDS_PER_HOUR || 5),
     maxAttempts: Number(process.env.OTP_MAX_ATTEMPTS || 5),
   },
+  // Per-IP / per-account request limits on sign-in and public booking pages.
+  rateLimits: process.env.RATE_LIMITS !== "off",
   inviteTtlDays: Number(process.env.INVITE_TTL_DAYS || 7),
 
   // Bleiben's own Razorpay account for owner subscriptions (not the owners' gateways).
@@ -133,6 +145,27 @@ export const config = {
     ariMaxWaitMs: Number(process.env.CHANNEX_ARI_MAX_WAIT_MS || 30_000),
   },
 };
+
+/**
+ * Settings the server refuses to start without (outside dev shortcuts).
+ * Returns { errors, warnings }; index.js exits when errors is non-empty.
+ */
+export function checkStartupConfig(env = process.env, opts = { devShortcuts }) {
+  const errors = [];
+  const warnings = [];
+  const secret = String(env.SECRET_KEY ?? "");
+  if (!opts.devShortcuts) {
+    if (!secret || DEFAULT_SECRETS.has(secret)) {
+      errors.push("SECRET_KEY is missing or still the example value. Set a long random value (at least 32 characters).");
+    } else if (secret.length < 32) {
+      warnings.push(`SECRET_KEY is only ${secret.length} characters. Use at least 32 random characters.`);
+    }
+    if (!env.MONGODB_URI && env.USE_LOCAL_STORE !== "1") {
+      errors.push("MONGODB_URI is not set. Set it, or USE_LOCAL_STORE=1 to knowingly run on the local JSON file.");
+    }
+  }
+  return { errors, warnings };
+}
 
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 

@@ -102,10 +102,12 @@ export function createDb(filePath = config.dataFile) {
     async findDocs(collection, match) {
       return clone(rows(collection).filter((row) => matchesDoc(row, match)));
     },
-    async updateDoc(collection, match, set) {
+    // `inc` adds to numeric fields in the same atomic step (like Mongo's $inc).
+    async updateDoc(collection, match, set, { inc } = {}) {
       const row = rows(collection).find((r) => matchesDoc(r, match));
       if (!row) return null;
       Object.assign(row, set);
+      for (const [k, by] of Object.entries(inc ?? {})) row[k] = (Number(row[k]) || 0) + by;
       persist();
       return clone(row);
     },
@@ -124,6 +126,38 @@ export function createDb(filePath = config.dataFile) {
       return data.users.find((user) => user.id === id) ?? null;
     },
   };
+}
+
+/**
+ * One account per phone number, enforced by the database so two sign-ups
+ * racing on the same number can't both succeed. Replaces the older non-unique
+ * `phone_1` index; if existing data already has duplicates, keeps a plain
+ * index and logs them so they can be merged by hand.
+ */
+async function ensureUniquePhoneIndex(users) {
+  const spec = { phone: 1 };
+  const unique = { name: "phone_1", unique: true, partialFilterExpression: { phone: { $type: "string" } } };
+  try {
+    await users.createIndex(spec, unique);
+    return;
+  } catch (err) {
+    if (![85, 86].includes(err.code)) {
+      if (err.code !== 11000) return console.warn(`[MongoDB] Index setup: ${err.message}`);
+    } else {
+      try {
+        await users.dropIndex("phone_1");
+        await users.createIndex(spec, unique);
+        return;
+      } catch (again) {
+        if (again.code !== 11000) return console.warn(`[MongoDB] Index setup: ${again.message}`);
+      }
+    }
+  }
+  const dupes = await users
+    .aggregate([{ $match: { phone: { $type: "string" } } }, { $group: { _id: "$phone", n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }])
+    .toArray();
+  console.warn(`[MongoDB] Phone numbers used by more than one account (${dupes.length}); unique phone index not applied until merged.`);
+  await users.createIndex(spec, { name: "phone_1", partialFilterExpression: { phone: { $type: "string" } } }).catch(() => {});
 }
 
 export async function createMongoDb(uri = config.mongodbUri, dbName = config.mongodbDb) {
@@ -150,7 +184,6 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
       { email: 1 },
       { unique: true, partialFilterExpression: { email: { $type: "string" } } },
     ),
-    users.createIndex({ phone: 1 }, { partialFilterExpression: { phone: { $type: "string" } } }),
     db.collection("otp_challenges").createIndex({ target: 1, channel: 1 }),
     db.collection("memberships").createIndex({ org_id: 1, user_id: 1 }),
     db.collection("organizations").createIndex({ id: 1 }, { unique: true }),
@@ -188,6 +221,9 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
     db.collection("notifications").createIndex({ org_id: 1 }),
     db.collection("threads").createIndex({ org_id: 1 }),
     db.collection("scheduled_messages").createIndex({ status: 1, send_at: 1 }),
+    db.collection("channex_webhook_seen").createIndex({ key: 1 }, { unique: true }),
+    db.collection("channex_webhook_seen").createIndex({ seen_at: 1 }),
+    db.collection("otp_challenges").createIndex({ id: 1 }),
   ]);
   for (const r of indexResults) {
     if (r.status === "rejected") {
@@ -196,6 +232,8 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
       console.warn(`[MongoDB] Index setup: ${r.reason?.message ?? r.reason}`);
     }
   }
+
+  await ensureUniquePhoneIndex(users);
 
   async function nextSequence(name) {
     const result = await counters.findOneAndUpdate(
@@ -232,12 +270,15 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
         .find(toQuery(match), { projection: { _id: 0 } })
         .toArray();
     },
-    async updateDoc(collection, match, set) {
+    async updateDoc(collection, match, set, { inc } = {}) {
+      const update = {};
+      if (set && Object.keys(set).length) update.$set = set;
+      if (inc && Object.keys(inc).length) update.$inc = inc;
       return db
         .collection(collection)
         .findOneAndUpdate(
           toQuery(match),
-          { $set: set },
+          update,
           { returnDocument: "after", projection: { _id: 0 } },
         );
     },

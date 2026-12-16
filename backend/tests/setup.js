@@ -12,3 +12,8 @@ process.env.CLOUDINARY_URL = "";
 process.env.CLOUDINARY_CLOUD_NAME = "";
 process.env.CLOUDINARY_API_KEY = "";
 process.env.CLOUDINARY_API_SECRET = "";
+// Tests use the development shortcuts (OTP codes in responses, test-mode payments).
+process.env.ALLOW_DEV_SHORTCUTS = "1";
+process.env.NODE_ENV = "test";
+// Tests sign up many accounts from 127.0.0.1; tests/security.test.js turns the limits on.
+process.env.RATE_LIMITS = "off";

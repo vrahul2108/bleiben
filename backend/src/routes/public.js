@@ -11,6 +11,7 @@ import {
   nowIso,
   requireRange,
   roomBasePrice,
+  updateBookingChecked,
   withLocks,
 } from "../bookings/core.js";
 import { notify } from "../notify.js";
@@ -156,6 +157,9 @@ function guestView(b, property, room) {
  * inventory if the hold lapsed), records the payment and notifies.
  * Idempotent — the checkout callback and the webhook can both arrive.
  */
+const alreadyRecorded = (booking, paymentId) =>
+  Boolean(paymentId) && (booking.payments ?? []).some((p) => p.method === "online" && p.reference === paymentId);
+
 export async function settleSuccess(db, services, attempt, paymentId) {
   return withLocks([`room:${attempt.room_id}`], async () => {
     const fresh = await db.findDoc("payment_attempts", { id: attempt.id });
@@ -179,23 +183,33 @@ export async function settleSuccess(db, services, attempt, paymentId) {
     if (conflict) {
       // Money was taken but the dates are gone: keep the record and tell the owner to refund.
       await db.updateDoc("payment_attempts", { id: fresh.id }, { status: "paid_conflict", payment_id: paymentId, updated_at: now });
-      await db.updateDoc("bookings", { id: b.id }, {
-        payments: [...(b.payments ?? []), payment],
-        paid: (b.paid ?? 0) + fresh.amount,
-        events: [...(b.events ?? []), guestEvent("payment", `₹${fresh.amount} online — dates no longer free, refund needed`)],
-        updated_at: now,
-      });
+      await updateBookingChecked(db, b.id, (cur) =>
+        alreadyRecorded(cur, paymentId)
+          ? null
+          : {
+              payments: [...(cur.payments ?? []), payment],
+              paid: (cur.paid ?? 0) + fresh.amount,
+              events: [...(cur.events ?? []), guestEvent("payment", `₹${fresh.amount} online — dates no longer free, refund needed`)],
+              updated_at: now,
+            },
+      );
       await notify(db, services, { orgId: b.org_id, kind: "payment_failed", booking: b, guest: false, extra: { amount: fresh.amount, reason: "Paid after the hold expired and the dates were taken — refund the guest" } });
       return { ...fresh, status: "paid_conflict" };
     }
-    const updated = await db.updateDoc("bookings", { id: b.id }, {
-      status: "confirmed",
-      hold_expires_at: null,
-      payments: [...(b.payments ?? []), payment],
-      paid: (b.paid ?? 0) + fresh.amount,
-      events: [...(b.events ?? []), guestEvent("payment", `₹${fresh.amount} online · ${fresh.provider}`), guestEvent("confirmed")],
-      updated_at: now,
-    });
+    // Written only if the booking is unchanged since read, and never twice for
+    // one gateway payment (checkout callback and webhook can race).
+    const { updated } = await updateBookingChecked(db, b.id, (cur) =>
+      alreadyRecorded(cur, paymentId)
+        ? null
+        : {
+            status: "confirmed",
+            hold_expires_at: null,
+            payments: [...(cur.payments ?? []), payment],
+            paid: (cur.paid ?? 0) + fresh.amount,
+            events: [...(cur.events ?? []), guestEvent("payment", `₹${fresh.amount} online · ${fresh.provider}`), guestEvent("confirmed")],
+            updated_at: now,
+          },
+    );
     const done = await db.updateDoc("payment_attempts", { id: fresh.id }, { status: "paid", payment_id: paymentId, updated_at: now });
     await notify(db, services, { orgId: b.org_id, kind: "booking_confirmed", booking: updated });
     await notify(db, services, { orgId: b.org_id, kind: "payment_received", booking: updated, guest: false, extra: { amount: fresh.amount, method: "Online" } });

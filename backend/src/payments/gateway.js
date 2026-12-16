@@ -46,7 +46,7 @@ const safeEqual = (a, b) => {
 };
 
 export function testModeAllowed() {
-  return !config.isProduction;
+  return config.devShortcuts;
 }
 
 /** The org's gateway with decrypted secrets, or null when not set up. */

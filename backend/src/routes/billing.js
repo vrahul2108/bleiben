@@ -25,11 +25,11 @@ const handle = (fn) => async (req, res, next) => {
 };
 
 export function platformGateway() {
-  if (config.billing.forceTestMode && !config.isProduction) return { provider: "test" };
+  if (config.billing.forceTestMode && config.devShortcuts) return { provider: "test" };
   if (config.billing.razorpayKeyId && config.billing.razorpayKeySecret) {
     return { provider: "razorpay", keyId: config.billing.razorpayKeyId, keySecret: config.billing.razorpayKeySecret };
   }
-  return config.isProduction ? null : { provider: "test" };
+  return config.devShortcuts ? { provider: "test" } : null;
 }
 
 const addMonths = (date, n) => {
