@@ -215,8 +215,16 @@ export function bookingsRouter(db, services = {}) {
       );
       const page = Math.max(1, Number(req.query.page) || 1);
       const size = Math.min(100, Math.max(1, Number(req.query.page_size) || 25));
-      const items = [];
-      for (const b of filtered.slice((page - 1) * size, page * size)) items.push(await publicBooking(db, b));
+      // The page's rooms and properties come from two batched queries (was two per booking).
+      const pageRows = filtered.slice((page - 1) * size, page * size);
+      const roomIds = [...new Set(pageRows.map((b) => b.room_id).filter((id) => id != null))];
+      const propIds = [...new Set(pageRows.map((b) => b.property_id).filter((id) => id != null))];
+      const [roomDocs, propDocs] = await Promise.all([
+        roomIds.length ? db.findDocs("rooms", { id: { $in: roomIds } }) : [],
+        propIds.length ? db.findDocs("properties", { id: { $in: propIds } }) : [],
+      ]);
+      const cache = { rooms: new Map(roomDocs.map((r) => [r.id, r])), props: new Map(propDocs.map((p) => [p.id, p])) };
+      const items = await Promise.all(pageRows.map((b) => publicBooking(db, b, cache)));
       const t = todayStr();
       const visible = all.filter((b) => !b.external_block);
       const counts = Object.fromEntries(Object.entries(TABS).map(([k, f]) => [k, visible.filter((b) => f(b, t)).length]));

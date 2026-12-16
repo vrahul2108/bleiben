@@ -138,12 +138,25 @@ export async function orgRooms(db, orgId, propertyId) {
   const props = (await db.findDocs("properties", orgId == null ? {} : { org_id: orgId })).filter(
     (p) => p.status !== "deleted" && (propertyId == null || p.id === Number(propertyId)),
   );
+  // One query for every property's rooms (was one per property).
+  const byProperty = await roomsByProperty(db, props.map((p) => p.id));
   const out = [];
   for (const p of props) {
-    const rooms = (await db.findDocs("rooms", { property_id: p.id })).filter((r) => r.status !== "archived");
-    for (const r of rooms) out.push({ room: r, property: p });
+    for (const r of byProperty.get(p.id) ?? []) out.push({ room: r, property: p });
   }
   return out;
+}
+
+/** Non-archived rooms of many properties in one query, grouped by property id (query order kept). */
+export async function roomsByProperty(db, propertyIds) {
+  const map = new Map();
+  if (!propertyIds.length) return map;
+  for (const r of await db.findDocs("rooms", { property_id: { $in: propertyIds } })) {
+    if (r.status === "archived") continue;
+    if (!map.has(r.property_id)) map.set(r.property_id, []);
+    map.get(r.property_id).push(r);
+  }
+  return map;
 }
 
 export async function findRoom(db, orgId, roomId) {
@@ -222,7 +235,9 @@ export async function assertStayRules(db, room, checkIn, checkOut) {
   const stay = nights(checkIn, checkOut);
   const wanted = new Set([...stay, checkOut]);
   const rules = new Map(
-    (await db.findDocs("stay_rules", { room_id: room.id })).filter((d) => wanted.has(d.date)).map((d) => [d.date, stayRulesOf(d)]),
+    (await db.findDocs("stay_rules", { room_id: room.id, date: { $gte: checkIn, $lte: checkOut } }))
+      .filter((d) => wanted.has(d.date))
+      .map((d) => [d.date, stayRulesOf(d)]),
   );
   const at = (d) => rules.get(d) ?? roomDefaultRules(room, d);
   const first = at(checkIn);
@@ -240,13 +255,18 @@ export async function assertStayRules(db, room, checkIn, checkOut) {
 export async function roomNights(db, room, property, from, to) {
   const dates = nights(from, to);
   const set = new Set(dates);
-  const blocks = (await db.findDocs("blocks", { room_id: room.id })).filter((b) => set.has(b.date));
-  const rates = (await db.findDocs("rates", { room_id: room.id })).filter((r) => set.has(r.date));
-  const ruleDocs = (await db.findDocs("stay_rules", { room_id: room.id })).filter((r) => set.has(r.date));
-  const ruleBy = new Map(ruleDocs.map((r) => [r.date, r]));
-  const bookings = (await db.findDocs("bookings", { room_id: room.id })).filter(
-    (b) => occupies(b) && b.check_in < to && b.check_out > from,
-  );
+  // Only the nights asked for, fetched together (was: the room's whole history, one query after another).
+  const inRange = { $gte: from, $lt: to };
+  const [blockDocs, rateDocs, ruleDocs, bookingDocs] = await Promise.all([
+    db.findDocs("blocks", { room_id: room.id, date: inRange }),
+    db.findDocs("rates", { room_id: room.id, date: inRange }),
+    db.findDocs("stay_rules", { room_id: room.id, date: inRange }),
+    db.findDocs("bookings", { room_id: room.id, check_in: { $lt: to } }),
+  ]);
+  const blocks = blockDocs.filter((b) => set.has(b.date));
+  const rates = rateDocs.filter((r) => set.has(r.date));
+  const ruleBy = new Map(ruleDocs.filter((r) => set.has(r.date)).map((r) => [r.date, r]));
+  const bookings = bookingDocs.filter((b) => occupies(b) && b.check_in < to && b.check_out > from);
   const blockBy = new Map(blocks.map((b) => [b.date, b]));
   const rateBy = new Map(rates.map((r) => [r.date, r.price]));
   const base = roomBasePrice(room, property);

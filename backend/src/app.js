@@ -1,3 +1,4 @@
+import compression from "compression";
 import cors from "cors";
 import express from "express";
 
@@ -43,6 +44,8 @@ export function createApp(db, services = {}) {
   const svc = { mailer, sms, whatsapp, fetch: services.fetch, channex, channexOutbox, channexWebhookSecret: services.channexWebhookSecret };
 
   const app = express();
+  // gzip responses over 1 KB: calendar, bookings and search JSON shrink several times.
+  app.use(compression({ threshold: 1024 }));
   app.set("trust proxy", config.trustProxy);
   app.use(cors({ origin: corsOriginList(), allowedHeaders: ["Content-Type", "Authorization", "X-Org-Id"] }));
   // Profile photos arrive as base64 JSON (up to 5 MB); everything else is small.

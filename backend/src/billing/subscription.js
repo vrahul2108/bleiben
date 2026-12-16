@@ -236,8 +236,15 @@ async function usage(db, orgId) {
   let rentalUnits = 0;
   let rentalProperties = 0;
   const listed = [];
+  // Every property's rooms in one query (was one query per property).
+  const unitsOf = new Map();
+  if (props.length) {
+    for (const r of await db.findDocs("rooms", { property_id: { $in: props.map((p) => p.id) } })) {
+      if (r.status !== "archived") unitsOf.set(r.property_id, (unitsOf.get(r.property_id) ?? 0) + (r.unitCount ?? 1));
+    }
+  }
   for (const p of props) {
-    const n = await propertyUnits(db, p.id);
+    const n = unitsOf.get(p.id) ?? 0;
     units += n;
     const track = billingTrack(p);
     // Charged once it has rooms: an empty draft isn't a listing yet.

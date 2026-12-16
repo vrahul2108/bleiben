@@ -87,16 +87,27 @@ export function dashboardRouter(db) {
       const propertyId = req.query.property_id ? Number(req.query.property_id) : null;
       const city = String(req.query.city ?? "").trim().toLowerCase();
 
+      // Independent reads go out together (was one after another). Recurring
+      // expenses are filed before expenses are read, as before.
+      const outlookEnd = addDays(today, 13 * 7 - 1);
+      const [roomsAll, propDocs, bookingDocs, expenseDocs, blockDocs, attemptDocs] = await Promise.all([
+        orgRooms(db, orgId, propertyId),
+        db.findDocs("properties", { org_id: orgId }),
+        db.findDocs("bookings", { org_id: orgId }),
+        fileRecurring(db, orgId).then(() => db.findDocs("expenses", { org_id: orgId })),
+        db.findDocs("blocks", { org_id: orgId, date: { $gte: today, $lte: outlookEnd } }),
+        db.findDocs("payment_attempts", { org_id: orgId }),
+      ]);
+
       // Scope: rooms of matching properties.
-      let rooms = await orgRooms(db, orgId, propertyId);
+      let rooms = roomsAll;
       if (city) rooms = rooms.filter((r) => String(r.property.address?.city ?? "").toLowerCase() === city);
       const propIds = new Set(rooms.map((r) => r.property.id));
-      const allProps = (await db.findDocs("properties", { org_id: orgId })).filter((p) => p.status !== "deleted");
+      const allProps = propDocs.filter((p) => p.status !== "deleted");
       const cities = [...new Set(allProps.map((p) => p.address?.city).filter(Boolean))].sort();
 
-      const bookings = (await db.findDocs("bookings", { org_id: orgId })).filter((b) => propIds.has(b.property_id) && !b.external_block);
-      await fileRecurring(db, orgId);
-      const expenses = (await db.findDocs("expenses", { org_id: orgId })).filter((e) => propIds.has(e.property_id));
+      const bookings = bookingDocs.filter((b) => propIds.has(b.property_id) && !b.external_block);
+      const expenses = expenseDocs.filter((e) => propIds.has(e.property_id));
 
       const keyDate = (b) => (countBy === "booked" ? b.created_at.slice(0, 10) : countBy === "check_out" ? b.check_out : b.check_in);
       const inRange = (d, r) => d >= r.from && d <= r.to;
@@ -224,7 +235,7 @@ export function dashboardRouter(db) {
       const years = [...new Set([Number(today.slice(0, 4)), ...bookings.map((b) => Number(b.check_in.slice(0, 4))), ...expenses.map((e) => Number(e.date.slice(0, 4)))])].sort((a, b) => b - a);
 
       // 13-week occupancy outlook from today. Blocked nights count as "not offered" only when every unit is blocked.
-      const blocks = await db.findDocs("blocks", { org_id: orgId });
+      const blocks = blockDocs; // only the outlook's 13 weeks are read
       const blockedSet = new Set(blocks.filter((x) => rooms.some((r) => r.room.id === x.room_id)).map((x) => `${x.room_id}:${x.date}`));
       const outlook = [];
       for (let w = 0; w < 13; w++) {
@@ -274,7 +285,7 @@ export function dashboardRouter(db) {
 
       // Payment overview.
       const valued = inPeriod.filter((b) => EARNING.includes(b.status));
-      const attempts = (await db.findDocs("payment_attempts", { org_id: orgId })).filter((a) => inRange(String(a.created_at).slice(0, 10), range));
+      const attempts = attemptDocs.filter((a) => inRange(String(a.created_at).slice(0, 10), range));
       const failed = attempts.filter((a) => a.status === "failed");
       const payments = {
         booking_value: round(valued.reduce((s, b) => s + b.total, 0)),
@@ -288,8 +299,9 @@ export function dashboardRouter(db) {
       // Property / inventory overview for today.
       const inventory = { properties: propIds.size, rooms: rooms.length, units: unitsTotal, available: 0, booked: 0, blocked: 0, by_property: [] };
       const byProp = new Map();
-      for (const { room, property } of rooms) {
-        const [n] = await roomNights(db, room, property, today, addDays(today, 1));
+      const tonight = await Promise.all(rooms.map(({ room, property }) => roomNights(db, room, property, today, addDays(today, 1))));
+      for (const [i, { property }] of rooms.entries()) {
+        const [n] = tonight[i];
         const blocked = n.blocked ? n.units : 0;
         const booked = n.blocked ? 0 : Math.min(n.units, n.booked);
         const available = n.available;
