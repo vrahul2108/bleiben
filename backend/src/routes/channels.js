@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 import { Router } from "express";
 
-import { InputError, SOURCES, addDays, bookingCode, findRoom, nowIso, occupies, orgRooms, roomNights, todayStr, withLocks } from "../bookings/core.js";
+import { InputError, SOURCES, addDays, findRoom, insertBooking, nowIso, occupies, orgRooms, roomNights, todayStr, withLocks } from "../bookings/core.js";
 import { buildIcs, checkFeedUrl, fetchFeed, isBlockEvent, nightsToRanges, parseIcs } from "../channels/ical.js";
 import { config } from "../config.js";
 import { notify } from "../notify.js";
@@ -131,7 +131,7 @@ export async function syncConnection(db, services, conn, fetchImpl = fetch) {
           // Our own sold-out dates echoed back by the OTA.
           stats.skipped_echo += 1;
           if (ex && occupies(ex)) {
-            await db.updateDoc("bookings", { id: ex.id }, { status: "cancelled", cancel_reason: "Matches dates already closed in Bleiben", events: [...(ex.events ?? []), syncEvent(conn, "cancelled", "Echo of Bleiben dates")], updated_at: nowIso() });
+            await db.updateDoc("bookings", { id: ex.id }, { status: "cancelled", cancel_reason: "Matches dates already closed in Bleiben", updated_at: nowIso() }, { push: { events: syncEvent(conn, "cancelled", "Echo of Bleiben dates") } });
           }
           continue;
         }
@@ -144,9 +144,8 @@ export async function syncConnection(db, services, conn, fetchImpl = fetch) {
               check_out: e.end,
               status: "confirmed",
               cancel_reason: null,
-              events: [...(ex.events ?? []), syncEvent(conn, "updated", `${e.start} → ${e.end}`)],
               updated_at: nowIso(),
-            });
+            }, { push: { events: syncEvent(conn, "updated", `${e.start} → ${e.end}`) } });
             stats.updated += 1;
             if (!block && closed.length) {
               if (await recordConflict(db, services, conn, updated, room, closed)) stats.conflicts += 1;
@@ -155,11 +154,10 @@ export async function syncConnection(db, services, conn, fetchImpl = fetch) {
           continue;
         }
         const now = nowIso();
-        const created = await db.insertDoc("bookings", {
+        const created = await insertBooking(db, {
           org_id: conn.org_id,
           property_id: property.id,
           room_id: room.id,
-          code: bookingCode(),
           status: "confirmed",
           source,
           imported: true,
@@ -188,7 +186,7 @@ export async function syncConnection(db, services, conn, fetchImpl = fetch) {
       }
       for (const b of mine) {
         if (seen.has(b.external_uid) || !occupies(b) || b.check_out <= today) continue;
-        await db.updateDoc("bookings", { id: b.id }, { status: "cancelled", cancel_reason: `Removed from the ${label} calendar`, cancelled_at: nowIso(), events: [...(b.events ?? []), syncEvent(conn, "cancelled", `No longer in the ${label} calendar`)], updated_at: nowIso() });
+        await db.updateDoc("bookings", { id: b.id }, { status: "cancelled", cancel_reason: `Removed from the ${label} calendar`, cancelled_at: nowIso(), updated_at: nowIso() }, { push: { events: syncEvent(conn, "cancelled", `No longer in the ${label} calendar`) } });
         stats.removed += 1;
       }
     });

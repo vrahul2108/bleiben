@@ -163,6 +163,10 @@ export function checkStartupConfig(env = process.env, opts = { devShortcuts }) {
     if (!env.MONGODB_URI && env.USE_LOCAL_STORE !== "1") {
       errors.push("MONGODB_URI is not set. Set it, or USE_LOCAL_STORE=1 to knowingly run on the local JSON file.");
     }
+    const cloudinary = env.CLOUDINARY_URL || (env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
+    if (!cloudinary) {
+      warnings.push("Cloudinary is not set: photos are saved on this server's disk. With more than one API instance, or a container that gets replaced, they go missing. Set CLOUDINARY_URL (then npm run media:migrate-cloudinary).");
+    }
   }
   return { errors, warnings };
 }

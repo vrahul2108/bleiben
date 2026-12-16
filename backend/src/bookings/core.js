@@ -13,6 +13,8 @@
  */
 import crypto from "node:crypto";
 
+import { withSharedLocks } from "../locks.js";
+
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY = 86400000;
 
@@ -108,21 +110,50 @@ export const bookingCode = () => `BLB-${crypto.randomBytes(3).toString("hex").to
 // ── Per-room lock: check-then-insert must not interleave ─────────────────────
 
 const locks = new Map();
+let sharedLockDb = null;
+
+/**
+ * Makes withLocks also hold a database lock, so several API instances on one
+ * MongoDB can't book the same last unit (report LB-1). index.js turns it on
+ * for MongoDB; a single process on the JSON store needs only the local lock.
+ */
+export function useSharedLocks(db) {
+  sharedLockDb = db;
+}
+
+/**
+ * Inserts a booking with a fresh `BLB-XXXXXX` code, retrying if the code is
+ * already taken (the unique index on bookings.code refuses duplicates).
+ */
+export async function insertBooking(db, doc, attempts = 8) {
+  for (let i = 0; i < attempts; i += 1) {
+    const code = bookingCode();
+    if (await db.findDoc("bookings", { code })) continue;
+    try {
+      return await db.insertDoc("bookings", { ...doc, code });
+    } catch (err) {
+      if (err?.code !== 11000 || !err?.keyPattern?.code) throw err;
+    }
+  }
+  throw new InputError("Couldn't create a booking code. Please try again.", 503);
+}
 
 /**
  * Changes a booking's money fields safely when requests race: re-reads the
  * booking, lets `change(booking)` validate and build the update, and writes it
  * only if nobody else changed the booking meanwhile (a `rev` counter that is
  * also checked by every other payment writer). Retries a few times, then 409.
- * `change` may return null to leave the booking as it is.
+ * `change` may return null to leave the booking as it is, and may put array
+ * appends under `$push` (e.g. `{ $push: { events: e } }`).
  */
 export async function updateBookingChecked(db, id, change, attempts = 5) {
   for (let i = 0; i < attempts; i += 1) {
     const b = await db.findDoc("bookings", { id });
     if (!b) throw new InputError("Booking not found", 404);
-    const set = await change(b);
-    if (set == null) return { before: b, updated: b, skipped: true }; // nothing to change
-    const updated = await db.updateDoc("bookings", { id, rev: b.rev ?? null }, { ...set, rev: (b.rev ?? 0) + 1 });
+    const change_ = await change(b);
+    if (change_ == null) return { before: b, updated: b, skipped: true }; // nothing to change
+    const { $push: push, ...set } = change_;
+    const updated = await db.updateDoc("bookings", { id, rev: b.rev ?? null }, { ...set, rev: (b.rev ?? 0) + 1 }, { push });
     if (updated) return { before: b, updated };
   }
   throw new InputError("This booking was changed at the same time. Please refresh and try again.", 409);
@@ -144,7 +175,9 @@ export async function withLocks(keys, fn) {
     });
   }
   try {
-    return await fn();
+    // In-process lock first (cheap, keeps one instance's requests in line),
+    // then the database lock that other API instances also respect.
+    return sharedLockDb ? await withSharedLocks(sharedLockDb, sorted, fn) : await fn();
   } finally {
     releases.reverse().forEach((r) => r());
   }

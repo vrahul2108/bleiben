@@ -51,6 +51,8 @@ async function withServer(db, services, run) {
     await run(call, mail);
   } finally {
     await new Promise((r) => server.close(r));
+    // Let after-response work (activity log) finish before the data file is removed.
+    await new Promise((r) => setTimeout(r, 100));
   }
 }
 
@@ -62,10 +64,14 @@ test("startup refuses a missing/example SECRET_KEY and a missing database unless
   assert.equal(checkStartupConfig({}, strict).errors.length, 2);
   assert.equal(checkStartupConfig({ SECRET_KEY: "change-me-in-production", MONGODB_URI: "mongodb://x" }, strict).errors.length, 1);
   assert.equal(checkStartupConfig({ SECRET_KEY: "bleiben-dev-secret-change-me", USE_LOCAL_STORE: "1" }, strict).errors.length, 1);
-  const short = checkStartupConfig({ SECRET_KEY: "short-but-custom", MONGODB_URI: "mongodb://x" }, strict);
+  const cloud = { CLOUDINARY_URL: "cloudinary://k:s@demo" };
+  const short = checkStartupConfig({ SECRET_KEY: "short-but-custom", MONGODB_URI: "mongodb://x", ...cloud }, strict);
   assert.deepEqual([short.errors.length, short.warnings.length], [0, 1]);
-  const good = checkStartupConfig({ SECRET_KEY: "x".repeat(40), MONGODB_URI: "mongodb://x" }, strict);
+  const good = checkStartupConfig({ SECRET_KEY: "x".repeat(40), MONGODB_URI: "mongodb://x", ...cloud }, strict);
   assert.deepEqual([good.errors.length, good.warnings.length], [0, 0]);
+  // Photos on local disk get lost with several instances: warn.
+  const noCloud = checkStartupConfig({ SECRET_KEY: "x".repeat(40), MONGODB_URI: "mongodb://x" }, strict);
+  assert.match(noCloud.warnings.join(" "), /Cloudinary/);
   assert.equal(checkStartupConfig({}, { devShortcuts: true }).errors.length, 0);
 });
 
