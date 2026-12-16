@@ -54,6 +54,18 @@ export function matchesDoc(doc, match = {}) {
   });
 }
 
+/** Unique fields the JSON store enforces on insert, like the MongoDB indexes. */
+const JSON_UNIQUE = {
+  locks: ["key"],
+  job_runs: ["name"],
+  rate_limits: ["key"],
+  channex_webhook_seen: ["key"],
+  bookings: ["code"],
+  payment_attempts: ["order_id"],
+  sessions: ["sid"],
+  ical_exports: ["token"],
+};
+
 const clone = (value) => (value == null ? value : structuredClone(value));
 
 export function createDb(filePath = config.dataFile) {
@@ -91,6 +103,15 @@ export function createDb(filePath = config.dataFile) {
 
     // ── Generic documents ──────────────────────────────────────────────────
     async insertDoc(collection, doc) {
+      // Same duplicate-key error MongoDB's unique indexes give (see createMongoDb).
+      for (const field of JSON_UNIQUE[collection] ?? []) {
+        if (doc[field] != null && rows(collection).some((r) => r[field] === doc[field])) {
+          throw Object.assign(new Error(`E11000 duplicate key error collection: ${collection} index: ${field}_1`), {
+            code: 11000,
+            keyPattern: { [field]: 1 },
+          });
+        }
+      }
       const row = { id: nextId(collection), ...doc };
       rows(collection).push(row);
       persist();
@@ -102,12 +123,14 @@ export function createDb(filePath = config.dataFile) {
     async findDocs(collection, match) {
       return clone(rows(collection).filter((row) => matchesDoc(row, match)));
     },
-    // `inc` adds to numeric fields in the same atomic step (like Mongo's $inc).
-    async updateDoc(collection, match, set, { inc } = {}) {
+    // `inc` adds to numeric fields and `push` appends to arrays in the same
+    // atomic step (like Mongo's $inc / $push), so appends never overwrite.
+    async updateDoc(collection, match, set, { inc, push } = {}) {
       const row = rows(collection).find((r) => matchesDoc(r, match));
       if (!row) return null;
       Object.assign(row, set);
       for (const [k, by] of Object.entries(inc ?? {})) row[k] = (Number(row[k]) || 0) + by;
+      for (const [k, items] of Object.entries(push ?? {})) row[k] = [...(row[k] ?? []), ...clone([items].flat())];
       persist();
       return clone(row);
     },
@@ -129,35 +152,42 @@ export function createDb(filePath = config.dataFile) {
 }
 
 /**
- * One account per phone number, enforced by the database so two sign-ups
- * racing on the same number can't both succeed. Replaces the older non-unique
- * `phone_1` index; if existing data already has duplicates, keeps a plain
- * index and logs them so they can be merged by hand.
+ * A unique index, enforced by the database so two requests (or two API
+ * instances) racing can't both write the same value. Replaces an older
+ * non-unique index of the same name; if existing data already has duplicates,
+ * keeps a plain index and logs them so they can be merged by hand.
  */
-async function ensureUniquePhoneIndex(users) {
-  const spec = { phone: 1 };
-  const unique = { name: "phone_1", unique: true, partialFilterExpression: { phone: { $type: "string" } } };
+async function ensureUniqueIndex(coll, spec, partialFilterExpression) {
+  const name = Object.entries(spec).map(([k, v]) => `${k}_${v}`).join("_");
+  const partial = partialFilterExpression ? { partialFilterExpression } : {};
+  const label = `${coll.collectionName}.${Object.keys(spec).join("+")}`;
   try {
-    await users.createIndex(spec, unique);
+    await coll.createIndex(spec, { name, unique: true, ...partial });
     return;
   } catch (err) {
     if (![85, 86].includes(err.code)) {
-      if (err.code !== 11000) return console.warn(`[MongoDB] Index setup: ${err.message}`);
+      if (err.code !== 11000) return console.warn(`[MongoDB] Index setup (${label}): ${err.message}`);
     } else {
+      // An older non-unique index with this name: replace it.
       try {
-        await users.dropIndex("phone_1");
-        await users.createIndex(spec, unique);
+        await coll.dropIndex(name);
+        await coll.createIndex(spec, { name, unique: true, ...partial });
         return;
       } catch (again) {
-        if (again.code !== 11000) return console.warn(`[MongoDB] Index setup: ${again.message}`);
+        if (again.code !== 11000) return console.warn(`[MongoDB] Index setup (${label}): ${again.message}`);
       }
     }
   }
-  const dupes = await users
-    .aggregate([{ $match: { phone: { $type: "string" } } }, { $group: { _id: "$phone", n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }])
+  const dupes = await coll
+    .aggregate([
+      ...(partialFilterExpression ? [{ $match: partialFilterExpression }] : []),
+      { $group: { _id: Object.fromEntries(Object.keys(spec).map((k) => [k, `$${k}`])), n: { $sum: 1 } } },
+      { $match: { n: { $gt: 1 } } },
+      { $limit: 20 },
+    ])
     .toArray();
-  console.warn(`[MongoDB] Phone numbers used by more than one account (${dupes.length}); unique phone index not applied until merged.`);
-  await users.createIndex(spec, { name: "phone_1", partialFilterExpression: { phone: { $type: "string" } } }).catch(() => {});
+  console.warn(`[MongoDB] ${label} has duplicate values; unique index not applied until they are merged:`, dupes.map((d) => d._id));
+  await coll.createIndex(spec, { name, ...partial }).catch(() => {});
 }
 
 export async function createMongoDb(uri = config.mongodbUri, dbName = config.mongodbDb) {
@@ -191,7 +221,6 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
     // Hot lookups: every request (sessions), Rooms & rates / wizard (properties,
     // rooms, rate plans, policies, tax sets) and bookings. Without these each
     // lookup scans the whole collection.
-    db.collection("sessions").createIndex({ sid: 1 }),
     db.collection("properties").createIndex({ id: 1 }),
     db.collection("properties").createIndex({ org_id: 1 }),
     db.collection("rooms").createIndex({ id: 1 }),
@@ -208,10 +237,7 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
     // by date range; the dashboard and billing read an org's records.
     db.collection("bookings").createIndex({ room_id: 1, check_in: 1 }),
     db.collection("bookings").createIndex({ status: 1 }),
-    db.collection("blocks").createIndex({ room_id: 1, date: 1 }),
     db.collection("blocks").createIndex({ org_id: 1 }),
-    db.collection("rates").createIndex({ room_id: 1, date: 1 }),
-    db.collection("stay_rules").createIndex({ room_id: 1, date: 1 }),
     db.collection("properties").createIndex({ status: 1 }),
     db.collection("properties").createIndex({ slug: 1 }),
     db.collection("subscriptions").createIndex({ org_id: 1 }),
@@ -233,7 +259,26 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
     }
   }
 
-  await ensureUniquePhoneIndex(users);
+  // Unique values (report DI-4, DI-6), plus cross-instance locks, job leases
+  // and rate-limit counters (LB-1, LB-2, LB-3).
+  const str = (field) => ({ [field]: { $type: "string" } });
+  await Promise.all([
+    ensureUniqueIndex(users, { phone: 1 }, str("phone")),
+    ensureUniqueIndex(db.collection("bookings"), { code: 1 }, str("code")),
+    ensureUniqueIndex(db.collection("payment_attempts"), { order_id: 1 }, str("order_id")),
+    ensureUniqueIndex(db.collection("sessions"), { sid: 1 }, str("sid")),
+    ensureUniqueIndex(db.collection("ical_exports"), { token: 1 }, str("token")),
+    ensureUniqueIndex(db.collection("rates"), { room_id: 1, date: 1 }),
+    ensureUniqueIndex(db.collection("blocks"), { room_id: 1, date: 1 }),
+    ensureUniqueIndex(db.collection("stay_rules"), { room_id: 1, date: 1 }),
+    ensureUniqueIndex(db.collection("locks"), { key: 1 }),
+    ensureUniqueIndex(db.collection("job_runs"), { name: 1 }),
+    ensureUniqueIndex(db.collection("rate_limits"), { key: 1 }),
+  ]);
+  await db
+    .collection("rate_limits")
+    .createIndex({ expire_at: 1 }, { expireAfterSeconds: 0 })
+    .catch((err) => console.warn(`[MongoDB] Index setup: ${err.message}`));
 
   async function nextSequence(name) {
     const result = await counters.findOneAndUpdate(
@@ -270,10 +315,13 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
         .find(toQuery(match), { projection: { _id: 0 } })
         .toArray();
     },
-    async updateDoc(collection, match, set, { inc } = {}) {
+    async updateDoc(collection, match, set, { inc, push } = {}) {
       const update = {};
       if (set && Object.keys(set).length) update.$set = set;
       if (inc && Object.keys(inc).length) update.$inc = inc;
+      if (push && Object.keys(push).length) {
+        update.$push = Object.fromEntries(Object.entries(push).map(([k, items]) => [k, { $each: [items].flat() }]));
+      }
       return db
         .collection(collection)
         .findOneAndUpdate(

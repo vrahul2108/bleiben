@@ -30,7 +30,8 @@ import { settingsRouter } from "./routes/settings.js";
 import { publicUser } from "./security.js";
 import { uploadsDir } from "./uploads.js";
 import { membershipsFor } from "./session.js";
-import { identifierOf, rateLimit } from "./rateLimit.js";
+import { dbStore, identifierOf, memoryStore, rateLimit } from "./rateLimit.js";
+import { LockBusyError } from "./locks.js";
 
 /**
  * @param db store from createDb/createMongoDb
@@ -66,6 +67,22 @@ export function createApp(db, services = {}) {
   // Uploaded photos (unguessable file names), cached for a day.
   app.use("/media", express.static(uploadsDir, { maxAge: "1d", fallthrough: false, index: false }));
 
+  // For a load balancer / orchestrator: livez = the process is up (never
+  // touches the database, so a short DB blip doesn't restart every instance);
+  // readyz = this instance can serve traffic (database answers within 2 s).
+  app.get("/api/livez", (_req, res) => res.json({ status: "ok" }));
+  app.get("/api/readyz", async (_req, res) => {
+    try {
+      await Promise.race([
+        Promise.resolve(db.ping?.()),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 2000).unref()),
+      ]);
+      return res.json({ status: "ready" });
+    } catch {
+      return res.status(503).json({ status: "unavailable" });
+    }
+  });
+
   app.get("/api/health", async (_req, res, next) => {
     try {
       await db.ping?.();
@@ -84,17 +101,21 @@ export function createApp(db, services = {}) {
 
   // Abuse limits on sign-in and the public booking pages (per IP, and per
   // email/phone for sign-in). Tests switch them off unless they test them.
+  // Sign-in and booking counters are shared by all instances through MongoDB
+  // (report LB-3); browsing limits stay per instance (high volume, cheap).
   if (services.rateLimits ?? config.rateLimits) {
     const minutes = (n) => n * 60_000;
+    const shared = services.rateLimitStore ?? (db.kind === "mongodb" ? dbStore(db) : memoryStore());
+    const limit = (opts) => rateLimit({ store: shared, ...opts });
     const perAccount = (req) => [req.ip, identifierOf(req)];
-    const sendOtp = rateLimit({ name: "otp-send", windowMs: minutes(15), max: 10, key: perAccount, message: "Too many codes requested. Please try again in a few minutes." });
-    const verifyOtp = rateLimit({ name: "otp-verify", windowMs: minutes(15), max: 20, key: perAccount, message: "Too many attempts. Please try again in a few minutes." });
+    const sendOtp = limit({ name: "otp-send", windowMs: minutes(15), max: 10, key: perAccount, message: "Too many codes requested. Please try again in a few minutes." });
+    const verifyOtp = limit({ name: "otp-verify", windowMs: minutes(15), max: 20, key: perAccount, message: "Too many attempts. Please try again in a few minutes." });
     app.post(["/api/auth/signup/request-otp", "/api/auth/login/request-otp"], sendOtp);
     app.post(["/api/auth/signup/verify-otp", "/api/auth/login/verify-otp"], verifyOtp);
-    app.post("/api/auth/admin/login", rateLimit({ name: "admin-login", windowMs: minutes(15), max: 10 }));
-    app.post(/^\/api\/account\/contact\//, rateLimit({ name: "account-otp", windowMs: minutes(15), max: 20 }));
-    app.post("/api/public/stays/:slug/book", rateLimit({ name: "book", windowMs: minutes(10), max: 20 }));
-    app.post(/^\/api\/public\/(stays|payments\/[^/]+\/verify|bookings)/, rateLimit({ name: "public-post", windowMs: minutes(10), max: 120 }));
+    app.post("/api/auth/admin/login", limit({ name: "admin-login", windowMs: minutes(15), max: 10 }));
+    app.post(/^\/api\/account\/contact\//, limit({ name: "account-otp", windowMs: minutes(15), max: 20 }));
+    app.post("/api/public/stays/:slug/book", limit({ name: "book", windowMs: minutes(10), max: 20, message: "Too many booking attempts. Please wait a few minutes and try again." }));
+    app.post(/^\/api\/public\/(stays|payments\/[^/]+\/verify|bookings)/, limit({ name: "public-post", windowMs: minutes(10), max: 120 }));
     app.get(/^\/api\/public\//, rateLimit({ name: "public-get", windowMs: minutes(5), max: 600 }));
   }
 
@@ -144,12 +165,17 @@ export function createApp(db, services = {}) {
     if (err instanceof EmailDeliveryError) {
       return res.status(502).json({ detail: err.message });
     }
+    // A room was locked by another request for too long (busy, not broken).
+    if (err instanceof LockBusyError) return res.status(503).set("Retry-After", "2").json({ detail: err.message });
     // Malformed or oversized request bodies are the client's mistake, not a 500.
     if (err?.type === "entity.parse.failed") return res.status(400).json({ detail: "The request body is not valid JSON" });
     if (err?.type === "entity.too.large") return res.status(413).json({ detail: "The request is too large" });
     if (err?.status >= 400 && err?.status < 500 && err?.expose) return res.status(err.status).json({ detail: "Bad request" });
     // A unique index refused a duplicate (two sign-ups racing on one email or phone).
-    if (err?.code === 11000) return res.status(409).json({ detail: "This email or phone number is already linked to an account" });
+    if (err?.code === 11000) {
+      const account = err.keyPattern && ("email" in err.keyPattern || "phone" in err.keyPattern);
+      return res.status(409).json({ detail: account ? "This email or phone number is already linked to an account" : "This was just changed by another request. Please refresh and try again." });
+    }
     console.error(err);
     res.status(500).json({ detail: config.devShortcuts ? err.message || "Server error" : "Server error" });
   });

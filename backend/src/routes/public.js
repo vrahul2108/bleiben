@@ -7,7 +7,7 @@ import {
   InputError,
   assertAvailable,
   assertStayRules,
-  bookingCode,
+  insertBooking,
   nowIso,
   requireRange,
   roomBasePrice,
@@ -42,19 +42,6 @@ const handle = (fn) => async (req, res, next) => {
     return next(err);
   }
 };
-
-/** Small in-memory limiter: N requests per window per IP and key. */
-function limiter(max, windowMs) {
-  const hits = new Map();
-  return (req, key) => {
-    const k = `${req.ip}:${key}`;
-    const now = Date.now();
-    const list = (hits.get(k) ?? []).filter((t) => now - t < windowMs);
-    if (list.length >= max) throw new InputError("Too many attempts. Please wait a few minutes and try again.", 429);
-    list.push(now);
-    hits.set(k, list);
-  };
-}
 
 async function liveProperty(db, slug) {
   const p = await db.findDoc("properties", { slug: String(slug) });
@@ -189,7 +176,7 @@ export async function settleSuccess(db, services, attempt, paymentId) {
           : {
               payments: [...(cur.payments ?? []), payment],
               paid: (cur.paid ?? 0) + fresh.amount,
-              events: [...(cur.events ?? []), guestEvent("payment", `₹${fresh.amount} online — dates no longer free, refund needed`)],
+              $push: { events: guestEvent("payment", `₹${fresh.amount} online — dates no longer free, refund needed`) },
               updated_at: now,
             },
       );
@@ -198,18 +185,22 @@ export async function settleSuccess(db, services, attempt, paymentId) {
     }
     // Written only if the booking is unchanged since read, and never twice for
     // one gateway payment (checkout callback and webhook can race).
-    const { updated } = await updateBookingChecked(db, b.id, (cur) =>
-      alreadyRecorded(cur, paymentId)
-        ? null
-        : {
-            status: "confirmed",
-            hold_expires_at: null,
-            payments: [...(cur.payments ?? []), payment],
-            paid: (cur.paid ?? 0) + fresh.amount,
-            events: [...(cur.events ?? []), guestEvent("payment", `₹${fresh.amount} online · ${fresh.provider}`), guestEvent("confirmed")],
-            updated_at: now,
-          },
-    );
+    const { updated } = await updateBookingChecked(db, b.id, (cur) => {
+      if (alreadyRecorded(cur, paymentId)) return null;
+      // The hold expired or was cancelled while we were settling: fail this
+      // run; the gateway's retry then takes the "refund needed" path above.
+      if (!["held", "pending_payment"].includes(cur.status)) {
+        throw new InputError("The booking changed while the payment was being recorded. Retrying.", 409);
+      }
+      return {
+        status: "confirmed",
+        hold_expires_at: null,
+        payments: [...(cur.payments ?? []), payment],
+        paid: (cur.paid ?? 0) + fresh.amount,
+        $push: { events: [guestEvent("payment", `₹${fresh.amount} online · ${fresh.provider}`), guestEvent("confirmed")] },
+        updated_at: now,
+      };
+    });
     const done = await db.updateDoc("payment_attempts", { id: fresh.id }, { status: "paid", payment_id: paymentId, updated_at: now });
     await notify(db, services, { orgId: b.org_id, kind: "booking_confirmed", booking: updated });
     await notify(db, services, { orgId: b.org_id, kind: "payment_received", booking: updated, guest: false, extra: { amount: fresh.amount, method: "Online" } });
@@ -222,7 +213,7 @@ export async function settleFailure(db, services, attempt, reason) {
   if (fresh.status !== "created") return fresh;
   const b = await db.findDoc("bookings", { id: fresh.booking_id });
   const done = await db.updateDoc("payment_attempts", { id: fresh.id }, { status: "failed", error: String(reason ?? "").slice(0, 200), updated_at: nowIso() });
-  await db.updateDoc("bookings", { id: b.id }, { events: [...(b.events ?? []), guestEvent("payment_failed", String(reason ?? "").slice(0, 120))] });
+  await db.updateDoc("bookings", { id: b.id }, {}, { push: { events: guestEvent("payment_failed", String(reason ?? "").slice(0, 120)) } });
   await notify(db, services, { orgId: b.org_id, kind: "payment_failed", booking: b, extra: { amount: fresh.amount, reason } });
   return done;
 }
@@ -238,8 +229,6 @@ async function stayGateway(db, p) {
 
 export function publicRouter(db, services = {}) {
   const router = Router();
-  const bookLimit = limiter(10, 60 * 60 * 1000);
-  const payLimit = limiter(30, 60 * 60 * 1000);
   const fetchImpl = services.fetch ?? fetch;
 
   router.get(
@@ -298,7 +287,6 @@ export function publicRouter(db, services = {}) {
   router.post(
     "/stays/:slug/book",
     handle(async (req, res) => {
-      bookLimit(req, "book");
       const p = await liveProperty(db, req.params.slug);
       const ent = await entitlement(db, p.org_id);
       if (!ent.bookable) throw new InputError("This stay isn't taking online bookings right now. Please contact the host.", 403);
@@ -319,11 +307,10 @@ export function publicRouter(db, services = {}) {
         const q = await taxedQuote(db, room, p, snap, adults + children);
         const pct = Math.min(100, Math.max(0, Number(p.advancePercent ?? 0)));
         const due = gw ? (pct > 0 && pct < 100 ? Math.ceil((q.total * pct) / 100) : q.total) : 0;
-        return db.insertDoc("bookings", {
+        return insertBooking(db, {
           org_id: p.org_id,
           property_id: p.id,
           room_id: room.id,
-          code: bookingCode(),
           status: gw ? "held" : "inquiry",
           source: "direct",
           check_in: body.check_in,
@@ -375,7 +362,7 @@ export function publicRouter(db, services = {}) {
         order = await createOrder(gw, { amount: booking.amount_due_now, receipt: booking.code, notes: { booking: booking.code } }, fetchImpl);
       } catch (err) {
         // Release the hold so the dates aren't stuck.
-        await db.updateDoc("bookings", { id: booking.id }, { status: "expired", events: [...booking.events, guestEvent("expired", "Payment couldn't start")] });
+        await db.updateDoc("bookings", { id: booking.id }, { status: "expired" }, { push: { events: guestEvent("expired", "Payment couldn't start") } });
         await services.channexOutbox?.enqueueAri({
           orgId: p.org_id,
           propertyId: p.id,
@@ -415,7 +402,6 @@ export function publicRouter(db, services = {}) {
   router.post(
     "/payments/:attemptId/verify",
     handle(async (req, res) => {
-      payLimit(req, "verify");
       const attempt = await db.findDoc("payment_attempts", { id: Number(req.params.attemptId) });
       if (!attempt) throw new InputError("Payment not found", 404);
       const b = await db.findDoc("bookings", { id: attempt.booking_id });
@@ -438,7 +424,6 @@ export function publicRouter(db, services = {}) {
   router.post(
     "/bookings/:code/retry-payment",
     handle(async (req, res) => {
-      payLimit(req, "retry");
       const b = await guestBooking(req.params.code, req.body?.token);
       if (b.status !== "held" || Date.parse(b.hold_expires_at) <= Date.now()) throw new InputError("This hold has expired. Please start again.", 409);
       const gw = await orgGateway(db, b.org_id);

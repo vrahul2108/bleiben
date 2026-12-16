@@ -1,4 +1,4 @@
-import { addDays, bookingCode, nowIso, occupies, roomNights, todayStr, withLocks } from "../bookings/core.js";
+import { addDays, insertBooking, nowIso, occupies, roomNights, todayStr, withLocks } from "../bookings/core.js";
 import { config } from "../config.js";
 import { notify } from "../notify.js";
 import { billingTrack, channexPropertyType, trackFromCategory } from "./tracks.js";
@@ -569,9 +569,8 @@ export async function processBookingRevision(db, services, revision, { outbox } 
             cancelled_at: now,
             channex_last_revision_id: revId,
             channex_system_id: attrs.system_id ?? existing.channex_system_id ?? null,
-            events: [...(existing.events ?? []), channexTimelineEvent(otaLabel, "cancelled", `${attrs.ota_reservation_code || uniqueId}`)],
             updated_at: now,
-          });
+          }, { push: { events: channexTimelineEvent(otaLabel, "cancelled", `${attrs.ota_reservation_code || uniqueId}`) } });
           await notify(db, services, { orgId: property.org_id, kind: "booking_cancelled", booking: updated, guest: false });
           ariUpdates.push({ orgId: property.org_id, propertyId: property.id, roomId: existing.room_id, from: existing.check_in, to: existing.check_out, kind: "availability" });
           results.push({ action: "cancelled", booking_id: updated.id });
@@ -626,9 +625,8 @@ export async function processBookingRevision(db, services, revision, { outbox } 
           channex_ota_name: otaLabel,
           ota_reservation_code: attrs.ota_reservation_code ?? existing.ota_reservation_code ?? null,
           ota_commission: otaCommission,
-          events: [...(existing.events ?? []), channexTimelineEvent(otaLabel, "modified", `${checkIn} → ${checkOut}`)],
           updated_at: now,
-        });
+        }, { push: { events: channexTimelineEvent(otaLabel, "modified", `${checkIn} → ${checkOut}`) } });
         if (conflictDates.length) await recordChannexOverbooking(db, services, property, room, updated, conflictDates);
         if (oldRoomId !== room.id || oldIn !== checkIn || oldOut !== checkOut) {
           ariUpdates.push({ orgId: property.org_id, propertyId: property.id, roomId: oldRoomId, from: oldIn, to: oldOut, kind: "availability" });
@@ -636,11 +634,10 @@ export async function processBookingRevision(db, services, revision, { outbox } 
         }
         results.push({ action: "modified", booking_id: updated.id });
       } else {
-        const created = await db.insertDoc("bookings", {
+        const created = await insertBooking(db, {
           org_id: property.org_id,
           property_id: property.id,
           room_id: room.id,
-          code: bookingCode(),
           status: "confirmed",
           source,
           imported: true,

@@ -9,7 +9,7 @@ import {
   TRANSITIONS,
   addDays,
   assertAvailable,
-  bookingCode,
+  insertBooking,
   findRoom,
   nowIso,
   occupies,
@@ -128,11 +128,14 @@ export async function expireHolds(db, channexOutbox = null) {
   let n = 0;
   for (const b of await db.findDocs("bookings", { status: "held" })) {
     if (Date.parse(b.hold_expires_at || 0) <= now) {
-      await db.updateDoc("bookings", { id: b.id }, {
-        status: "expired",
-        updated_at: nowIso(),
-        events: [...(b.events ?? []), { at: nowIso(), by: "system", action: "expired", detail: "Hold released" }],
-      });
+      // Only a hold that is still held expires (a payment may have just confirmed it).
+      const expired = await db.updateDoc(
+        "bookings",
+        { id: b.id, status: "held" },
+        { status: "expired", updated_at: nowIso() },
+        { push: { events: { at: nowIso(), by: "system", action: "expired", detail: "Hold released" } }, inc: { rev: 1 } },
+      );
+      if (!expired) continue;
       await channexOutbox?.enqueueAri({
         orgId: b.org_id,
         propertyId: b.property_id,
@@ -283,11 +286,10 @@ export function bookingsRouter(db, services = {}) {
         const now = nowIso();
         const status = isInquiry ? "inquiry" : isHold ? "held" : payment || total === 0 || body.confirm === true ? "confirmed" : "pending_payment";
         const payments = payment ? [{ ...payment, kind: "payment", at: now, by: req.user.name || req.user.email }] : [];
-        return db.insertDoc("bookings", {
+        return insertBooking(db, {
           org_id: req.scope.org_id,
           property_id: property.id,
           room_id: room.id,
-          code: bookingCode(),
           status,
           source,
           check_in: body.check_in,
@@ -450,8 +452,7 @@ export function bookingsRouter(db, services = {}) {
           }
           changes.push("stay dates/room");
         }
-        set.events = [...(b.events ?? []), event(req, "edited", changes.join(", ") || "no changes")];
-        return db.updateDoc("bookings", { id: b.id }, set);
+        return db.updateDoc("bookings", { id: b.id }, set, { push: { events: event(req, "edited", changes.join(", ") || "no changes") } });
       });
       if (movesStay && occupies(updated)) {
         await enqueueBookingAri(b);
@@ -473,12 +474,15 @@ export function bookingsRouter(db, services = {}) {
         if (!found) throw new InputError("Room not found", 404);
         await assertAvailable(db, found.room, found.property, b.check_in, b.check_out, b.id);
       }
-      return db.updateDoc("bookings", { id: b.id }, {
-        status: to,
-        ...extra,
-        updated_at: nowIso(),
-        events: [...(b.events ?? []), event(req, to, detail)],
-      });
+      // Only from the status that was checked: two clicks at once can't both apply.
+      const done = await db.updateDoc(
+        "bookings",
+        { id: b.id, status: b.status },
+        { status: to, ...extra, updated_at: nowIso() },
+        { push: { events: event(req, to, detail) }, inc: { rev: 1 } },
+      );
+      if (!done) throw new InputError("This booking was just changed. Please refresh and try again.", 409);
+      return done;
     });
     if (occupies(b) !== occupies(updated)) await enqueueBookingAri(updated);
     if (to === "confirmed") await notify(db, services, { orgId: b.org_id, kind: "booking_confirmed", booking: updated, guest: req.body?.notify_guest !== false });
@@ -519,7 +523,7 @@ export function bookingsRouter(db, services = {}) {
         const payments = [...(b.payments ?? []), { ...payment, kind, at: nowIso(), by: req.user.name || req.user.email }];
         const set = { payments, paid: currentPaid + (kind === "refund" ? -payment.amount : payment.amount), updated_at: nowIso() };
         if (b.status === "pending_payment" && kind === "payment") set.status = "confirmed";
-        set.events = [...(b.events ?? []), event(req, kind === "refund" ? "refunded" : "payment", `₹${payment.amount} · ${payment.method}`)];
+        set.$push = { events: event(req, kind === "refund" ? "refunded" : "payment", `₹${payment.amount} · ${payment.method}`) };
         return set;
       });
       if (kind === "payment") {
