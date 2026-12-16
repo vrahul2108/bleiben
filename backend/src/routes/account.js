@@ -76,7 +76,7 @@ export function accountRouter(db, { mailer, sms }) {
 
   function otpSentBody(sentTo, code, delivered) {
     const body = { sent_to: sentTo, expires_in: config.otp.ttlSeconds, resend_in: config.otp.resendCooldownSeconds };
-    if (!delivered && !config.isProduction) body.dev_code = code;
+    if (!delivered && config.devShortcuts) body.dev_code = code;
     return body;
   }
 

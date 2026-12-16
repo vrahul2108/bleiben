@@ -82,7 +82,7 @@ async function createInvite(db, mailer, { org, inviter, email, role }) {
       days: config.inviteTtlDays,
     }),
   });
-  return { invite, devLink: !mailer.configured && !config.isProduction ? url : undefined };
+  return { invite, devLink: !mailer.configured && config.devShortcuts ? url : undefined };
 }
 
 async function publicMember(db, m) {

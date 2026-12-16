@@ -20,7 +20,7 @@ import {
 } from "../bookings/core.js";
 import { notify } from "../notify.js";
 import { can } from "../roles.js";
-import { roomNights } from "../bookings/core.js";
+import { roomNights, updateBookingChecked } from "../bookings/core.js";
 
 const HOLD_MINUTES = 15;
 const PHONE_RE = /^\+?[0-9 ()-]{7,20}$/;
@@ -215,8 +215,16 @@ export function bookingsRouter(db, services = {}) {
       );
       const page = Math.max(1, Number(req.query.page) || 1);
       const size = Math.min(100, Math.max(1, Number(req.query.page_size) || 25));
-      const items = [];
-      for (const b of filtered.slice((page - 1) * size, page * size)) items.push(await publicBooking(db, b));
+      // The page's rooms and properties come from two batched queries (was two per booking).
+      const pageRows = filtered.slice((page - 1) * size, page * size);
+      const roomIds = [...new Set(pageRows.map((b) => b.room_id).filter((id) => id != null))];
+      const propIds = [...new Set(pageRows.map((b) => b.property_id).filter((id) => id != null))];
+      const [roomDocs, propDocs] = await Promise.all([
+        roomIds.length ? db.findDocs("rooms", { id: { $in: roomIds } }) : [],
+        propIds.length ? db.findDocs("properties", { id: { $in: propIds } }) : [],
+      ]);
+      const cache = { rooms: new Map(roomDocs.map((r) => [r.id, r])), props: new Map(propDocs.map((p) => [p.id, p])) };
+      const items = await Promise.all(pageRows.map((b) => publicBooking(db, b, cache)));
       const t = todayStr();
       const visible = all.filter((b) => !b.external_block);
       const counts = Object.fromEntries(Object.entries(TABS).map(([k, f]) => [k, visible.filter((b) => f(b, t)).length]));
@@ -499,17 +507,21 @@ export function bookingsRouter(db, services = {}) {
   router.post(
     "/:id/payments",
     handle(async (req, res) => {
-      const b = await scoped(req, req.params.id);
+      const { id } = await scoped(req, req.params.id);
       const payment = validatePayment(req.body, { required: true });
       const kind = req.body?.kind === "refund" ? "refund" : "payment";
-      const currentPaid = paid(b);
-      if (kind === "payment" && currentPaid + payment.amount > b.total) throw new InputError(`Only ₹${b.total - currentPaid} is left to pay`);
-      if (kind === "refund" && payment.amount > currentPaid) throw new InputError("You can't refund more than was paid");
-      const payments = [...(b.payments ?? []), { ...payment, kind, at: nowIso(), by: req.user.name || req.user.email }];
-      const set = { payments, paid: currentPaid + (kind === "refund" ? -payment.amount : payment.amount), updated_at: nowIso() };
-      if (b.status === "pending_payment" && kind === "payment") set.status = "confirmed";
-      set.events = [...(b.events ?? []), event(req, kind === "refund" ? "refunded" : "payment", `₹${payment.amount} · ${payment.method}`)];
-      const updated = await db.updateDoc("bookings", { id: b.id }, set);
+      // Checked against the latest booking and written only if it is unchanged,
+      // so two people recording payments at once can't overpay or lose one.
+      const { before: b, updated } = await updateBookingChecked(db, id, (b) => {
+        const currentPaid = paid(b);
+        if (kind === "payment" && currentPaid + payment.amount > b.total) throw new InputError(`Only ₹${b.total - currentPaid} is left to pay`);
+        if (kind === "refund" && payment.amount > currentPaid) throw new InputError("You can't refund more than was paid");
+        const payments = [...(b.payments ?? []), { ...payment, kind, at: nowIso(), by: req.user.name || req.user.email }];
+        const set = { payments, paid: currentPaid + (kind === "refund" ? -payment.amount : payment.amount), updated_at: nowIso() };
+        if (b.status === "pending_payment" && kind === "payment") set.status = "confirmed";
+        set.events = [...(b.events ?? []), event(req, kind === "refund" ? "refunded" : "payment", `₹${payment.amount} · ${payment.method}`)];
+        return set;
+      });
       if (kind === "payment") {
         await notify(db, services, { orgId: b.org_id, kind: "payment_received", booking: updated, guest: req.body?.notify_guest !== false, extra: { amount: payment.amount, method: payment.method } });
       }

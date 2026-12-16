@@ -1,4 +1,4 @@
-import { config } from "./config.js";
+import { config, checkStartupConfig } from "./config.js";
 import { createApp } from "./app.js";
 import { createDb, createMongoDb } from "./db.js";
 import { expireHolds } from "./routes/bookings.js";
@@ -11,6 +11,14 @@ import { reconcileDueProperties } from "./channex/manage.js";
 import { createAriOutbox, pollBookingFeed } from "./channex/service.js";
 import { sendChannelDigests } from "./channex/alerts.js";
 
+const startup = checkStartupConfig();
+for (const w of startup.warnings) console.warn(`[config] ${w}`);
+if (startup.errors.length) {
+  for (const e of startup.errors) console.error(`[config] ${e}`);
+  console.error("[config] Refusing to start. For local development only, set ALLOW_DEV_SHORTCUTS=1.");
+  process.exit(1);
+}
+
 let db;
 if (config.mongodbUri) {
   try {
@@ -20,7 +28,12 @@ if (config.mongodbUri) {
     console.error(
       "[MongoDB] Check Atlas Network Access (IP Access List) and confirm the cluster is active.",
     );
-    console.warn(`[MongoDB] Falling back to local JSON store (${config.dataFile}).`);
+    if (!config.devShortcuts) {
+      // Never silently switch a live server to a local file: bookings would split
+      // between two databases.
+      process.exit(1);
+    }
+    console.warn(`[MongoDB] Falling back to local JSON store (${config.dataFile}) — ALLOW_DEV_SHORTCUTS=1.`);
     db = createDb();
   }
 } else {

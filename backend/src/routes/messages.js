@@ -118,8 +118,7 @@ export async function fillTemplate(db, body, { thread, booking, property, req })
 
 /** Creates a conversation for every booking that doesn't have one yet. */
 async function syncThreads(db, orgId) {
-  const bookings = await db.findDocs("bookings", { org_id: orgId });
-  const threads = await db.findDocs("threads", { org_id: orgId });
+  const [bookings, threads] = await Promise.all([db.findDocs("bookings", { org_id: orgId }), db.findDocs("threads", { org_id: orgId })]);
   const have = new Set(threads.map((t) => t.booking_id));
   for (const b of bookings) {
     if (have.has(b.id)) continue;
@@ -140,7 +139,7 @@ async function syncThreads(db, orgId) {
 
 /** Sends due scheduled messages; holds those whose booking changed. */
 export async function dispatchScheduled(db, now = nowIso()) {
-  const due = (await db.findDocs("scheduled_messages", { status: "scheduled" })).filter((s) => s.send_at <= now);
+  const due = (await db.findDocs("scheduled_messages", { status: "scheduled", send_at: { $lte: now } })).filter((s) => s.send_at <= now);
   for (const s of due) {
     const thread = await db.findDoc("threads", { id: s.thread_id });
     const booking = thread?.booking_id ? await db.findDoc("bookings", { id: thread.booking_id }) : null;
@@ -217,8 +216,19 @@ export function messagesRouter(db) {
       const q = String(req.query.q ?? "").trim().toLowerCase();
       const view = req.query.view ?? "all";
       const out = [];
-      for (const t of await db.findDocs("threads", { org_id: req.scope.org_id })) {
-        const { booking, property } = await context(t);
+      // Each thread's booking and property come from two batched queries (was two per thread).
+      const threads = await db.findDocs("threads", { org_id: req.scope.org_id });
+      const bookingIds = [...new Set(threads.map((t) => t.booking_id).filter((id) => id != null))];
+      const propertyIds = [...new Set(threads.map((t) => t.property_id).filter((id) => id != null))];
+      const [bookingDocs, propertyDocs] = await Promise.all([
+        bookingIds.length ? db.findDocs("bookings", { id: { $in: bookingIds } }) : [],
+        propertyIds.length ? db.findDocs("properties", { id: { $in: propertyIds } }) : [],
+      ]);
+      const bookingById = new Map(bookingDocs.map((b) => [b.id, b]));
+      const propertyById = new Map(propertyDocs.map((p) => [p.id, p]));
+      for (const t of threads) {
+        const booking = t.booking_id ? (bookingById.get(t.booking_id) ?? null) : null;
+        const property = propertyById.get(t.property_id) ?? null;
         const s = summary(t, booking, property, uid);
         if (view === "archived" ? !s.archived : s.archived) continue;
         if (view === "starred" && !s.starred) continue;

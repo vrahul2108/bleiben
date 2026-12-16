@@ -16,7 +16,8 @@ export function requireUser(db) {
       return res.status(401).json({ detail: "Invalid token" });
     }
     try {
-      const user = await db.findUserById(userId);
+      // User and session are read together: this runs on every signed-in request.
+      const [user, session] = await Promise.all([db.findUserById(userId), sid ? db.findDoc("sessions", { sid }) : null]);
       if (!user) {
         return res.status(401).json({ detail: "User not found" });
       }
@@ -24,7 +25,6 @@ export function requireUser(db) {
         return res.status(401).json({ detail: "This account is disabled. Contact Bleiben support." });
       }
       if (sid) {
-        const session = await db.findDoc("sessions", { sid });
         if (!session || session.user_id !== userId || session.revoked_at) {
           return res.status(401).json({ detail: "You were signed out of this device" });
         }
@@ -50,10 +50,12 @@ export function requireOrgPermission(db, permission) {
   return async (req, res, next) => {
     try {
       const orgId = Number(req.params.orgId);
-      const org = Number.isInteger(orgId) ? await db.findDoc("organizations", { id: orgId }) : null;
-      const membership = org
-        ? await db.findDoc("memberships", { org_id: org.id, user_id: req.user.id, status: "active" })
-        : null;
+      const [org, membership] = Number.isInteger(orgId)
+        ? await Promise.all([
+            db.findDoc("organizations", { id: orgId }),
+            db.findDoc("memberships", { org_id: orgId, user_id: req.user.id, status: "active" }),
+          ])
+        : [null, null];
       if (!org || !membership) {
         return res.status(404).json({ detail: "Organisation not found" });
       }

@@ -88,9 +88,21 @@ export function calendarRouter(db, services = {}) {
       const q = String(req.query.search ?? "").trim().toLowerCase();
       const rooms = await orgRooms(db, req.scope.org_id, req.query.property_id);
       const byProperty = new Map();
-      for (const { room, property } of rooms) {
+      const shown = rooms.filter(({ room, property }) => {
         const hay = [property.title, property.propertySerialId, property.address?.city, room.name].join(" ").toLowerCase();
-        if (q && !hay.includes(q)) continue;
+        return !q || hay.includes(q);
+      });
+      // Every room's nights and booking bars are fetched together, not room after room.
+      const perRoom = await Promise.all(
+        shown.map(async ({ room, property }) => {
+          const [cells, roomBookings] = await Promise.all([
+            roomNights(db, room, property, from, to),
+            db.findDocs("bookings", { room_id: room.id, check_in: { $lt: to } }),
+          ]);
+          return { room, property, cells, roomBookings };
+        }),
+      );
+      for (const { room, property, cells, roomBookings } of perRoom) {
         if (!byProperty.has(property.id)) {
           byProperty.set(property.id, {
             id: property.id,
@@ -101,8 +113,7 @@ export function calendarRouter(db, services = {}) {
             rooms: [],
           });
         }
-        const cells = await roomNights(db, room, property, from, to);
-        const bars = (await db.findDocs("bookings", { room_id: room.id }))
+        const bars = roomBookings
           .filter((b) => (occupies(b) || ["checked_out", "no_show"].includes(b.status)) && b.check_in < to && b.check_out > from)
           .map(bookingBar);
         const sellable = cells.reduce((n, c) => n + (c.blocked ? 0 : c.units), 0);
