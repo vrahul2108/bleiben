@@ -128,6 +128,7 @@ class AuthController extends ChangeNotifier {
     final user = (data['user'] as Map).cast<String, dynamic>();
     await session.save(
       token: data['access_token'] as String,
+      refreshToken: data['refresh_token'] as String?,
       name: user['name'] as String?,
       email: user['email'] as String?,
       phone: user['phone'] as String?,
@@ -249,6 +250,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await api.logout();
     await session.clear();
     memberships = [];
     account = const AccountUser();

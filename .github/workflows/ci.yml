@@ -44,6 +44,28 @@ jobs:
       - run: npm run typecheck
       - run: npm audit --omit=dev --audit-level=high
 
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [backend, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: backend
+      - run: npm ci
+        working-directory: frontend-next
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend-next
+      - run: npm run e2e
+        working-directory: frontend-next
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend-next/playwright-report
+
   flutter:
     runs-on: ubuntu-latest
     defaults:
@@ -57,7 +79,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
   docker:

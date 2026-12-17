@@ -11,6 +11,7 @@ import {
   nowIso,
   requireRange,
   roomBasePrice,
+  todayStr,
   updateBookingChecked,
   withLocks,
 } from "../bookings/core.js";
@@ -227,6 +228,24 @@ async function stayGateway(db, p) {
   return orgGateway(db, p.org_id);
 }
 
+/**
+ * Small per-process cache: `get(key, load)` returns the value loaded in the
+ * last `ttlMs` or loads it (parallel callers share one load). At most `max` keys.
+ */
+function ttlCache(ttlMs, max) {
+  const entries = new Map();
+  return (key, load) => {
+    const now = Date.now();
+    const hit = entries.get(key);
+    if (hit && hit.until > now) return hit.value;
+    if (entries.size >= max) for (const [k, v] of entries) if (v.until <= now || entries.size >= max) entries.delete(k);
+    const value = Promise.resolve().then(load);
+    entries.set(key, { value, until: now + ttlMs });
+    value.catch(() => entries.delete(key)); // never cache a failure
+    return value;
+  };
+}
+
 export function publicRouter(db, services = {}) {
   const router = Router();
   const fetchImpl = services.fetch ?? fetch;
@@ -243,15 +262,27 @@ export function publicRouter(db, services = {}) {
   );
 
   // "Book your stay" marketplace: search across every host's live stays.
-  router.get("/marketplace/stays", handle(async (req, res) => res.json(await searchStays(db, req.query ?? {}))));
-  router.get("/marketplace/filters", handle(async (_req, res) => res.json(await stayFilters(db))));
+  // Results are cached for 30 s (same query → same answer) and browsers/CDNs
+  // may reuse them as long; the booking itself always re-checks availability
+  // (report LB-5 / LB-7).
+  const searchCache = ttlCache(30_000, 500);
+  const shortCache = (res) => res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+  router.get("/marketplace/stays", handle(async (req, res) => {
+    const key = `stays?${new URLSearchParams(Object.entries(req.query ?? {}).map(([k, v]) => [k, String(v)]).sort()).toString()}`;
+    shortCache(res);
+    return res.json(await searchCache(key, () => searchStays(db, req.query ?? {})));
+  }));
+  router.get("/marketplace/filters", handle(async (_req, res) => {
+    shortCache(res);
+    return res.json(await searchCache("filters", () => stayFilters(db)));
+  }));
 
   // Day-by-day availability for the stay page's calendar (up to 3 months).
   router.get(
     "/stays/:slug/availability",
     handle(async (req, res) => {
       const p = await liveProperty(db, req.params.slug);
-      const from = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from ?? "")) ? String(req.query.from) : new Date().toISOString().slice(0, 10);
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from ?? "")) ? String(req.query.from) : todayStr();
       const days = Math.min(93, Math.max(1, Math.floor(Number(req.query.days) || 62)));
       return res.json(await stayAvailability(db, p, from, days));
     }),
@@ -264,7 +295,7 @@ export function publicRouter(db, services = {}) {
       const p = await liveProperty(db, req.params.slug);
       const { check_in: checkIn, check_out: checkOut } = req.body ?? {};
       requireRange(checkIn, checkOut);
-      if (checkIn < new Date().toISOString().slice(0, 10)) throw new InputError("Pick dates from today onwards");
+      if (checkIn < todayStr()) throw new InputError("Pick dates from today onwards");
       const guests = (Number(req.body?.adults) || 1) + (Number(req.body?.children) || 0);
       const out = [];
       for (const r of await activeRooms(db, p.id)) {
@@ -292,7 +323,7 @@ export function publicRouter(db, services = {}) {
       if (!ent.bookable) throw new InputError("This stay isn't taking online bookings right now. Please contact the host.", 403);
       const body = req.body ?? {};
       requireRange(body.check_in, body.check_out);
-      if (body.check_in < new Date().toISOString().slice(0, 10)) throw new InputError("Pick dates from today onwards");
+      if (body.check_in < todayStr()) throw new InputError("Pick dates from today onwards");
       const room = (await activeRooms(db, p.id)).find((r) => r.id === Number(body.room_id));
       if (!room) throw new InputError("Choose a room", 404);
       const guest = validateGuest(body.guest);

@@ -71,7 +71,10 @@ export const config = {
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   appName: process.env.APP_NAME || "Bleiben",
   secretKey: process.env.SECRET_KEY || "bleiben-dev-secret-change-me",
+  // How long a sign-in lasts without activity (refresh tokens slide it forward).
   tokenExpireMinutes: Number(process.env.ACCESS_TOKEN_EXPIRE_MINUTES || 60 * 24 * 7),
+  // Lifetime of one access token; apps renew it with their refresh token (SEC-7).
+  accessTokenMinutes: Number(process.env.ACCESS_TOKEN_TTL_MINUTES || 15),
   dataFile: process.env.DATA_FILE || "./data/bleiben.json",
   corsOrigins: process.env.CORS_ORIGINS ?? "http://localhost:3000,http://127.0.0.1:3000",
   // USE_LOCAL_STORE=1 forces the JSON file store (e.g. local testing without
@@ -153,6 +156,21 @@ export const config = {
 export function checkStartupConfig(env = process.env, opts = { devShortcuts }) {
   const errors = [];
   const warnings = [];
+  // Separate keys (src/keys.js): a malformed DATA_ENCRYPTION_KEYS would make
+  // stored gateway secrets unreadable, so refuse to start instead.
+  if (env.DATA_ENCRYPTION_KEYS || env.DATA_ENCRYPTION_KEY_ID) {
+    const ids = String(env.DATA_ENCRYPTION_KEYS || "").split(",").map((s) => s.trim()).filter(Boolean).map((p) => {
+      const [kid, b64 = ""] = p.split(":");
+      if (Buffer.from(b64, "base64").length !== 32) errors.push(`DATA_ENCRYPTION_KEYS: key "${kid}" must be 32 bytes, base64.`);
+      return kid;
+    });
+    if (env.DATA_ENCRYPTION_KEY_ID && env.DATA_ENCRYPTION_KEY_ID !== "legacy" && !ids.includes(env.DATA_ENCRYPTION_KEY_ID)) {
+      errors.push(`DATA_ENCRYPTION_KEY_ID "${env.DATA_ENCRYPTION_KEY_ID}" is not in DATA_ENCRYPTION_KEYS.`);
+    }
+  }
+  for (const name of ["JWT_SECRET", "HASH_PEPPER"]) {
+    if (env[name] && env[name].length < 32) errors.push(`${name} must be at least 32 characters.`);
+  }
   const secret = String(env.SECRET_KEY ?? "");
   if (!opts.devShortcuts) {
     if (!secret || DEFAULT_SECRETS.has(secret)) {

@@ -2,14 +2,14 @@
 
 A Next.js (App Router, TypeScript) port of the Flutter app in `../frontend/`, screen for screen:
 same screens, workflows, validations, copy and API calls, against the same Node/Express API in
-`../backend/`. The Flutter app stays the source for Android/iOS; this app is the web front end.
+`../backend/`. This is the only web front end (report WEB-4); the Flutter app is for Android and iOS.
 
 ## Run
 
 ```bash
 cd frontend-next
 npm install
-cp .env.example .env.local   # then set NEXT_PUBLIC_API_BASE_URL
+cp .env.example .env.local   # then set API_PROXY_TARGET
 npm run dev                  # http://localhost:3000
 ```
 
@@ -17,11 +17,22 @@ npm run dev                  # http://localhost:3000
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | Base URL of the Bleiben API (no trailing slash). Read at build time. | `http://localhost:8000` |
+| `API_PROXY_TARGET` | Where this site forwards `/api/*` and `/media/*` (the Bleiben API, no trailing slash). Read at build time. `NEXT_PUBLIC_API_BASE_URL` is still accepted as a fallback. | `http://localhost:8000` |
 
-The API's CORS settings must allow the web origin. Outside production the backend already allows
-any `localhost` port; in production add the site to `CORS_ORIGINS`. Set the backend's
-`APP_BASE_URL` to this site so invite and booking links point here.
+The browser only ever talks to this site: Next.js proxies `/api` and `/media` to the API, so no
+CORS setup is needed for the web. Set the backend's `APP_BASE_URL` to this site so invite and
+booking links point here. If the API is not on the same machine or private network as the
+Next.js server, set the backend's `TRUST_PROXY` so it sees visitors' real IP addresses.
+
+### Sign-in (report SEC-7)
+
+- The access token is kept in memory only and lasts 15 minutes (`ACCESS_TOKEN_TTL_MINUTES` on the API).
+- The refresh token is an `HttpOnly; SameSite=Strict` cookie (`Secure` in production) on `/api/auth`,
+  which page scripts can't read. It rotates on every use; a reused old token signs that device out.
+- On load and on any 401 the app calls `POST /api/auth/refresh`; "Sign out" calls `POST /api/auth/logout`.
+- The host site and the admin panel use separate cookies (`bleiben_refresh`, `bleiben_admin_refresh`).
+- Nothing secret is in `localStorage`; tokens saved there by older versions are deleted on load
+  (those users sign in once more).
 
 ### Local testing without real email or the shared database
 
@@ -33,7 +44,7 @@ USE_LOCAL_STORE=1 DATA_FILE=./data/e2e-next.json SMTP_HOST= PORT=8791 node src/i
 
 With no mail server the API returns the OTP as `dev_code`, and the login page shows it
 ("Development mode — no mail server yet"). Point the web app at it with
-`NEXT_PUBLIC_API_BASE_URL=http://localhost:8791`.
+`API_PROXY_TARGET=http://localhost:8791`.
 
 ## Build, lint, typecheck
 

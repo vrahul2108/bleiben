@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
 
 import { config } from "./config.js";
+import { hashPepper } from "./keys.js";
 
 /** Keyed hash for OTPs and link tokens; only hashes are ever stored. */
 export function hashSecret(value) {
-  return crypto.createHmac("sha256", config.secretKey).update(String(value)).digest("hex");
+  return crypto.createHmac("sha256", hashPepper()).update(String(value)).digest("hex");
 }
 
 export function secretsMatch(value, storedHash) {

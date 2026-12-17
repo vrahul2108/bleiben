@@ -11,7 +11,8 @@
     "dev": "node --watch src/index.js",
     "test": "node --test --import ./tests/setup.js \"tests/**/*.test.js\"",
     "db:test": "node scripts/test-mongo.js",
-    "media:migrate-cloudinary": "node scripts/migrate-media-to-cloudinary.mjs"
+    "media:migrate-cloudinary": "node scripts/migrate-media-to-cloudinary.mjs",
+    "keys:reseal": "node scripts/reseal-secrets.mjs"
   },
   "engines": {
     "node": ">=20"

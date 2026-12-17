@@ -4,7 +4,7 @@ import { Router } from "express";
 
 import { config } from "../config.js";
 import { otpEmail } from "../messaging.js";
-import { membershipsFor, sessionResponse } from "../session.js";
+import { RefreshError, membershipsFor, readCookie, refreshCookie, refreshSession, sessionResponse, webRefreshCookie } from "../session.js";
 import { acceptInvite, provisionOrganization } from "./orgs.js";
 import { adminPasswordMatches, isPlatformAdmin } from "./admin.js";
 import {
@@ -159,6 +159,57 @@ export function authRouter(db, { mailer, sms }) {
     if (!delivered && config.devShortcuts) body.dev_code = code;
     return body;
   }
+
+  // The web app keeps its refresh token in an HttpOnly cookie, never in
+  // JavaScript (report SEC-7). Any response carrying one is rewritten here.
+  router.use((req, res, next) => {
+    const json = res.json.bind(res);
+    res.json = (body) => {
+      const cookie = webRefreshCookie(req);
+      if (body && typeof body === "object" && "refresh_token" in body && cookie) {
+        const { refresh_token: token, ...rest } = body;
+        if (token) res.append("Set-Cookie", refreshCookie(cookie, token, config.tokenExpireMinutes * 60));
+        return json(rest);
+      }
+      return json(body);
+    };
+    next();
+  });
+
+  const presentedRefresh = (req) => {
+    if (typeof req.body?.refresh_token === "string" && req.body.refresh_token) return req.body.refresh_token;
+    const cookie = webRefreshCookie(req);
+    return cookie ? readCookie(req, cookie) : null;
+  };
+
+  router.post(
+    "/refresh",
+    handle(async (req, res) => {
+      try {
+        const data = await refreshSession(db, presentedRefresh(req), req);
+        res.set("Cache-Control", "no-store");
+        return res.json({ ...data, memberships: await membershipsFor(db, data.user.id) });
+      } catch (err) {
+        if (!(err instanceof RefreshError)) throw err;
+        if (webRefreshCookie(req)) res.append("Set-Cookie", refreshCookie(webRefreshCookie(req), "", 0));
+        throw new HttpError(401, err.message);
+      }
+    }),
+  );
+
+  router.post(
+    "/logout",
+    handle(async (req, res) => {
+      const [sid, secret] = String(presentedRefresh(req) ?? "").split(".");
+      if (sid && secret) {
+        const session = await db.findDoc("sessions", { sid });
+        const owns = session && [session.refresh_hash, session.refresh_prev_hash].some((h) => h && secretsMatch(secret, h));
+        if (owns && !session.revoked_at) await db.updateDoc("sessions", { id: session.id }, { revoked_at: nowIso() });
+      }
+      if (webRefreshCookie(req)) res.append("Set-Cookie", refreshCookie(webRefreshCookie(req), "", 0));
+      return res.status(204).end();
+    }),
+  );
 
   // ── Sign up: name + email (required) + phone (optional) → OTP to email ───
 
