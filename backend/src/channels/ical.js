@@ -1,4 +1,7 @@
 import dns from "node:dns/promises";
+import { lookup as dnsLookup } from "node:dns";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 
 import { config } from "../config.js";
@@ -91,12 +94,21 @@ export function nightsToRanges(nights) {
 }
 // just Comment
 function privateAddress(ip) {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  let v = String(ip).toLowerCase();
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
+  if (mapped) v = mapped[1];
+  if (net.isIPv4(v)) {
+    const [a, b] = v.split(".").map(Number);
+    return (
+      a === 0 || a === 10 || a === 127 || a >= 224 || // this host, private, loopback, multicast/reserved
+      (a === 169 && b === 254) || // link-local (cloud metadata)
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127) || // carrier NAT
+      (a === 198 && (b === 18 || b === 19)) // benchmarking
+    );
   }
-  const v = ip.toLowerCase();
-  return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80") || v.startsWith("::ffff:127.") || v.startsWith("::ffff:10.") || v.startsWith("::ffff:192.168.");
+  return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") || v.startsWith("ff") || v.startsWith("::ffff:");
 }
 
 /** Validates a feed URL (http/https, public host). Returns the normalised URL string. */
@@ -120,12 +132,68 @@ export async function checkFeedUrl(raw) {
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
-/** Downloads a feed with a timeout and size cap. */
-export async function fetchFeed(url, fetchImpl = fetch) {
-  const safe = await checkFeedUrl(url);
-  const res = await fetchImpl(safe, { redirect: "follow", signal: AbortSignal.timeout(15000), headers: { "User-Agent": "Bleiben-Calendar-Sync/1.0" } });
-  if (!res.ok) throw new Error(`The calendar link returned an error (${res.status})`);
-  const text = await res.text();
-  if (text.length > MAX_BYTES) throw new Error("That calendar is too large");
-  return text;
+const MAX_REDIRECTS = 5;
+
+/**
+ * GET over node http(s) whose DNS lookup refuses private addresses at connect
+ * time, so the address that was checked is the address that is used (no DNS
+ * rebinding between the check and the request). Redirects are not followed.
+ */
+function pinnedGet(url) {
+  const u = new URL(url);
+  const lib = u.protocol === "https:" ? https : http;
+  const lookup = (hostname, options, cb) => {
+    dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
+      if (err) return cb(err);
+      const list = Array.isArray(addresses) ? addresses : [{ address: addresses, family: options.family || 4 }];
+      if (!list.length || list.some((a) => privateAddress(a.address))) return cb(new Error("That address isn't reachable from the internet"));
+      return options.all ? cb(null, list) : cb(null, list[0].address, list[0].family);
+    });
+  };
+  return new Promise((resolve, reject) => {
+    const req = lib.get(u, { lookup, timeout: 15000, headers: { "User-Agent": "Bleiben-Calendar-Sync/1.0" } }, (res) => {
+      const chunks = [];
+      let size = 0;
+      res.on("data", (c) => {
+        size += c.length;
+        if (size > MAX_BYTES) {
+          req.destroy(new Error("That calendar is too large"));
+          return;
+        }
+        chunks.push(c);
+      });
+      res.on("end", () => resolve({ status: res.statusCode, location: res.headers.location, text: Buffer.concat(chunks).toString("utf8") }));
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error("The calendar link took too long to answer")));
+    req.on("error", reject);
+  });
 }
+
+async function getOnce(url, fetchImpl) {
+  if (fetchImpl === globalThis.fetch && !config.allowPrivateIcal) return pinnedGet(url);
+  const res = await fetchImpl(url, { redirect: "manual", signal: AbortSignal.timeout(15000), headers: { "User-Agent": "Bleiben-Calendar-Sync/1.0" } });
+  return { status: res.status, location: res.headers?.get?.("location"), text: res.status >= 300 && res.status < 400 ? "" : await res.text() };
+}
+
+/**
+ * Downloads a feed with a timeout and size cap. Redirects are followed by
+ * hand (at most 5) and every hop is checked again, so a public link can't
+ * bounce the server to an internal address (report SEC-6).
+ */
+export async function fetchFeed(url, fetchImpl = fetch) {
+  let current = await checkFeedUrl(url);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    const res = await getOnce(current, fetchImpl);
+    if (res.status >= 300 && res.status < 400 && res.location) {
+      current = await checkFeedUrl(new URL(res.location, current).toString());
+      continue;
+    }
+    if (res.status < 200 || res.status >= 300) throw new Error(`The calendar link returned an error (${res.status})`);
+    if (res.text.length > MAX_BYTES) throw new Error("That calendar is too large");
+    return res.text;
+  }
+  throw new Error("The calendar link redirects too many times");
+}
+
+export { privateAddress };

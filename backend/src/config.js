@@ -153,6 +153,21 @@ export const config = {
 export function checkStartupConfig(env = process.env, opts = { devShortcuts }) {
   const errors = [];
   const warnings = [];
+  // Separate keys (src/keys.js): a malformed DATA_ENCRYPTION_KEYS would make
+  // stored gateway secrets unreadable, so refuse to start instead.
+  if (env.DATA_ENCRYPTION_KEYS || env.DATA_ENCRYPTION_KEY_ID) {
+    const ids = String(env.DATA_ENCRYPTION_KEYS || "").split(",").map((s) => s.trim()).filter(Boolean).map((p) => {
+      const [kid, b64 = ""] = p.split(":");
+      if (Buffer.from(b64, "base64").length !== 32) errors.push(`DATA_ENCRYPTION_KEYS: key "${kid}" must be 32 bytes, base64.`);
+      return kid;
+    });
+    if (env.DATA_ENCRYPTION_KEY_ID && env.DATA_ENCRYPTION_KEY_ID !== "legacy" && !ids.includes(env.DATA_ENCRYPTION_KEY_ID)) {
+      errors.push(`DATA_ENCRYPTION_KEY_ID "${env.DATA_ENCRYPTION_KEY_ID}" is not in DATA_ENCRYPTION_KEYS.`);
+    }
+  }
+  for (const name of ["JWT_SECRET", "HASH_PEPPER"]) {
+    if (env[name] && env[name].length < 32) errors.push(`${name} must be at least 32 characters.`);
+  }
   const secret = String(env.SECRET_KEY ?? "");
   if (!opts.devShortcuts) {
     if (!secret || DEFAULT_SECRETS.has(secret)) {

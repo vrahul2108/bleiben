@@ -79,8 +79,13 @@ export function createDb(filePath = config.dataFile) {
     persist();
   }
 
+  // Write to a temp file, then rename over the old one: a crash mid-write
+  // leaves the previous file intact instead of a half-written one (DI-5).
+  // The JSON store is for tests and local development; production uses MongoDB.
   function persist() {
-    fs.writeFileSync(resolved, JSON.stringify(data, null, 2));
+    const tmp = `${resolved}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+    fs.renameSync(tmp, resolved);
   }
 
   function nextId(collection) {

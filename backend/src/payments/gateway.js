@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
 import { config } from "../config.js";
+import { open, seal } from "../keys.js";
 
 /**
  * Owner payment gateways (MVP plan §2.3 "Payment Gateway Settings" and R1
@@ -16,25 +17,9 @@ import { config } from "../config.js";
 
 export const PROVIDERS = { razorpay: "Razorpay", test: "Test mode (no real money)" };
 
-// ── Secrets at rest ─────────────────────────────────────────────────────────
-const key = () => crypto.createHash("sha256").update(`${config.secretKey}:payment-gateway`).digest();
-
-export function sealSecret(plain) {
-  if (!plain) return null;
-  const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv("aes-256-gcm", key(), iv);
-  const enc = Buffer.concat([c.update(String(plain), "utf8"), c.final()]);
-  return `v1.${iv.toString("base64url")}.${c.getAuthTag().toString("base64url")}.${enc.toString("base64url")}`;
-}
-
-export function openSecret(sealed) {
-  if (!sealed) return null;
-  const [v, iv, tag, enc] = String(sealed).split(".");
-  if (v !== "v1") return null;
-  const d = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64url"));
-  d.setAuthTag(Buffer.from(tag, "base64url"));
-  return Buffer.concat([d.update(Buffer.from(enc, "base64url")), d.final()]).toString("utf8");
-}
+// ── Secrets at rest (src/keys.js: key IDs, rotation) ─────────────────────────
+export const sealSecret = (plain) => seal(plain);
+export const openSecret = (sealed) => open(sealed);
 
 export const mask = (s) => (s ? `${String(s).slice(0, 8)}…${String(s).slice(-4)}` : null);
 

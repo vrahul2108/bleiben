@@ -83,8 +83,19 @@ export function createApp(db, services = {}) {
     }
   });
 
+  // Public health: just up/down (WEB-5). Which providers are configured is
+  // for the platform admin only.
   app.get("/api/health", async (_req, res, next) => {
     try {
+      await db.ping?.();
+      return res.json({ status: "ok", app: config.appName });
+    } catch (err) {
+      return next(err);
+    }
+  });
+  app.get("/api/admin/health", requireUser(db), async (req, res, next) => {
+    try {
+      if (!isPlatformAdmin(req.user)) return res.status(403).json({ detail: "Admins only" });
       await db.ping?.();
       return res.json({
         status: "ok",

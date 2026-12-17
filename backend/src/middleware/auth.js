@@ -15,6 +15,9 @@ export function requireUser(db) {
     } catch {
       return res.status(401).json({ detail: "Invalid token" });
     }
+    // Every sign-in creates a session; a token without one can't be signed
+    // out from Settings → Security, so it isn't accepted (report SEC-7).
+    if (!sid) return res.status(401).json({ detail: "Please sign in again" });
     try {
       // User and session are read together: this runs on every signed-in request.
       const [user, session] = await Promise.all([db.findUserById(userId), sid ? db.findDoc("sessions", { sid }) : null]);
@@ -27,6 +30,9 @@ export function requireUser(db) {
       if (sid) {
         if (!session || session.user_id !== userId || session.revoked_at) {
           return res.status(401).json({ detail: "You were signed out of this device" });
+        }
+        if (session.expires_at && Date.parse(session.expires_at) <= Date.now()) {
+          return res.status(401).json({ detail: "Your session has ended. Please sign in again" });
         }
         // Throttled "last active" update.
         if (Date.now() - Date.parse(session.last_seen_at) > 5 * 60000) {
