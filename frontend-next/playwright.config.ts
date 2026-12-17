@@ -35,7 +35,7 @@ export default defineConfig({
       command: `npx next dev -p ${WEB_PORT}`,
       url: `http://localhost:${WEB_PORT}/login`,
       reuseExistingServer: false,
-      env: { NEXT_PUBLIC_API_BASE_URL: `http://127.0.0.1:${API_PORT}`, NEXT_DIST_DIR: process.env.E2E_DIST_DIR || ".next" },
+      env: { API_PROXY_TARGET: `http://127.0.0.1:${API_PORT}`, NEXT_DIST_DIR: process.env.E2E_DIST_DIR || ".next" },
       timeout: 180_000,
     },
   ],

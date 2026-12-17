@@ -35,8 +35,7 @@ class SecureTokenVault implements TokenVault {
 
   @override
   Future<void> write(String key, String value) => _guard(
-      () => _storage.write(key: key, value: value),
-      () => _memory[key] = value);
+      () => _storage.write(key: key, value: value), () => _memory[key] = value);
 
   @override
   Future<void> delete(String key) =>
@@ -53,13 +52,18 @@ class SessionStore {
   final String prefix;
   final TokenVault vault;
   String get _tokenKey => '${prefix}token';
+  String get _refreshKey => '${prefix}refresh';
   String get _nameKey => '${prefix}name';
   String get _emailKey => '${prefix}email';
   String get _phoneKey => '${prefix}phone';
   String get _orgKey => '${prefix}active_org';
   String get _inviteKey => '${prefix}pending_invite';
 
+  /// Short-lived access token (minutes); renewed with [refreshToken].
   String? token;
+
+  /// Long-lived, rotating refresh token, kept only in the secure vault.
+  String? refreshToken;
   String? name;
   String? email;
   String? phone;
@@ -75,6 +79,7 @@ class SessionStore {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     token = await vault.read(_tokenKey);
+    refreshToken = await vault.read(_refreshKey);
     // One-time move of a token saved by an older app version.
     final legacy = prefs.getString(_tokenKey);
     if (legacy != null) {
@@ -93,11 +98,16 @@ class SessionStore {
 
   Future<void> save({
     required String token,
+    String? refreshToken,
     String? name,
     String? email,
     String? phone,
   }) async {
     this.token = token;
+    if (refreshToken != null) {
+      this.refreshToken = refreshToken;
+      await vault.write(_refreshKey, refreshToken);
+    }
     this.name = name;
     this.email = email;
     this.phone = phone;
@@ -106,6 +116,16 @@ class SessionStore {
     await _setOrRemove(prefs, _nameKey, name);
     await _setOrRemove(prefs, _emailKey, email);
     await _setOrRemove(prefs, _phoneKey, phone);
+  }
+
+  /// Tokens from /api/auth/refresh (the refresh token is null when unchanged).
+  Future<void> saveTokens(String token, String? refreshToken) async {
+    this.token = token;
+    await vault.write(_tokenKey, token);
+    if (refreshToken != null) {
+      this.refreshToken = refreshToken;
+      await vault.write(_refreshKey, refreshToken);
+    }
   }
 
   Future<void> setActiveOrg(int? orgId) async {
@@ -126,11 +146,13 @@ class SessionStore {
 
   Future<void> clear() async {
     token = null;
+    refreshToken = null;
     name = null;
     email = null;
     phone = null;
     activeOrgId = null;
     await vault.delete(_tokenKey);
+    await vault.delete(_refreshKey);
     final prefs = await SharedPreferences.getInstance();
     for (final key in [_tokenKey, _nameKey, _emailKey, _phoneKey, _orgKey]) {
       await prefs.remove(key);

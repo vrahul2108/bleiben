@@ -28,8 +28,42 @@ export function errorText(e: unknown): string {
 export class ApiClient {
   constructor(public session: SessionStore) {}
 
+  private refreshing: Promise<Json | null> | null = null;
+
+  /**
+   * Swaps the HttpOnly refresh cookie for a new access token. Calls made at
+   * the same moment share one request. Returns the session body, or null when
+   * the browser is no longer signed in.
+   */
+  refresh(): Promise<Json | null> {
+    if (!this.refreshing) {
+      this.refreshing = (async () => {
+        try {
+          const data = await this.send("POST", "/api/auth/refresh", {}, false, false);
+          this.session.setToken(data.access_token);
+          return data;
+        } catch (e) {
+          if (e instanceof ApiException && e.statusCode === 401) return null;
+          throw e;
+        } finally {
+          this.refreshing = null;
+        }
+      })();
+    }
+    return this.refreshing;
+  }
+
+  /** Revokes this browser's session on the server and drops the cookie. */
+  async logout() {
+    try {
+      await this.send("POST", "/api/auth/logout", {}, false, false);
+    } catch {
+      /* offline: the token is dropped locally anyway */
+    }
+  }
+
   private headers(auth = true): Record<string, string> {
-    const h: Record<string, string> = { "Content-Type": "application/json" };
+    const h: Record<string, string> = { "Content-Type": "application/json", "X-Bleiben-Client": this.session.client };
     if (auth && this.session.token) {
       h["Authorization"] = `Bearer ${this.session.token}`;
       if (this.session.activeOrgId != null) h["X-Org-Id"] = String(this.session.activeOrgId);
@@ -53,16 +87,24 @@ export class ApiClient {
     await this.send("DELETE", path);
   }
 
-  private async send(method: string, path: string, body?: Record<string, Json>, auth = true): Promise<Json> {
+  private async send(method: string, path: string, body?: Record<string, Json>, auth = true, retry = true): Promise<Json> {
     let res: Response;
-    try {
-      res = await fetch(`${API_BASE_URL}${path}`, {
+    const go = () =>
+      fetch(`${API_BASE_URL}${path}`, {
         method,
         headers: this.headers(auth),
         body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: "same-origin",
       });
-    } catch {
-      throw new ApiException(`Cannot reach the Bleiben API at ${API_BASE_URL}`);
+    try {
+      res = await go();
+      // Access tokens last minutes; renew once and repeat the call.
+      if (res.status === 401 && auth && retry && this.session.token) {
+        if (await this.refresh()) res = await go();
+      }
+    } catch (e) {
+      if (e instanceof ApiException) throw e;
+      throw new ApiException("Cannot reach the Bleiben API");
     }
     const text = await res.text();
     if (res.status === 204 || text.length === 0) {

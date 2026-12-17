@@ -44,6 +44,15 @@ test("host logs in and sees the dashboard", async ({ page }) => {
   await page.goto("/host");
   await expect(page).toHaveURL(/\/host\/dashboard/);
   await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible();
+
+  // Report SEC-7: no token where page scripts can read it; the HttpOnly cookie keeps the sign-in.
+  const stored = await page.evaluate(() => ({ keys: Object.keys(localStorage), cookie: document.cookie }));
+  expect(stored.keys.filter((k) => /token/i.test(k))).toEqual([]);
+  expect(stored.cookie).not.toContain("bleiben_refresh");
+  const cookie = (await page.context().cookies()).find((c) => c.name === "bleiben_refresh");
+  expect(cookie?.httpOnly).toBe(true);
+  await page.reload();
+  await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible();
 });
 
 test("guest finds the stay in the marketplace", async ({ page }) => {

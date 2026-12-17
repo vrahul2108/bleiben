@@ -6,7 +6,7 @@ import { jwtPreviousSecret, jwtSecret } from "./keys.js";
 /** `sid` links the token to a stored session so it can be signed out. */
 export function createAccessToken(userId, sid = null) {
   return jwt.sign(sid ? { sub: String(userId), sid } : { sub: String(userId) }, jwtSecret(), {
-    expiresIn: `${config.tokenExpireMinutes}m`,
+    expiresIn: `${config.accessTokenMinutes}m`,
   });
 }
 

@@ -137,6 +137,13 @@ export class AuthController {
       const invite = new URLSearchParams(window.location.search).get("invite_token");
       if (invite) this.rememberInvite(invite);
     }
+    if (this.session.mayHaveSession) {
+      try {
+        if (!(await this.api.refresh())) this.session.clear();
+      } catch {
+        // Offline: stay signed out until the next load.
+      }
+    }
     if (this.session.isSignedIn) await this.loadProfile();
     this.ready = true;
     this.notify();
@@ -290,6 +297,7 @@ export class AuthController {
   }
 
   logout() {
+    void this.api.logout();
     this.session.clear();
     this.memberships = [];
     this.account = emptyAccount;

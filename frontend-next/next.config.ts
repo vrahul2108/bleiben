@@ -1,13 +1,10 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
-const apiOrigin = (() => {
-  try {
-    return new URL(process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").origin;
-  } catch {
-    return "";
-  }
-})();
+// Where /api and /media are forwarded (report SEC-7: the browser only ever
+// talks to this site, so the refresh cookie is first-party and HttpOnly).
+// NEXT_PUBLIC_API_BASE_URL is still read for older deployments.
+const apiTarget = (process.env.API_PROXY_TARGET || process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
 
 // Content-Security-Policy (report WEB-2): scripts only from this site, Razorpay
 // checkout and Google Maps; no framing of Bleiben by other sites. Inline
@@ -15,8 +12,8 @@ const apiOrigin = (() => {
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://checkout.razorpay.com https://maps.googleapis.com https://maps.gstatic.com`,
-  `connect-src 'self' ${apiOrigin} https:${isDev ? " ws: http://localhost:* http://127.0.0.1:*" : ""}`,
-  `img-src 'self' data: blob: https: ${apiOrigin}`,
+  `connect-src 'self' https:${isDev ? " ws:" : ""}`,
+  "img-src 'self' data: blob: https:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "frame-src https://api.razorpay.com https://checkout.razorpay.com https://*.channex.io",
@@ -40,6 +37,12 @@ const nextConfig: NextConfig = {
   // Lets a production build run next to `next dev` (e.g. NEXT_DIST_DIR=.next-build npm run build).
   distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
+  async rewrites() {
+    return [
+      { source: "/api/:path*", destination: `${apiTarget}/api/:path*` },
+      { source: "/media/:path*", destination: `${apiTarget}/media/:path*` },
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

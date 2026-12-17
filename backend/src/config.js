@@ -71,7 +71,10 @@ export const config = {
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   appName: process.env.APP_NAME || "Bleiben",
   secretKey: process.env.SECRET_KEY || "bleiben-dev-secret-change-me",
+  // How long a sign-in lasts without activity (refresh tokens slide it forward).
   tokenExpireMinutes: Number(process.env.ACCESS_TOKEN_EXPIRE_MINUTES || 60 * 24 * 7),
+  // Lifetime of one access token; apps renew it with their refresh token (SEC-7).
+  accessTokenMinutes: Number(process.env.ACCESS_TOKEN_TTL_MINUTES || 15),
   dataFile: process.env.DATA_FILE || "./data/bleiben.json",
   corsOrigins: process.env.CORS_ORIGINS ?? "http://localhost:3000,http://127.0.0.1:3000",
   // USE_LOCAL_STORE=1 forces the JSON file store (e.g. local testing without

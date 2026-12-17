@@ -1,8 +1,13 @@
-/** Persists the signed-in session and a few client-side preferences (localStorage). */
+/**
+ * The signed-in session. The access token lives only in memory; the refresh
+ * token is an HttpOnly cookie the page can't read (report SEC-7). localStorage
+ * keeps display details and a "was signed in" hint so guests skip the refresh call.
+ */
 /** Storage keys; the admin panel uses its own prefix so its session never leaks into the host site. */
 function keys(prefix: string) {
   return {
-    token: `${prefix}token`,
+    legacyToken: `${prefix}token`,
+    hint: `${prefix}signed_in`,
     name: `${prefix}name`,
     email: `${prefix}email`,
     phone: `${prefix}phone`,
@@ -41,9 +46,18 @@ export class SessionStore {
   pendingInviteToken: string | null = null;
   private K: ReturnType<typeof keys>;
 
+  /** Sent as X-Bleiben-Client so the API picks this area's refresh cookie. */
+  readonly client: "web" | "web-admin";
+
   /** `prefix` "bleiben_" for the host site, "bleiben_admin_" for the admin panel. */
   constructor(prefix = "bleiben_") {
     this.K = keys(prefix);
+    this.client = prefix === "bleiben_admin_" ? "web-admin" : "web";
+  }
+
+  /** True if this browser had a session last time (the cookie may still be valid). */
+  get mayHaveSession() {
+    return read(this.K.hint) === "1";
   }
 
   get isSignedIn() {
@@ -51,7 +65,9 @@ export class SessionStore {
   }
 
   load() {
-    this.token = read(this.K.token);
+    // Tokens were kept in localStorage before; never again.
+    write(this.K.legacyToken, null);
+    this.token = null;
     this.name = read(this.K.name);
     this.email = read(this.K.email);
     this.phone = read(this.K.phone);
@@ -65,7 +81,7 @@ export class SessionStore {
     this.name = v.name ?? null;
     this.email = v.email ?? null;
     this.phone = v.phone ?? null;
-    write(this.K.token, v.token);
+    write(this.K.hint, "1");
     write(this.K.name, this.name);
     write(this.K.email, this.email);
     write(this.K.phone, this.phone);
@@ -81,9 +97,14 @@ export class SessionStore {
     write(this.K.invite, token);
   }
 
+  /** A fresh access token from /api/auth/refresh (memory only). */
+  setToken(token: string) {
+    this.token = token;
+  }
+
   clear() {
     this.token = this.name = this.email = this.phone = null;
     this.activeOrgId = null;
-    for (const k of [this.K.token, this.K.name, this.K.email, this.K.phone, this.K.org]) write(k, null);
+    for (const k of [this.K.legacyToken, this.K.hint, this.K.name, this.K.email, this.K.phone, this.K.org]) write(k, null);
   }
 }
