@@ -12,6 +12,9 @@ process.env.CLOUDINARY_URL = "";
 process.env.CLOUDINARY_CLOUD_NAME = "";
 process.env.CLOUDINARY_API_KEY = "";
 process.env.CLOUDINARY_API_SECRET = "";
+// …nor to a real Google Cloud Storage bucket (tests/gcs.test.js uses a fake client).
+process.env.GCS_BUCKET = "";
+process.env.GCS_CREDENTIALS = "";
 // Tests use the development shortcuts (OTP codes in responses, test-mode payments).
 process.env.ALLOW_DEV_SHORTCUTS = "1";
 process.env.NODE_ENV = "test";

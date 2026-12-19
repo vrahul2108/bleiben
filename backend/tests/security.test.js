@@ -71,7 +71,10 @@ test("startup refuses a missing/example SECRET_KEY and a missing database unless
   assert.deepEqual([good.errors.length, good.warnings.length], [0, 0]);
   // Photos on local disk get lost with several instances: warn.
   const noCloud = checkStartupConfig({ SECRET_KEY: "x".repeat(40), MONGODB_URI: "mongodb://x" }, strict);
-  assert.match(noCloud.warnings.join(" "), /Cloudinary/);
+  assert.match(noCloud.warnings.join(" "), /Google Cloud Storage/);
+  // A Google Cloud bucket counts as shared storage too.
+  const gcs = checkStartupConfig({ SECRET_KEY: "x".repeat(40), MONGODB_URI: "mongodb://x", GCS_BUCKET: "bleiben-media" }, strict);
+  assert.deepEqual([gcs.errors.length, gcs.warnings.length], [0, 0]);
   assert.equal(checkStartupConfig({}, { devShortcuts: true }).errors.length, 0);
 });
 

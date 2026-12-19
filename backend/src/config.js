@@ -28,6 +28,43 @@ const isProduction = nodeEnv === "production";
 // on in production. A server that forgets NODE_ENV stays safe.
 const devShortcuts = !isProduction && process.env.ALLOW_DEV_SHORTCUTS === "1";
 
+/**
+ * Google Cloud Storage for uploaded media. Needs GCS_BUCKET plus credentials:
+ * GCS_CREDENTIALS (the service-account JSON, raw or base64) or
+ * GOOGLE_APPLICATION_CREDENTIALS (a path to that JSON file). On Google Cloud
+ * hosts (Cloud Run, GKE, GCE) the host's own service account is used when
+ * neither is set.
+ */
+function parseCredentials(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return null;
+  for (const candidate of [text, Buffer.from(text, "base64").toString("utf8")]) {
+    try {
+      const json = JSON.parse(candidate);
+      if (json && typeof json === "object") return json;
+    } catch {
+      // try the next form
+    }
+  }
+  return null;
+}
+
+function parseGcs() {
+  const bucket = String(process.env.GCS_BUCKET || "").trim();
+  return {
+    bucket,
+    projectId: String(process.env.GCS_PROJECT_ID || "").trim(),
+    credentials: parseCredentials(process.env.GCS_CREDENTIALS),
+    // All Bleiben media lives under this prefix (e.g. bleiben/properties/12/…).
+    folder: (process.env.GCS_FOLDER || "bleiben").replace(/^\/+|\/+$/g, ""),
+    // Public address of the bucket: storage.googleapis.com by default, or a CDN / custom domain.
+    publicBaseUrl: (process.env.GCS_PUBLIC_BASE_URL || (bucket ? `https://storage.googleapis.com/${bucket}` : "")).replace(/\/+$/, ""),
+    // Only for local emulators (e.g. fake-gcs-server).
+    apiEndpoint: String(process.env.GCS_API_ENDPOINT || "").trim(),
+    timeoutMs: Number(process.env.GCS_TIMEOUT_MS || 60000),
+  };
+}
+
 const DEFAULT_SECRETS = new Set(["bleiben-dev-secret-change-me", "change-me-in-production", "change-me"]);
 
 /**
@@ -85,8 +122,11 @@ export const config = {
   // Where the Flutter web app is served; used to build invite links.
   appBaseUrl: (process.env.APP_BASE_URL || "http://127.0.0.1:5180").replace(/\/+$/, ""),
 
-  // Centralised image storage (property photos, logos, avatars, expense bills).
-  // Unset → photos are stored locally under data/uploads and served from /media.
+  // Centralised media storage (property photos, logos, avatars, expense bills).
+  // Google Cloud Storage when GCS_BUCKET is set; otherwise Cloudinary when its
+  // credentials are set; otherwise files are stored locally under data/uploads
+  // and served from /media.
+  gcs: parseGcs(),
   cloudinary: parseCloudinary(),
 
   smtp: {
@@ -182,8 +222,8 @@ export function checkStartupConfig(env = process.env, opts = { devShortcuts }) {
       errors.push("MONGODB_URI is not set. Set it, or USE_LOCAL_STORE=1 to knowingly run on the local JSON file.");
     }
     const cloudinary = env.CLOUDINARY_URL || (env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
-    if (!cloudinary) {
-      warnings.push("Cloudinary is not set: photos are saved on this server's disk. With more than one API instance, or a container that gets replaced, they go missing. Set CLOUDINARY_URL (then npm run media:migrate-cloudinary).");
+    if (!env.GCS_BUCKET && !cloudinary) {
+      warnings.push("Google Cloud Storage is not set: photos are saved on this server's disk. With more than one API instance, or a container that gets replaced, they go missing. Set GCS_BUCKET and GCS_CREDENTIALS.");
     }
   }
   return { errors, warnings };
