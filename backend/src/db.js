@@ -139,6 +139,20 @@ export function createDb(filePath = config.dataFile) {
       persist();
       return clone(row);
     },
+    // Reserves the next send slot for `key`, at least `intervalMs` after the
+    // previous one. Returns the time (ms) the caller may send.
+    async reserveSlot(key, intervalMs) {
+      const list = rows("channex_ari_slots");
+      let row = list.find((r) => r.key === key);
+      if (!row) {
+        row = { key, next_at: 0 };
+        list.push(row);
+      }
+      const slot = Math.max(Number(row.next_at) || 0, Date.now());
+      row.next_at = slot + intervalMs;
+      persist();
+      return slot;
+    },
     async deleteDocs(collection, match) {
       const list = rows(collection);
       const before = list.length;
@@ -279,6 +293,7 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
     ensureUniqueIndex(db.collection("locks"), { key: 1 }),
     ensureUniqueIndex(db.collection("job_runs"), { name: 1 }),
     ensureUniqueIndex(db.collection("rate_limits"), { key: 1 }),
+    ensureUniqueIndex(db.collection("channex_ari_slots"), { key: 1 }),
   ]);
   await db
     .collection("rate_limits")
@@ -334,6 +349,28 @@ export async function createMongoDb(uri = config.mongodbUri, dbName = config.mon
           update,
           { returnDocument: "after", projection: { _id: 0 } },
         );
+    },
+    // Reserves the next send slot for `key`, at least `intervalMs` after the
+    // previous one, in one atomic update, so API instances and workers share
+    // the spacing. Returns the time (ms) the caller may send.
+    async reserveSlot(key, intervalMs) {
+      for (let attempt = 0; ; attempt++) {
+        const now = Date.now();
+        const nextAt = { $add: [{ $max: [{ $ifNull: ["$next_at", 0] }, now] }, intervalMs] };
+        try {
+          const row = await db
+            .collection("channex_ari_slots")
+            .findOneAndUpdate({ key }, [{ $set: { key, next_at: nextAt } }], {
+              upsert: true,
+              returnDocument: "after",
+              projection: { _id: 0 },
+            });
+          return Number(row.next_at) - intervalMs;
+        } catch (err) {
+          // Two processes inserting the same new key: the loser retries as an update.
+          if (err?.code !== 11000 || attempt > 2) throw err;
+        }
+      }
     },
     async deleteDocs(collection, match) {
       const result = await db.collection(collection).deleteMany(toQuery(match));

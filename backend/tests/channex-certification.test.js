@@ -142,3 +142,17 @@ test("changes made one after another go out as one batched call", async (t) => {
   assert.ok(fake.requests.filter((r) => r.path === "/restrictions").length > 1, "flushed despite constant edits");
   assert.ok(Date.now() - start < 1600);
 });
+
+test("ARI send slots are shared: calls of one kind per property stay at least the interval apart", async (t) => {
+  const db = memoryDb(t);
+  const interval = 6_500;
+  const start = Date.now();
+  // Five calls asked for at once (as several processes would) get spaced slots.
+  const slots = await Promise.all(Array.from({ length: 5 }, () => db.reserveSlot("7:restrictions", interval)));
+  const sorted = [...slots].sort((a, b) => a - b);
+  assert.ok(sorted[0] >= start && sorted[0] <= Date.now(), "the first call may go now");
+  for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i] - sorted[i - 1] >= interval, "each call waits its turn");
+  // Other properties and the other kind have their own slots.
+  assert.ok((await db.reserveSlot("7:availability", interval)) <= Date.now());
+  assert.ok((await db.reserveSlot("8:restrictions", interval)) <= Date.now());
+});

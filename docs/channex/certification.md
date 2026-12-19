@@ -8,7 +8,7 @@ Phase 6 of the Channel Manager ([architecture.md](architecture.md) §7). Channex
 |---|---|
 | Reacts to price and availability edits as they happen (no DB polling) | Calendar, bookings and blocks call `enqueueAri` on every change (`backend/src/routes/calendar.js`, `bookings.js`, `public.js`, `properties.js`) |
 | Outbox that batches changes | `createAriOutbox` in `backend/src/channex/service.js`. Edits wait 10 s (`CHANNEX_ARI_DEBOUNCE_MS`), at most 30 s after the first (`CHANNEX_ARI_MAX_WAIT_MS`), then go out as one availability call and one restrictions call per property |
-| 20 ARI calls a minute | Same outbox. At least 6.5 s between calls of one kind per property (≈ 9 + 9 a minute) |
+| 20 ARI calls a minute | Same outbox. At least 6.5 s between calls of one kind per property (≈ 9 + 9 a minute). The send slots are reserved in the database (`channex_ari_slots`, `db.reserveSlot`), so the limit holds across every API instance and worker, not per process |
 | Retry and backoff on 429 / 5xx | `client.js` retries with backoff. Failed outbox jobs are retried with growing delays and shown in Sync log with a Retry button |
 | Bookings by webhook, from `booking_revisions`, acknowledged | `POST /api/public/webhooks/channex` (HMAC checked) plus a one-minute feed poll. A revision is acked only after it's saved (`processBookingRevision`) |
 | Mapping between Bleiben rooms and Channex ids | `rooms.channex_room_type_id`, `rooms.channex_rate_plan_id`, `properties.channex_property_id` |
@@ -20,7 +20,7 @@ Phase 6 of the Channel Manager ([architecture.md](architecture.md) §7). Channex
 
 - **One rate plan per room.** Bleiben sells each room at one price ("Room - Standard"). There is no Bed & Breakfast plan. Run tests 3–8 with two rooms (Twin Room, Double Room), each with its one rate plan, and say so. Channel-specific price rules (Rules tab) create derived rate plans, but those are channel markups, not separate products.
 - **Currency.** Bleiben properties are priced in INR. The guide asks for USD. Create the test property in INR and say so, or ask Channex whether INR is fine.
-- **Minimum stay** is **on arrival** (`min_stay_arrival`). "Through" is not supported.
+- **Minimum stay:** both **arrival** and **through** are sent with every restriction update (`min_stay_arrival`, `min_stay_through`). The calendar sets one minimum stay, which is used for both unless a rate plan sets its own "through" value. Each property also sends its min stay type (both, arrival or through, in Channel Manager → property settings) so channels read the right one.
 - **Restrictions supported:** price, min stay, max stay, stop sell, closed to arrival, closed to departure.
 - **Credit cards:** not needed. Bleiben takes payments itself and does not store card details. Not PCI-certified, and no PCI vault in use.
 

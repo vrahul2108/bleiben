@@ -211,13 +211,22 @@ export function createAriOutbox(db, channex, {
   const inFlight = new Map();
   const lastPushAt = new Map();
 
+  // Spacing between ARI calls of one kind per property (Channex allows 20 a
+  // minute). Slots are reserved in the database so every API instance and
+  // worker shares the same limit; the in-memory map is only a fallback for
+  // a db without reserveSlot.
   async function pace(propertyId, kind) {
     if (minIntervalMs <= 0) return;
     const key = `${propertyId}:${kind}`;
-    const prev = lastPushAt.get(key) || 0;
-    const wait = prev + minIntervalMs - Date.now();
+    let sendAt;
+    if (typeof db.reserveSlot === "function") {
+      sendAt = await db.reserveSlot(key, minIntervalMs);
+    } else {
+      sendAt = Math.max((lastPushAt.get(key) || 0) + minIntervalMs, Date.now());
+      lastPushAt.set(key, sendAt);
+    }
+    const wait = sendAt - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    lastPushAt.set(key, Date.now());
   }
 
   function scheduleProperty(propertyId) {
