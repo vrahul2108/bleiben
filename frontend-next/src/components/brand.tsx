@@ -1,61 +1,51 @@
 "use client";
 
 import React from "react";
-import { Icon, useWidth } from "./ui";
+import { Icon } from "./ui";
 import type { useApp } from "./app-provider";
 
 type App = ReturnType<typeof useApp>;
 
-export const BRAND_GREEN = "#0E4C43";
-export const BRAND_CREAM = "#FCFBF8";
-export const BRAND_ORANGE = "#F4AA35";
+export const BRAND_INK = "#121014";
 
-/** The "b" app mark: cream b on a green rounded square with an orange dot. */
+/** The "b" app mark: white b on an ink rounded square with the gradient dot. */
 export function BleibenMark({ size = 36, dark = false }: { size?: number; dark?: boolean }) {
-  const bg = dark ? BRAND_CREAM : BRAND_GREEN;
-  const fg = dark ? BRAND_GREEN : BRAND_CREAM;
+  const gid = `bm-${React.useId().replace(/:/g, "")}`;
+  const bg = dark ? "#FFFFFF" : BRAND_INK;
+  const fg = dark ? BRAND_INK : "#FFFFFF";
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" style={{ flex: "none" }}>
+      <defs>
+        <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ff6fc8" />
+          <stop offset=".45" stopColor="#ff9a6a" />
+          <stop offset="1" stopColor="#5b4cf5" />
+        </linearGradient>
+      </defs>
       <rect width="100" height="100" rx="26" fill={bg} />
       <path d="M27 24.5c0-1.2 1-2 2.3-2.5L40 18c1.5-.5 3 .3 3 2v52l-6 5c-2 .8-4.5 1.5-5.5 1.5-1 0-1.5-.8-1.5-2V28c0-1.3-.8-2-2-2h-1c-1.3 0-1.8-.7-1.8-1.5Z" fill={fg} />
       <circle cx="55" cy="57" r="16.5" fill="none" stroke={fg} strokeWidth="10" />
-      <circle cx="76" cy="29" r="7.5" fill={BRAND_ORANGE} />
+      <circle cx="76" cy="29" r="7.5" fill={`url(#${gid})`} />
     </svg>
   );
 }
 
-/** Logo mark + wordmark with the "Stay beyond ordinary" tagline. */
-export function BleibenWordmark({ dark = false, tagline = true }: { dark?: boolean; tagline?: boolean }) {
-  // Smaller on phones so the nav buttons keep their room.
-  const compact = useWidth() < 420;
-  const size = compact ? 20 : 25;
-  const ink = dark ? "#fff" : BRAND_GREEN;
+/** The "bleiben" wordmark with the gradient dot. `tagline` is kept for callers and ignored. */
+export function BleibenWordmark({ dark = false }: { dark?: boolean; tagline?: boolean }) {
   return (
-    <span className="row" style={{ gap: compact ? 8 : 10 }} aria-label="Bleiben — Stay beyond ordinary">
-      <BleibenMark size={compact ? 30 : 38} dark={dark} />
-      <span className="brand-text" style={{ display: "inline-flex", flexDirection: "column", lineHeight: 1 }}>
-        <span style={{ fontFamily: "var(--font-sans)", fontSize: size, fontWeight: 900, letterSpacing: -size * 0.03, color: ink }}>bleiben</span>
-        {tagline && !compact ? (
-          <span style={{ fontSize: 7.5, fontWeight: 600, letterSpacing: "0.32em", marginTop: 3, color: ink, whiteSpace: "nowrap" }}>STAY BEYOND ORDINARY</span>
-        ) : null}
-      </span>
+    <span className={`wm${dark ? " light" : ""}`} aria-label="Bleiben">
+      bleiben
+      <i aria-hidden="true" />
     </span>
   );
 }
 
-/** Outlined pill with an avatar and a menu icon that opens the account sheet. */
+/** Glass pill with an avatar and a menu icon that opens the account sheet. */
 export function AccountMenuButton({ onPressed, initial }: { onPressed: () => void; initial?: string | null }) {
   return (
-    <button
-      type="button"
-      title="Menu and account"
-      aria-label="Menu and account"
-      onClick={onPressed}
-      className="row"
-      style={{ gap: 8, padding: "6px 12px 6px 6px", border: "1.5px solid var(--line)", borderRadius: 999, background: "transparent", cursor: "pointer", color: "var(--ink)" }}
-    >
-      <span className="avatar" style={{ width: 30, height: 30, background: initial ? "var(--forest)" : "var(--mist)", fontSize: 14 }}>
-        {initial ? initial : <Icon name="person" size={19} fill color="var(--muted)" />}
+    <button type="button" title="Menu and account" aria-label="Menu and account" onClick={onPressed} className="st-acct">
+      <span className="avatar" style={initial ? undefined : { background: "#fff", color: "var(--muted)" }}>
+        {initial ? initial : <Icon name="person" size={20} fill />}
       </span>
       <Icon name="menu" size={20} />
     </button>
@@ -180,7 +170,7 @@ function AccountSheet({ signedIn, displayName, close }: { signedIn: boolean; dis
             <button
               key={item.action}
               className="list-tile"
-              style={{ background: gi === 0 ? "var(--mist)" : undefined, padding: "12px 20px", gap: 14 }}
+              style={{ background: gi === 0 ? "var(--panel)" : undefined, padding: "12px 20px", gap: 14 }}
               onClick={() => close(item.action)}
             >
               <Icon name={item.icon} size={19} color={gi === 0 ? "var(--forest)" : "var(--muted)"} />

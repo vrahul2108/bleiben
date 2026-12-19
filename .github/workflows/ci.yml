@@ -39,6 +39,8 @@ jobs:
           cache-dependency-path: frontend-next/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # Every icon the code uses is in the shipped Material Symbols subset.
+      - run: node scripts/icons.mjs --check
       # The build writes next-env.d.ts, which the type-check needs.
       - run: npm run build
       - run: npm run typecheck
@@ -57,6 +59,9 @@ jobs:
       - run: npm ci
         working-directory: frontend-next
       - run: npx playwright install --with-deps chromium
+        working-directory: frontend-next
+      # Each used icon draws as a glyph from the subset (not as its name in text).
+      - run: node scripts/icons-render.mjs
         working-directory: frontend-next
       - run: npm run e2e
         working-directory: frontend-next

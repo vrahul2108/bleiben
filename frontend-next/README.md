@@ -53,7 +53,26 @@ npm run build       # production build
 npm start           # serve the build
 npm run lint        # ESLint (next/core-web-vitals + TypeScript)
 npm run typecheck   # tsc --noEmit
+npm test            # icon font checks (below); the render check opens Chrome
+npm run e2e         # Playwright flows against a seeded test API (see playwright.config.ts)
 ```
+
+## Icons (Material Symbols subset)
+
+Icons are Material Symbols ligatures (`<Icon name="calendar_month" />`). The full font is 3.9 MB,
+so the app ships only the icons the code uses: `src/app/fonts/material-symbols-subset.woff2`
+(about 30 KB), with the list of names beside it in `material-symbols-subset.json`.
+
+**After adding an icon name anywhere in `src`, rebuild the subset**, or the icon shows as text:
+
+```bash
+node scripts/icons.mjs --fetch   # downloads the subset for the names the code uses (Google Fonts)
+npm test                         # --check: every used name is in the subset;
+                                 # icons-render: each one draws as a glyph, not text
+```
+
+`scripts/icons-lib.mjs` finds the names: string literals that are icon names, plus anything passed
+as `name=` / `icon=` (older alias names such as `expand_more` aren't in the package's own list).
 
 ## How it maps to the Flutter app
 
@@ -76,7 +95,7 @@ npm run typecheck   # tsc --noEmit
 
 | Flutter screen (`frontend/lib/…`) | Next.js route / place |
 | --- | --- |
-| `features/home/home_screen.dart` (+ `home_nav`, `home_sections`, `home_more_sections`, `home_mockups`, `home_overlays`: offer bar, nav menus, mobile drawer, account sheet, Book a demo, channels dialog) | `/` |
+| `features/home/home_screen.dart` (offer bar, nav menus, mobile drawer, account sheet, Book a demo, channels dialog). The web homepage has since been redesigned (studio layout, PMS phone, laptop story); see `src/features/home/` | `/` |
 | `features/auth/login_screen.dart` — Log in (email OTP) | `/login` |
 | `features/auth/login_screen.dart` — Sign up (name, email, optional phone, OTP) | `/login?mode=signup` |
 | `features/account/account_screen.dart` — Personal info, contact OTP change, Account Verifications, Team & roles | `/account` |

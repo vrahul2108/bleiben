@@ -40,7 +40,7 @@ const placeIcon = L.divIcon({
   className: "",
   iconSize: [44, 44],
   iconAnchor: [22, 44],
-  html: `<span class="ms fill" style="font-size:44px;color:#0E4C43;font-variation-settings:'FILL' 1">location_on</span>`,
+  html: `<span class="ms fill" style="font-size:44px;color:#2b37ee;font-variation-settings:'FILL' 1">location_on</span>`,
 });
 
 /** OpenStreetMap (flutter_map equivalent) with price pins or a location marker. */

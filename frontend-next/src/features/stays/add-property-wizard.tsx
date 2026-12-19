@@ -761,7 +761,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
     background: selected ? "var(--paper)" : "#fff",
     border: `${selected ? 2 : 1}px solid ${selected ? CORAL : "var(--border)"}`,
     borderRadius: 16,
-    boxShadow: selected ? "0 2px 12px rgba(14,76,67,.08)" : "0 2px 6px rgba(38,54,75,.03)",
+    boxShadow: selected ? "0 2px 12px rgba(43, 55, 238,.1)" : "0 2px 6px rgba(18,16,20,.03)",
     cursor: "pointer",
     textAlign: "left",
     transition: "all .18s",
@@ -900,7 +900,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
         return (
           <button key={id} onClick={() => set({ accommodationType: id })} className="grow col" style={{ ...selectable(sel), minHeight: 214, padding: "26px 24px", minWidth: 260, alignItems: "stretch" }}>
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="center" style={{ width: 48, height: 48, borderRadius: 12, background: sel ? "rgba(14,76,67,.12)" : "var(--paper)" }}>
+              <span className="center" style={{ width: 48, height: 48, borderRadius: 12, background: sel ? "rgba(43, 55, 238,.1)" : "var(--paper)" }}>
                 <Icon name={icon} size={26} color={sel ? CORAL : "var(--ink)"} />
               </span>
               <span style={{ width: 22, height: 22, borderRadius: 11, background: "#fff", border: `${sel ? 6 : 1.5}px solid ${sel ? CORAL : "var(--border-strong)"}` }} />
@@ -1382,7 +1382,7 @@ export function AddPropertyWizard({ initialDraft, onExit }: { initialDraft?: Jso
         <>
           {h1("Preview your listing")}
           {sub("Here is how guests and OTAs will see your listing once published.")}
-          <div style={{ marginTop: 32, background: "#fff", border: "1px solid var(--border)", borderRadius: 20, overflow: "hidden", boxShadow: "0 8px 24px rgba(38,54,75,.06)" }}>
+          <div style={{ marginTop: 32, background: "#fff", border: "1px solid var(--border)", borderRadius: 20, overflow: "hidden", boxShadow: "0 8px 24px rgba(18,16,20,.06)" }}>
             <div className="center" style={{ height: 280, background: "var(--sage)" }}>
               {s.photos.length ? (
                 // eslint-disable-next-line @next/next/no-img-element
