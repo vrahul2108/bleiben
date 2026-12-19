@@ -1,6 +1,7 @@
 /** Homepage content (port of home_content.dart). */
 
-export type HomeAnchor = "features" | "calendar" | "pricing" | "reviews" | "faq" | "guides";
+/** Section ids on the homepage. */
+export type HomeAnchor = "product" | "calendar" | "pricing" | "faq" | "handbook";
 
 /** Where a menu or footer link should take the visitor. */
 export type HomeLink = { kind: "anchor"; anchor: HomeAnchor } | { kind: "demo" } | { kind: "signup" } | { kind: "pending"; label: string };
@@ -21,6 +22,7 @@ export const offerIsLive = () => Date.now() < launchOffer.endsAt.getTime();
 export const STANDARD_ANNUAL_DISCOUNT = 0.2;
 export const currentAnnualDiscount = () => (offerIsLive() ? launchOffer.annualDiscount : STANDARD_ANNUAL_DISCOUNT);
 
+/** One entry in a header menu (Product, Solutions, Resources). */
 export interface MenuEntry {
   icon: string;
   title: string;
@@ -30,30 +32,29 @@ export interface MenuEntry {
 }
 const e = (icon: string, title: string, subtitle: string, link: HomeLink, badge?: string): MenuEntry => ({ icon, title, subtitle, link, badge });
 
-export const productMenu: { heading: string; entries: MenuEntry[] }[] = [
+/** The Product window: two cards, PMS (two columns) and Grow (one column). */
+export const productMenu: { heading: string; columns: 1 | 2; entries: MenuEntry[] }[] = [
   {
-    heading: "Get more bookings",
+    heading: "PMS",
+    columns: 2,
+    // Row by row: left column, then right column.
     entries: [
-      e("hub", "Channel manager", "Sync Airbnb, Booking.com, Vrbo and more", anchor("features")),
-      e("calendar_month", "Unified calendar", "Every property and booking in one view", anchor("calendar")),
-      e("web", "Booking website", "Your own site with online payments", anchor("features")),
-      e("dashboard_customize", "Smart listings", "Sell rooms or the whole home, in sync", anchor("features")),
+      e("sync_alt", "Channel manager", "Sync Airbnb, Booking.com, Vrbo, MakeMyTrip and more", anchor("product")),
+      e("phone_in_talk", "Offline bookings", "Walk-in, phone and WhatsApp bookings", anchor("product")),
+      e("calendar_month", "Unified calendar", "Every property and booking in one calendar", anchor("calendar")),
+      e("forum", "Unified inbox", "Guest messages from every channel in one inbox", anchor("product")),
+      e("dashboard_customize", "Smart listings", "Sell rooms and the whole home, in sync", anchor("product")),
+      e("groups_2", "Co-hosts & team", "Let your team manage the business with you", anchor("product")),
     ],
   },
   {
-    heading: "Run operations",
+    heading: "Grow",
+    columns: 1,
     entries: [
-      e("phone_in_talk", "Offline bookings", "Walk-in, phone and WhatsApp guests", anchor("features")),
-      e("forum", "Unified inbox", "Guest messages from every channel", anchor("features")),
-      e("groups_2", "Co-hosts & team", "Give staff the right access", anchor("features")),
-    ],
-  },
-  {
-    heading: "Grow revenue",
-    entries: [
-      e("trending_up", "Bulk pricing", "Change rates across properties at once", anchor("features")),
-      e("receipt_long", "Expenses & profit", "True profit per property", anchor("features")),
-      e("insights", "Analytics", "Revenue, occupancy and trends", anchor("features"), "Soon"),
+      e("language", "Direct booking website", "Your own website with online payments", anchor("product")),
+      e("sell", "Bulk pricing", "Change rates across properties in one edit", anchor("product")),
+      e("account_balance_wallet", "Expenses & profit", "Track profit by property", anchor("product")),
+      e("insights", "Analytics", "Revenue, ADR, RevPAR and occupancy", anchor("product"), "Soon"),
     ],
   },
 ];
@@ -65,7 +66,7 @@ export const solutionsMenu: MenuEntry[] = [
   e("business_center", "Enterprise", "Large portfolios, custom setup and support", demo),
 ];
 
-export const resourcesFeatured = e("menu_book", "Host handbook", "Guides, templates and checklists to host smarter and grow faster.", anchor("guides"));
+export const resourcesFeatured = e("menu_book", "Host handbook", "Guides, templates and checklists to host smarter and grow faster.", anchor("handbook"));
 
 export const resourcesMenu: MenuEntry[] = [
   e("help", "Help centre", "Step-by-step answers for every feature", pending("The help centre")),
@@ -143,7 +144,7 @@ export const footerColumns: [string, [string, HomeLink][]][] = [
     "Help & resources",
     [
       ["Help centre", pending("The help centre")],
-      ["Host handbook", anchor("guides")],
+      ["Host handbook", anchor("handbook")],
       ["FAQ", anchor("faq")],
       ["App tutorials", pending("App tutorials")],
     ],
@@ -151,20 +152,3 @@ export const footerColumns: [string, [string, HomeLink][]][] = [
 ];
 
 export const popularDestinations = ["Goa", "Kerala", "Manali", "Rishikesh", "Udaipur", "Lonavala", "Coorg", "Munnar", "Jaipur"];
-
-export const socialLinks: [string, string][] = [
-  ["photo_camera", "Instagram"],
-  ["thumb_up", "Facebook"],
-  ["alternate_email", "X"],
-  ["smart_display", "YouTube"],
-  ["work", "LinkedIn"],
-];
-
-/** A booking channel shown in the product mockups. */
-export const channels: { name: string; color: string; icon: string }[] = [
-  { name: "Airbnb", color: "#E8505B", icon: "house" },
-  { name: "Booking.com", color: "#1E4FA0", icon: "bed" },
-  { name: "Vrbo", color: "#2B6CB8", icon: "villa" },
-  { name: "Agoda", color: "#7A4FCF", icon: "apartment" },
-  { name: "Direct site", color: "#0E4C43", icon: "language" },
-];

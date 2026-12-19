@@ -218,7 +218,7 @@ function useLoad<T>(fn: () => Promise<T>, deps: React.DependencyList) {
 }
 
 // ── Dashboard: booking sources + live feed (Channex-style) ──────────────────
-const SOURCE_COLORS = ["#1f3a5f", "#d6454f", "#2f8f6b", "#c8794a", "#6b5bb5", "#3a8fc8", "#b59a3a", "#777777"];
+const SOURCE_COLORS = ["#2b37ee", "#e0559f", "#5b4cf5", "#e88a5a", "#121014", "#4a9fd9", "#b98ad8", "#8a8790"];
 const FEED_ICON: Record<string, string> = {
   new_booking: "event_available",
   modified_booking: "edit_calendar",
@@ -574,7 +574,7 @@ const RANGES: { key: string; label: string; range: () => [string, string] }[] = 
   { key: "365", label: "Last 12 months", range: () => [ymd(addDays(new Date(), -364)), ymd(addDays(new Date(), 1))] },
   { key: "next90", label: "Next 90 days (on the books)", range: () => [ymd(new Date()), ymd(addDays(new Date(), 90))] },
 ];
-const CH_COLORS = ["#2f5d50", "#c8794a", "#4a7fc8", "#9a6bc0", "#c0a03a", "#5aa58a", "#b55a6a", "#777777"];
+const CH_COLORS = ["#2b37ee", "#e88a5a", "#5b4cf5", "#e0559f", "#4a9fd9", "#2f9e6b", "#b98ad8", "#8a8790"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pct = (n: unknown) => `${Math.round(Number(n) * 100)}%`;
 
