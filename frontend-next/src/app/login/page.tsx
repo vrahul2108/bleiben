@@ -158,7 +158,7 @@ function LoginScreen() {
         </Button>
       </div>
       {!isLogin ? (
-        <div style={{ fontSize: 12, color: "rgba(38,54,75,.5)", textAlign: "center" }}>By signing up, you agree to the Terms &amp; Conditions and Privacy policy.</div>
+        <div style={{ fontSize: 12, color: "var(--hint)", textAlign: "center" }}>By signing up, you agree to the Terms &amp; Conditions and Privacy policy.</div>
       ) : null}
     </>
   );
@@ -172,7 +172,7 @@ function LoginScreen() {
         {sent.channel === "phone" ? " by SMS" : ""}
       </div>
       {sent.devCode ? (
-        <div style={{ marginTop: 12, padding: 12, background: "rgba(244,170,53,.1)", borderRadius: 12, fontSize: 13, color: "var(--clay)" }}>
+        <div style={{ marginTop: 12, padding: 12, background: "var(--panel)", borderRadius: 12, fontSize: 13, color: "var(--clay)" }}>
           Development mode — {sent.channel === "phone" ? "no SMS provider" : "no mail server"} yet. Your OTP is {sent.devCode}.
         </div>
       ) : null}
@@ -213,13 +213,13 @@ function LoginScreen() {
   return (
     <div className="auth-page">
       <div className="auth-split">
-        {/* Brand panel (Stitch guest sign-in): emerald, logo badge, glass tagline card. */}
+        {/* Brand panel: the dark studio band with soft pink / violet light and a glass tagline card. */}
         <aside className="auth-brand" aria-hidden="true">
-          <div className="side-brand" style={{ cursor: "default", alignSelf: "flex-start" }}>
-            <BleibenWordmark />
+          <div style={{ alignSelf: "flex-start", padding: "6px 4px" }}>
+            <BleibenWordmark dark />
           </div>
           <div className="auth-brand-card">
-            <div className="eyebrow" style={{ color: "var(--amber)" }}>Stay beyond ordinary</div>
+            <div className="eyebrow" style={{ color: "var(--pink)" }}>Stay beyond ordinary</div>
             <div style={{ fontFamily: "var(--font-display)", fontSize: 24, lineHeight: "30px", color: "var(--pearl)", marginTop: 8 }}>
               Run every stay from one calm calendar.
             </div>

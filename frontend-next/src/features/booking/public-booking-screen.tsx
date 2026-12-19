@@ -849,7 +849,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
         <Button id="continue-booking" block style={{ minHeight: 52 }} disabled={q == null && dates != null && !qs.some((x) => x.available === true)} onClick={() => (q != null ? setStep("details") : dates != null ? scrollToRooms() : pickDates())}>
           {q != null ? (mode === "instant" ? "Complete Booking" : "Reserve") : dates == null ? "Check availability" : "Select a room"}
         </Button>
-        <div style={{ marginTop: 14, padding: "10px 12px", borderRadius: 12, background: "#fdf6ea", border: "1px solid #f2e2c4", textAlign: "center", fontSize: 12.5, fontWeight: 700, color: "var(--tertiary)" }}>
+        <div style={{ marginTop: 14, padding: "10px 12px", borderRadius: 12, background: "var(--warning-soft)", border: "1px solid #f6d9bf", textAlign: "center", fontSize: 12.5, fontWeight: 700, color: "var(--tertiary)" }}>
           {mode === "instant" ? "You pay securely online; the booking is confirmed right away." : "You won't be charged yet — the host confirms first."}
         </div>
       </div>,
@@ -923,7 +923,7 @@ export function PublicBookingScreen({ slug, initialRange, initialGuests }: { slu
       "Payment",
       <div className="col">
         <div className="muted">{`Booking ${b.code} · ${b.room} · ${prettyDate(b.check_in)} → ${prettyDate(b.check_out, true)}`}</div>
-        <div id="hold-timer" style={{ marginTop: 12, padding: 12, borderRadius: 12, background: expired ? "var(--danger-soft)" : "#fdf6ea", border: `1px solid ${expired ? "transparent" : "#f2e2c4"}`, fontWeight: 700, color: expired ? "var(--danger)" : "var(--tertiary)" }}>
+        <div id="hold-timer" style={{ marginTop: 12, padding: 12, borderRadius: 12, background: expired ? "var(--danger-soft)" : "var(--warning-soft)", border: `1px solid ${expired ? "transparent" : "#f6d9bf"}`, fontWeight: 700, color: expired ? "var(--danger)" : "var(--tertiary)" }}>
           {expired ? "Your hold has expired. Start again to check the dates." : `Room held for you: ${mm}:${ss} left`}
         </div>
         {failed ? <div style={{ color: "var(--danger)", paddingTop: 10 }}>{payMessage}</div> : null}

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp, useAuth } from "@/components/app-provider";
-import { AccountMenuButton, BleibenWordmark, runAccountAction, showAccountSheet } from "@/components/brand";
+import { AccountMenuButton, BleibenMark, BleibenWordmark, runAccountAction, showAccountSheet } from "@/components/brand";
 import { Button, Icon, Loading, Tabs, useWidth } from "@/components/ui";
 import type { Json } from "@/lib/api";
 import { BookingsApi } from "../bookings/api";
@@ -216,7 +216,7 @@ export function HostControlCenter({ initialSection }: { initialSection: string }
   const sidebar = (
     <nav className={`sidebar${mini ? " collapsed" : ""}`} aria-label="Host navigation" onClick={(e) => e.stopPropagation()}>
       <button className="side-brand" onClick={() => router.push("/")} aria-label="Bleiben home" title={mini ? "Bleiben home" : undefined}>
-        <BleibenWordmark />
+        {mini ? <BleibenMark size={34} /> : <BleibenWordmark />}
       </button>
       <div className="eyebrow">Workspace</div>
       {hostSections.filter((s) => s.inNav).map(navItem)}

@@ -455,7 +455,7 @@ function TeamAndRoles({ auth }: { auth: AuthController }) {
       <div style={{ fontSize: 17, fontWeight: 500, marginBottom: 8 }}>Roles</div>
       <div className="wrap" style={{ gap: 12, alignItems: "stretch" }}>
         {ORG_ROLES.map((r) => (
-          <div key={r.value} style={{ width: 250, padding: 14, borderRadius: 14, background: r.value === m.role ? "rgba(14,76,67,.07)" : "#fff" }}>
+          <div key={r.value} style={{ width: 250, padding: 14, borderRadius: 14, background: r.value === m.role ? "rgba(43, 55, 238,.07)" : "#fff" }}>
             <div style={{ fontSize: 15, fontWeight: 600 }}>{r.label}</div>
             <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>{r.description}</div>
           </div>

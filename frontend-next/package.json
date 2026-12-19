@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/icons.mjs --check && node scripts/icons-render.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {
